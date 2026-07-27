@@ -136,6 +136,21 @@ pub struct CustomDirListResponse {
     pub dirs: Vec<crate::custom_dir::CustomDir>,
 }
 
+// === File System Tree responses ===
+
+#[derive(Debug, Serialize)]
+pub struct FsEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FsTreeResponse {
+    pub path: String,
+    pub entries: Vec<FsEntry>,
+}
+
 // === Common responses ===
 
 #[derive(Debug, Serialize)]

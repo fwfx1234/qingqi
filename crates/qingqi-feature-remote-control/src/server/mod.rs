@@ -110,6 +110,10 @@ impl RemoteServer {
             .route("/api/v1/tasks/:pid/priority", axum::routing::post(routes::task::set_priority))
             .route("/api/v1/tasks/stats", axum::routing::get(routes::task::system_stats));
 
+        // File System Tree routes
+        app = app
+            .route("/api/v1/fs/tree", axum::routing::get(routes::fs_tree::list));
+
         // Mobile Web Interface
         app = app
             .route("/", axum::routing::get(routes::web::index))

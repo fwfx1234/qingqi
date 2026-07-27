@@ -730,3 +730,61 @@ pub mod web {
         exe_path: String,
     }
 }
+
+pub mod fs_tree {
+    use super::*;
+    use crate::protocol::responses::{FsEntry, FsTreeResponse};
+    use std::fs;
+
+    /// Query parameters for directory tree
+    #[derive(serde::Deserialize)]
+    pub struct FsTreeQuery {
+        pub path: Option<String>,
+    }
+
+    /// Get directory tree listing
+    pub async fn list(Query(query): Query<FsTreeQuery>) -> impl IntoResponse {
+        let target_path = query.path.unwrap_or_else(|| {
+            #[cfg(target_os = "windows")]
+            {
+                "C:\\".to_string()
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                "/".to_string()
+            }
+        });
+
+        match fs::read_dir(&target_path) {
+            Ok(read_dir) => {
+                let mut entries: Vec<FsEntry> = Vec::new();
+                for entry in read_dir.flatten() {
+                    if let Ok(metadata) = entry.metadata() {
+                        if metadata.is_dir() {
+                            entries.push(FsEntry {
+                                name: entry.file_name().to_string_lossy().into_owned(),
+                                path: entry.path().to_string_lossy().into_owned(),
+                                is_dir: true,
+                            });
+                        }
+                    }
+                }
+                entries.sort_by(|a, b| a.name.cmp(&b.name));
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::success(FsTreeResponse {
+                        path: target_path,
+                        entries,
+                    })),
+                )
+            }
+            Err(e) => (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<FsTreeResponse>::error(
+                    "READ_DIR_FAILED",
+                    &format!("Failed to read directory '{}': {}", target_path, e),
+                )),
+            ),
+        }
+    }
+}
