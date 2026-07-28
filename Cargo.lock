@@ -655,6 +655,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "rustversion",
@@ -4594,6 +4595,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin",
+ "version_check",
+]
+
+[[package]]
 name = "naga"
 version = "25.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6002,10 +6020,15 @@ dependencies = [
  "axum",
  "axum-server",
  "base64",
+ "dirs 6.0.0",
  "futures",
  "gpui",
+ "http",
+ "http-body-util",
+ "hyper",
  "image",
  "local-ip-address",
+ "mime_guess",
  "qingqi-core",
  "qingqi-platform",
  "qingqi-plugin",
@@ -6015,8 +6038,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo",
+ "tempfile",
  "time",
  "tokio",
+ "tower",
  "tower-http",
  "tracing",
  "uuid",
