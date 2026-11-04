@@ -370,7 +370,7 @@ CREATE TABLE IF NOT EXISTS download_manager_settings (
 CREATE TABLE IF NOT EXISTS download_segments (
     id          TEXT PRIMARY KEY,
     task_id     TEXT NOT NULL DEFAULT '',
-    index       INTEGER NOT NULL DEFAULT 0,
+    [index]     INTEGER NOT NULL DEFAULT 0,
     start_byte  INTEGER NOT NULL DEFAULT 0,
     end_byte    INTEGER NOT NULL DEFAULT 0,
     downloaded  INTEGER NOT NULL DEFAULT 0,
@@ -393,7 +393,7 @@ pub const SEGMENT_TABLE_MIGRATION: &str = "
 CREATE TABLE IF NOT EXISTS download_segments (
     id          TEXT PRIMARY KEY,
     task_id     TEXT NOT NULL DEFAULT '',
-    index       INTEGER NOT NULL DEFAULT 0,
+    [index]     INTEGER NOT NULL DEFAULT 0,
     start_byte  INTEGER NOT NULL DEFAULT 0,
     end_byte    INTEGER NOT NULL DEFAULT 0,
     downloaded  INTEGER NOT NULL DEFAULT 0,
@@ -500,7 +500,7 @@ pub const COUNT_BY_STATUS_AND_CATEGORY: &str =
     "SELECT status, category, COUNT(*) FROM download_tasks GROUP BY status, category";
 
 pub const INSERT_SEGMENT: &str = "
-INSERT INTO download_segments (id, task_id, index, start_byte, end_byte, downloaded, status, error_msg)
+INSERT INTO download_segments (id, task_id, [index], start_byte, end_byte, downloaded, status, error_msg)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
 ";
 pub const UPDATE_SEGMENT_PROGRESS: &str = "
@@ -508,7 +508,7 @@ UPDATE download_segments SET downloaded = ?2, status = ?3, error_msg = ?4 WHERE 
 ";
 pub const LIST_SEGMENTS_BY_TASK: &str = "
 SELECT id, task_id, index, start_byte, end_byte, downloaded, status, error_msg
-FROM download_segments WHERE task_id = ?1 ORDER BY index ASC
+FROM download_segments WHERE task_id = ?1 ORDER BY [index] ASC
 ";
 pub const DELETE_SEGMENTS_BY_TASK: &str = "DELETE FROM download_segments WHERE task_id = ?1";
 
