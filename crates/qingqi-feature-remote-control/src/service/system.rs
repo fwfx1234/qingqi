@@ -1,5 +1,7 @@
 use std::sync::Mutex;
 
+use qingqi_plugin::lock_or_recover;
+
 use sysinfo::System;
 
 use crate::platform::SystemController;
@@ -17,7 +19,7 @@ impl SystemService {
     }
 
     pub fn get_status(&self) -> SystemStatus {
-        let mut system = self.system.lock().unwrap();
+        let mut system = lock_or_recover(&self.system, "system-info");
         system.refresh_all();
 
         let cpu_usage = system.global_cpu_usage();

@@ -75,7 +75,8 @@ impl Plugin for RemoteControlPlugin {
 
             // 启动窗口监控线程
             {
-                let mut monitor = state.window_monitor.lock().unwrap();
+                let mut monitor =
+                    qingqi_plugin::lock_or_recover(&state.window_monitor, "window-monitor");
                 monitor.start();
                 tracing::info!("[远程控制] 窗口监控线程已启动");
             }

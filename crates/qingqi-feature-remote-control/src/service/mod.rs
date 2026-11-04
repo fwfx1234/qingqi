@@ -6,10 +6,9 @@ pub mod system;
 pub mod window_monitor;
 pub mod file_browser;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use qingqi_plugin::{database::DatabaseService, storage::AppPaths};
+use qingqi_plugin::{database::DatabaseService, lock_or_recover, storage::AppPaths};
 use serde::{Deserialize, Serialize};
 
 use self::process::ProcessManager;
@@ -93,13 +92,13 @@ impl RemoteControlService {
                 (b'0' + idx) as char
             })
             .collect();
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock_or_recover(&self.inner, "remote-control-state");
         inner.pairing_pin = Some(pin.clone());
         pin
     }
 
     pub fn verify_pin(&self, pin: &str) -> bool {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock_or_recover(&self.inner, "remote-control-state");
         if inner.pairing_pin.as_deref() == Some(pin) {
             inner.pairing_pin = None;
             true
@@ -109,32 +108,32 @@ impl RemoteControlService {
     }
 
     pub fn set_server_running(&self, running: bool, port: u16) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock_or_recover(&self.inner, "remote-control-state");
         inner.server_running = running;
         inner.server_port = port;
     }
 
     pub fn is_server_running(&self) -> bool {
-        self.inner.lock().unwrap().server_running
+        lock_or_recover(&self.inner, "remote-control-state").server_running
     }
 
     pub fn server_port(&self) -> u16 {
-        self.inner.lock().unwrap().server_port
+        lock_or_recover(&self.inner, "remote-control-state").server_port
     }
 
     /// 获取当前 PIN 码
     pub fn get_current_pin(&self) -> Option<String> {
-        self.inner.lock().unwrap().pairing_pin.clone()
+        lock_or_recover(&self.inner, "remote-control-state").pairing_pin.clone()
     }
 
     /// 获取本地 IP
     pub fn local_ip(&self) -> String {
-        self.inner.lock().unwrap().local_ip.clone()
+        lock_or_recover(&self.inner, "remote-control-state").local_ip.clone()
     }
 
     /// 获取服务器设置
     pub fn get_settings(&self) -> crate::protocol::responses::ServerSettings {
-        let inner = self.inner.lock().unwrap();
+        let inner = lock_or_recover(&self.inner, "remote-control-state");
         crate::protocol::responses::ServerSettings {
             port: inner.server_port,
             auto_start: inner.auto_start,
@@ -144,7 +143,7 @@ impl RemoteControlService {
 
     /// 更新服务器设置
     pub fn update_settings(&self, req: crate::protocol::requests::UpdateSettingsRequest) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock_or_recover(&self.inner, "remote-control-state");
         if let Some(port) = req.port {
             inner.server_port = port;
         }

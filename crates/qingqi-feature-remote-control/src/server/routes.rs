@@ -15,6 +15,7 @@ use crate::protocol::responses::{
     PairResponse, QrCodeResponse,
 };
 use crate::server::AppState;
+use qingqi_plugin::lock_or_recover;
 
 pub mod auth {
     use super::*;
@@ -255,13 +256,13 @@ pub mod process {
         Extension(state): Extension<AppState>,
         Query(query): Query<ProcessListQuery>,
     ) -> impl IntoResponse {
-        let mut pm = state.process_manager.lock().unwrap();
+        let mut pm = lock_or_recover(&state.process_manager, "process-manager");
         let result = pm.list_processes(query.search.as_deref(), query.page, query.page_size);
         (StatusCode::OK, Json(ApiResponse::success(result)))
     }
 
     pub async fn foreground(Extension(state): Extension<AppState>) -> impl IntoResponse {
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.get_foreground() {
             Ok(info) => (StatusCode::OK, Json(ApiResponse::success(info))),
             Err(e) => (
@@ -278,7 +279,7 @@ pub mod process {
         Extension(state): Extension<AppState>,
         Path(pid): Path<u32>,
     ) -> impl IntoResponse {
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.kill_process(pid) {
             Ok(()) => (
                 StatusCode::OK,
@@ -298,7 +299,7 @@ pub mod process {
         Extension(state): Extension<AppState>,
         Path(pid): Path<u32>,
     ) -> impl IntoResponse {
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.suspend_process(pid) {
             Ok(()) => (
                 StatusCode::OK,
@@ -318,7 +319,7 @@ pub mod process {
         Extension(state): Extension<AppState>,
         Path(pid): Path<u32>,
     ) -> impl IntoResponse {
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.resume_process(pid) {
             Ok(()) => (
                 StatusCode::OK,
@@ -422,7 +423,7 @@ pub mod scanner {
                 match crate::platform::launch_app(&exe_path, &args) {
                     Ok(()) => {
                         // 标记游戏状态，暂停窗口监控
-                        state.window_monitor.lock().unwrap().set_gaming(true);
+                        lock_or_recover(&state.window_monitor, "window-monitor").set_gaming(true);
                         (
                             StatusCode::OK,
                             Json(ApiResponse::success(crate::protocol::responses::EmptyResponse {})),
@@ -502,7 +503,7 @@ pub mod steam {
                 match crate::platform::launch_app(&steam_url, &[]) {
                     Ok(()) => {
                         // 标记游戏状态，暂停窗口监控
-                        state.window_monitor.lock().unwrap().set_gaming(true);
+                        lock_or_recover(&state.window_monitor, "window-monitor").set_gaming(true);
                         (
                             StatusCode::OK,
                             Json(ApiResponse::success(crate::protocol::responses::EmptyResponse {})),
@@ -535,7 +536,7 @@ pub mod custom_dir {
 
     /// 获取自定义目录列表
     pub async fn list(Extension(state): Extension<AppState>) -> impl IntoResponse {
-        let manager = state.app_scanner.custom_dir_manager().lock().unwrap();
+        let manager = lock_or_recover(state.app_scanner.custom_dir_manager(), "custom-dir");
         let dirs: Vec<CustomDir> = manager.list().iter().map(|d| (*d).clone()).collect();
         (
             StatusCode::OK,
@@ -549,7 +550,7 @@ pub mod custom_dir {
         Json(req): Json<AddCustomDirRequest>,
     ) -> impl IntoResponse {
         let manager = state.app_scanner.custom_dir_manager();
-        let mut manager = manager.lock().unwrap();
+        let mut manager = lock_or_recover(manager, "custom-dir");
         match manager.add(req) {
             Ok(dir) => (
                 StatusCode::CREATED,
@@ -572,7 +573,7 @@ pub mod custom_dir {
         Json(req): Json<UpdateCustomDirRequest>,
     ) -> impl IntoResponse {
         let manager = state.app_scanner.custom_dir_manager();
-        let mut manager = manager.lock().unwrap();
+        let mut manager = lock_or_recover(manager, "custom-dir");
         match manager.update(&id, req) {
             Ok(dir) => (
                 StatusCode::OK,
@@ -594,7 +595,7 @@ pub mod custom_dir {
         Path(id): Path<String>,
     ) -> impl IntoResponse {
         let manager = state.app_scanner.custom_dir_manager();
-        let mut manager = manager.lock().unwrap();
+        let mut manager = lock_or_recover(manager, "custom-dir");
         match manager.remove(&id) {
             Ok(()) => (
                 StatusCode::OK,
@@ -636,7 +637,7 @@ pub mod task {
 
     /// List all running processes (task manager)
     pub async fn list_tasks(Extension(state): Extension<AppState>) -> impl IntoResponse {
-        let mut pm = state.process_manager.lock().unwrap();
+        let mut pm = lock_or_recover(&state.process_manager, "process-manager");
         let result = pm.list_processes(None, 0, 500);
         (StatusCode::OK, Json(ApiResponse::success(result)))
     }
@@ -646,7 +647,7 @@ pub mod task {
         Extension(state): Extension<AppState>,
         Path(pid): Path<u32>,
     ) -> impl IntoResponse {
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.kill_process(pid) {
             Ok(()) => (
                 StatusCode::OK,
@@ -669,7 +670,7 @@ pub mod task {
         Json(req): Json<serde_json::Value>,
     ) -> impl IntoResponse {
         let priority = req["priority"].as_str().unwrap_or("normal");
-        let pm = state.process_manager.lock().unwrap();
+        let pm = lock_or_recover(&state.process_manager, "process-manager");
         match pm.set_process_priority(pid, priority) {
             Ok(()) => (
                 StatusCode::OK,
@@ -721,7 +722,7 @@ pub mod web {
 
     /// Get tasks formatted for mobile display
     pub async fn mobile_tasks(Extension(state): Extension<AppState>) -> impl IntoResponse {
-        let mut pm = state.process_manager.lock().unwrap();
+        let mut pm = lock_or_recover(&state.process_manager, "process-manager");
         let result = pm.list_processes(None, 0, 200);
         (StatusCode::OK, Json(ApiResponse::success(result)))
     }

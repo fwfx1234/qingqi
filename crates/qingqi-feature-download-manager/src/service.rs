@@ -465,7 +465,7 @@ impl DownloadRuntime {
                 }
                 Err(DownloadError::Cancelled) => {
                     log_error!(
-                        store.lock().unwrap().update_status(
+                        lock_or_recover(&store, "download-store").update_status(
                             &task_id,
                             TaskStatus::Cancelled,
                             "已取消"
@@ -493,7 +493,7 @@ impl DownloadRuntime {
                 }
                 Err(DownloadError::Other(err)) => {
                     log_error!(
-                        store.lock().unwrap().update_status(
+                        lock_or_recover(&store, "download-store").update_status(
                             &task_id,
                             TaskStatus::Failed,
                             &err.to_string()
@@ -592,7 +592,7 @@ impl DownloadRuntime {
                 }
                 Err(DownloadError::Cancelled) => {
                     log_error!(
-                        store.lock().unwrap().update_status(
+                        lock_or_recover(&store, "download-store").update_status(
                             &task_id,
                             TaskStatus::Cancelled,
                             "已取消"
@@ -619,7 +619,7 @@ impl DownloadRuntime {
                 }
                 Err(DownloadError::Other(err)) => {
                     log_error!(
-                        store.lock().unwrap().update_status(
+                        lock_or_recover(&store, "download-store").update_status(
                             &task_id,
                             TaskStatus::Failed,
                             &err.to_string()
@@ -1277,7 +1277,7 @@ fn download_file(
 
             if last_db_update.elapsed().as_millis() >= MIN_UPDATE_INTERVAL_MS {
                 log_error!(
-                    store.lock().unwrap().update_progress(
+                    lock_or_recover(&store, "download-store").update_progress(
                         task_id,
                         downloaded,
                         current_speed,
@@ -1554,7 +1554,7 @@ fn download_segment(
 
         // Update segment progress periodically
         if downloaded % (256 * 1024) < BUFFER_SIZE as u64 {
-            let _ = store.lock().unwrap().update_segment_progress(
+            let _ = lock_or_recover(&store, "download-store").update_segment_progress(
                 &seg_id,
                 resume_from + downloaded,
                 SegmentStatus::Downloading,

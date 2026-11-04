@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use qingqi_plugin::lock_or_recover;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -41,27 +42,27 @@ impl AppScanner {
 
     pub fn scan(&self) -> Vec<AppEntry> {
         let mut apps = Vec::new();
-        let renames = self.renames.lock().unwrap();
+        let renames = lock_or_recover(&self.renames, "app-renames");
         apps.extend(self.scan_start_menu(&renames));
         apps.extend(self.scan_game_dirs(&renames));
         apps.extend(self.scan_steam(&renames));
         apps.extend(self.scan_custom_dirs());
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock_or_recover(&self.cache, "app-cache");
         *cache = Some(apps.clone());
         apps
     }
 
     pub fn get_or_scan(&self) -> Vec<AppEntry> {
-        let cache = self.cache.lock().unwrap();
+        let cache = lock_or_recover(&self.cache, "app-cache");
         if let Some(apps) = cache.as_ref() { return apps.clone(); }
         drop(cache);
         self.scan()
     }
 
     pub fn rename(&self, original_name: &str, new_name: &str) {
-        let mut renames = self.renames.lock().unwrap();
+        let mut renames = lock_or_recover(&self.renames, "app-renames");
         renames.insert(original_name.to_string(), new_name.to_string());
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock_or_recover(&self.cache, "app-cache");
         *cache = None;
     }
 
@@ -160,8 +161,8 @@ impl AppScanner {
 
     /// 扫描 Steam 游戏
     fn scan_steam(&self, renames: &HashMap<String, String>) -> Vec<AppEntry> {
-        let mut scanner = self.steam_scanner.lock().unwrap();
-        let mut steam_cache = self.steam_cache.lock().unwrap();
+        let mut scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
+        let mut steam_cache = lock_or_recover(&self.steam_cache, "steam-cache");
 
         if let Some(games) = steam_cache.as_ref() {
             return games
@@ -280,14 +281,14 @@ impl AppScanner {
 
     /// 扫描自定义目录
     fn scan_custom_dirs(&self) -> Vec<AppEntry> {
-        let manager = self.custom_dir_manager.lock().unwrap();
+        let manager = lock_or_recover(&self.custom_dir_manager, "custom-dir");
         manager.scan()
     }
 
     /// 刷新 Steam 缓存
     pub fn refresh_steam(&self) -> Vec<crate::steam::SteamGame> {
-        let mut scanner = self.steam_scanner.lock().unwrap();
-        let mut steam_cache = self.steam_cache.lock().unwrap();
+        let mut scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
+        let mut steam_cache = lock_or_recover(&self.steam_cache, "steam-cache");
 
         let installed = scanner.find_steam_install().is_some();
         let games = if installed {
@@ -298,7 +299,7 @@ impl AppScanner {
 
         *steam_cache = Some(games.clone());
 
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock_or_recover(&self.cache, "app-cache");
         *cache = None;
 
         games
@@ -306,8 +307,8 @@ impl AppScanner {
 
     /// 获取 Steam 游戏列表
     pub fn get_steam_games(&self) -> Vec<crate::steam::SteamGame> {
-        let mut scanner = self.steam_scanner.lock().unwrap();
-        let mut steam_cache = self.steam_cache.lock().unwrap();
+        let mut scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
+        let mut steam_cache = lock_or_recover(&self.steam_cache, "steam-cache");
 
         if let Some(games) = steam_cache.as_ref() {
             return games.clone();
@@ -326,19 +327,19 @@ impl AppScanner {
 
     /// 获取 Steam 库统计
     pub fn get_steam_libraries(&self) -> Vec<crate::steam::SteamLibrary> {
-        let scanner = self.steam_scanner.lock().unwrap();
+        let scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
         scanner.get_library_stats()
     }
 
     /// 检查 Steam 是否已安装
     pub fn is_steam_installed(&self) -> bool {
-        let mut scanner = self.steam_scanner.lock().unwrap();
+        let mut scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
         scanner.find_steam_install().is_some()
     }
 
     /// 获取 Steam 安装路径
     pub fn get_steam_path(&self) -> Option<String> {
-        let mut scanner = self.steam_scanner.lock().unwrap();
+        let mut scanner = lock_or_recover(&self.steam_scanner, "steam-scanner");
         scanner
             .find_steam_install()
             .map(|info| info.root_path.to_string_lossy().to_string())

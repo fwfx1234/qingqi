@@ -1,5 +1,7 @@
 use std::sync::Mutex;
 
+use qingqi_plugin::lock_or_recover;
+
 /// Network speed preset
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThrottlePreset {
@@ -60,24 +62,24 @@ impl ThrottleManager {
     }
 
     pub fn set_preset(&self, preset: ThrottlePreset) {
-        let mut cfg = self.config.lock().unwrap();
+        let mut cfg = lock_or_recover(&self.config, "throttle-config");
         cfg.preset = preset;
         cfg.enabled = preset != ThrottlePreset::Off;
     }
 
     pub fn set_custom_kbps(&self, kbps: u32) {
-        let mut cfg = self.config.lock().unwrap();
+        let mut cfg = lock_or_recover(&self.config, "throttle-config");
         cfg.custom_kbps = kbps;
     }
 
     pub fn config(&self) -> ThrottleConfig {
-        self.config.lock().unwrap().clone()
+        lock_or_recover(&self.config, "throttle-config").clone()
     }
 
     /// Calculate delay for a given response size in bytes
     /// Returns the artificial delay needed to simulate the configured speed
     pub fn calculate_delay(&self, bytes: usize) -> Option<std::time::Duration> {
-        let cfg = self.config.lock().unwrap();
+        let cfg = lock_or_recover(&self.config, "throttle-config");
         if !cfg.enabled {
             return None;
         }

@@ -303,7 +303,9 @@ pub fn enum_windows() -> Vec<WindowInfo> {
                 let hwnd_ptr = hwnd.0 as usize;
                 let is_fullscreen = is_fullscreen_window(hwnd);
                 let is_topmost = is_topmost_window(hwnd);
-                let _ = results.lock().unwrap().push(WindowInfo {
+                let mut guarded =
+                    qingqi_plugin::lock_or_recover(results, "window-enum-results");
+                let _ = guarded.push(WindowInfo {
                     hwnd: hwnd_ptr,
                     title,
                     pid,
