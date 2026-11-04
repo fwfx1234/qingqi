@@ -2849,6 +2849,7 @@ mod tests {
             update_subscribers: Mutex::new(Vec::new()),
             data_source: store,
             generation: AtomicU64::new(0),
+            revision: AtomicU64::new(0),
         }
     }
 
@@ -3681,19 +3682,7 @@ mod tests {
     #[test]
     fn service_create_environment() {
         let store = temp_store();
-        let service = ApiService {
-            state: Mutex::new(ApiServiceState {
-                in_flight: false,
-                pending_response: None,
-                pending_error: None,
-                pending_notice: None,
-                pending_groups: None,
-                pending_environments: None,
-            }),
-            update_subscribers: Mutex::new(Vec::new()),
-            data_source: store,
-            generation: AtomicU64::new(0),
-        };
+        let service = service_with_store(store);
         let env = service
             .create_environment("测试环境", "http://test.api.com")
             .unwrap();
@@ -3705,19 +3694,7 @@ mod tests {
     #[test]
     fn service_duplicate_environment() {
         let store = temp_store();
-        let service = ApiService {
-            state: Mutex::new(ApiServiceState {
-                in_flight: false,
-                pending_response: None,
-                pending_error: None,
-                pending_notice: None,
-                pending_groups: None,
-                pending_environments: None,
-            }),
-            update_subscribers: Mutex::new(Vec::new()),
-            data_source: store,
-            generation: AtomicU64::new(0),
-        };
+        let service = service_with_store(store);
         // Index 0 is the seeded default environment
         let dup = service.duplicate_environment(0).unwrap();
         assert_eq!(dup.name, "默认环境 副本");
@@ -3728,19 +3705,7 @@ mod tests {
     #[test]
     fn service_delete_environment_fails_if_last() {
         let store = temp_store();
-        let service = ApiService {
-            state: Mutex::new(ApiServiceState {
-                in_flight: false,
-                pending_response: None,
-                pending_error: None,
-                pending_notice: None,
-                pending_groups: None,
-                pending_environments: None,
-            }),
-            update_subscribers: Mutex::new(Vec::new()),
-            data_source: store,
-            generation: AtomicU64::new(0),
-        };
+        let service = service_with_store(store);
         // Only one seeded env — cannot delete
         let result = service.delete_environment_by_index(0);
         assert!(result.is_err());
@@ -3750,19 +3715,7 @@ mod tests {
     #[test]
     fn service_delete_environment_succeeds_with_multiple() {
         let store = temp_store();
-        let service = ApiService {
-            state: Mutex::new(ApiServiceState {
-                in_flight: false,
-                pending_response: None,
-                pending_error: None,
-                pending_notice: None,
-                pending_groups: None,
-                pending_environments: None,
-            }),
-            update_subscribers: Mutex::new(Vec::new()),
-            data_source: store,
-            generation: AtomicU64::new(0),
-        };
+        let service = service_with_store(store);
         service
             .create_environment("额外环境", "http://extra.com")
             .unwrap();
@@ -3773,19 +3726,7 @@ mod tests {
     #[test]
     fn service_save_environment_fields() {
         let store = temp_store();
-        let service = ApiService {
-            state: Mutex::new(ApiServiceState {
-                in_flight: false,
-                pending_response: None,
-                pending_error: None,
-                pending_notice: None,
-                pending_groups: None,
-                pending_environments: None,
-            }),
-            update_subscribers: Mutex::new(Vec::new()),
-            data_source: store,
-            generation: AtomicU64::new(0),
-        };
+        let service = service_with_store(store);
         service
             .save_environment_fields(
                 0,

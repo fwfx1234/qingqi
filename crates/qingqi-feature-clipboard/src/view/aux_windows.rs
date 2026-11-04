@@ -54,6 +54,8 @@ pub fn spawn_app_settings_window(clipboard_view: Entity<ClipboardView>, cx: &mut
     let options = app_settings_window_options(cx);
     let view_for_window = clipboard_view.clone();
     match cx.open_window(options, move |window, cx| {
+        // 设置窗是透明窗口，毛玻璃由这里自己挂（GPUI 内置的 Blurred 在新版 macOS 已失效）。
+        qingqi_platform::vibrancy::apply(window, qingqi_platform::vibrancy::VibrancyStyle::Window);
         let settings = cx.new(|cx| AppSettingsWindow::new(view_for_window, window, cx));
         cx.new(|cx| {
             let mut root = Root::new(settings, window, cx);
@@ -121,8 +123,9 @@ impl Render for AppSettingsWindow {
         let handle = self.clipboard_view.clone();
         let config = view.settings_snapshot();
         let dark = t.is_dark();
+        // 窗口已挂系统模糊，这里只叠薄玻璃色（浅色过去 0.9，等于实色）。
         let glass_bg =
-            qingqi_ui::theme::rgba_with_alpha(t.background.into(), if dark { 0.35 } else { 0.9 });
+            qingqi_ui::theme::rgba_with_alpha(t.background.into(), if dark { 0.30 } else { 0.62 });
 
         let ignore_input = view.ignore_patterns_input.clone();
         let max_chars_input = view.max_text_chars_input.clone();

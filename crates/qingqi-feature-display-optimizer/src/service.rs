@@ -11,6 +11,8 @@ use anyhow::{Context as _, ensure};
 use plist::{Dictionary, Value};
 use qingqi_platform::display::{self, DisplayModeKey};
 use sha2::{Digest as _, Sha256};
+#[cfg(target_os = "macos")]
+use std::process::Command;
 
 use crate::{
     model::{

@@ -9,13 +9,17 @@ use gpui::{
     TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations,
     WindowKind, WindowOptions, div, prelude::*, px, size,
 };
+use qingqi_platform::vibrancy::VibrancyStyle;
 use qingqi_ui::components::root::Root;
 
 use crate::app::{
     app_catalog::AppCatalog,
     dock_agent::{DockAgentConfig, DockAgentManager},
     launcher::Launcher,
+    window_glass,
 };
+#[cfg(target_os = "macos")]
+use crate::app::dock_agent::DockAgentEvent;
 use qingqi_core::lock_or_recover;
 use qingqi_core::plugin::{PluginManager, WindowView};
 use qingqi_plugin::command::{Action, Activation, CommandInvocation};
@@ -194,6 +198,7 @@ impl WindowController {
         };
         let controller_for_entity = Arc::clone(&controller);
         match cx.open_window(options, move |window, cx| {
+            window_glass::attach(window, VibrancyStyle::Window);
             window.set_window_title("启程 (Qingqi)");
             let query_input =
                 cx.new(|cx| InputState::new(window, cx).placeholder("搜索工具、命令、文件..."));
@@ -214,7 +219,13 @@ impl WindowController {
             window.on_next_frame(move |window, _cx| {
                 window.focus(&fh);
             });
-            cx.new(|cx| Root::new(launcher, window, cx))
+            cx.new(|cx| {
+                let mut root = Root::new(launcher, window, cx);
+                // 启动器是玻璃面板：根视图必须挖空，否则不透明的主题底色会把
+                // 下方的系统模糊整片盖住，「毛玻璃」就只剩一层实色。
+                root.set_background(gpui::transparent_black());
+                root
+            })
         }) {
             Ok(handle) => {
                 lock_or_recover(&controller, "window_controller").launcher_window =
@@ -286,7 +297,7 @@ impl WindowController {
 
         let title = view.title().to_string();
         let (display, bounds) = plugin_bounds(manifest.as_ref(), cx);
-        let options = plugin_window_options(&title, manifest.as_ref(), display, bounds);
+        let (options, glass) = plugin_window_options(&title, manifest.as_ref(), display, bounds);
         let client_drawn = manifest.as_ref().is_some_and(|m| {
             m.window.always_on_top || m.window.background == WindowBackgroundSpec::Blurred
         });
@@ -294,6 +305,9 @@ impl WindowController {
         let controller_for_window = Arc::clone(&controller);
         let window_started = Instant::now();
         match cx.open_window(options, move |window, cx| {
+            if let Some(style) = glass {
+                window_glass::attach(window, style);
+            }
             window.set_window_title(&title);
             let plugin = cx.new(|cx| {
                 PluginWindow::new(cx, Arc::clone(&controller_for_window), view, client_drawn)
@@ -577,7 +591,7 @@ impl WindowController {
 
         let title = view.title().to_string();
         let (display, bounds) = plugin_bounds(manifest.as_ref(), cx);
-        let options = plugin_window_options(&title, manifest.as_ref(), display, bounds);
+        let (options, glass) = plugin_window_options(&title, manifest.as_ref(), display, bounds);
         let client_drawn = manifest.as_ref().is_some_and(|m| {
             m.window.always_on_top || m.window.background == WindowBackgroundSpec::Blurred
         });
@@ -585,6 +599,9 @@ impl WindowController {
         let controller_for_window = Arc::clone(&controller);
         let window_started = Instant::now();
         match cx.open_window(options, move |window, cx| {
+            if let Some(style) = glass {
+                window_glass::attach(window, style);
+            }
             window.set_window_title(&title);
             let plugin = cx.new(|cx| {
                 PluginWindow::new(cx, Arc::clone(&controller_for_window), view, client_drawn)
@@ -818,21 +835,34 @@ fn plugin_window_options(
     manifest: Option<&qingqi_plugin::plugin::Manifest>,
     display: Option<std::rc::Rc<dyn gpui::PlatformDisplay>>,
     bounds: Bounds<gpui::Pixels>,
-) -> WindowOptions {
+) -> (WindowOptions, Option<VibrancyStyle>) {
     // Three flavours of independent plugin window:
     //   • always_on_top = true   → a client-decorated `PopUp` that floats above
     //     other windows (clipboard, anti-peeping). macOS keeps native traffic
     //     lights on the transparent titlebar; other platforms get an overlaid
     //     `ui::window_close_button`.
-    //   • background = Blurred    → a Normal window with Blurred background and
+    //   • background = Blurred    → a Normal window with a glass background and
     //     client decorations so the titlebar appears transparent and the blur
     //     extends edge-to-edge (SSH client, other glass-style tools).
     //   • otherwise               → an ordinary OS-decorated window with a
     //     native titlebar + close button (full tools that needn't float).
+    //
+    // 玻璃窗口的模糊由 `window_glass::attach` 负责：macOS 上自己挂
+    // NSVisualEffectView（GPUI 0.2.2 内置的 Blurred 在 macOS 26+ 已失效），
+    // 其它平台沿用 GPUI 的 Blurred。
     let always_on_top = manifest.is_some_and(|m| m.window.always_on_top);
     let blurred = manifest.is_some_and(|m| m.window.background == WindowBackgroundSpec::Blurred);
 
-    if always_on_top {
+    // 置顶浮动面板用 Popover 材质，普通玻璃窗口用整窗背景材质。
+    let style = if always_on_top {
+        Some(VibrancyStyle::Popup)
+    } else if blurred {
+        Some(VibrancyStyle::Window)
+    } else {
+        None
+    };
+
+    let options = if always_on_top {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id: display.map(|display| display.id()),
@@ -845,7 +875,7 @@ fn plugin_window_options(
             is_movable: true,
             is_resizable: false,
             is_minimizable: true,
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: window_glass::GLASS_BACKGROUND,
             window_min_size: Some(bounds.size),
             window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
@@ -862,7 +892,7 @@ fn plugin_window_options(
             kind: WindowKind::Normal,
             is_resizable: true,
             is_minimizable: true,
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: window_glass::GLASS_BACKGROUND,
             window_min_size: Some(bounds.size),
             window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
@@ -883,7 +913,9 @@ fn plugin_window_options(
             window_decorations: Some(WindowDecorations::Server),
             ..Default::default()
         }
-    }
+    };
+
+    (options, style)
 }
 
 fn plugin_bounds(

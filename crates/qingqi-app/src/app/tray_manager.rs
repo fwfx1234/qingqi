@@ -6,11 +6,12 @@ use std::{
 
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Global, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Subscription, Task, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowDecorations, WindowKind, WindowOptions, div, hsla, px, size,
+    ParentElement, Render, Styled, Subscription, Task, Window, WindowBounds, WindowDecorations,
+    WindowKind, WindowOptions, div, hsla, px, size,
 };
 use qingqi_core::{lock_or_recover, plugin::PluginManager};
 use qingqi_platform::tray as platform_tray;
+use qingqi_platform::vibrancy::VibrancyStyle;
 use qingqi_plugin::{
     plugin::PluginId,
     tray::{
@@ -18,6 +19,8 @@ use qingqi_plugin::{
         TrayPopupView,
     },
 };
+
+use crate::app::window_glass;
 
 #[derive(Clone)]
 pub struct TrayManagerHandle(pub Arc<Mutex<TrayManager>>);
@@ -240,7 +243,7 @@ impl TrayManager {
             is_movable: false,
             is_resizable: false,
             is_minimizable: false,
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: window_glass::GLASS_BACKGROUND,
             window_decorations: Some(WindowDecorations::Client),
             window_min_size: Some(bounds.size),
             ..Default::default()
@@ -248,6 +251,7 @@ impl TrayManager {
         let handle_for_window = handle.clone();
         let platform_id_for_window = platform_id.clone();
         let window_handle = cx.open_window(window_options, move |window, cx| {
+            window_glass::attach(window, VibrancyStyle::Popup);
             window.set_window_title(&title);
             cx.new(|cx| {
                 TrayPopupWindow::new(

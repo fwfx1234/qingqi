@@ -222,8 +222,7 @@ mod tests {
                 pixel_height,
                 refresh_millihz,
             },
-            mode_id: refresh_millihz as i32,
-            io_flags: 0,
+            is_hidpi: pixel_width > 1920 || pixel_height > 1080,
         };
         let display = ManagedDisplay {
             descriptor: Some(DisplayDescriptor {

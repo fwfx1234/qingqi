@@ -40,6 +40,7 @@ impl SystemService {
     }
 
     /// 获取本机 MAC 地址（支持 Wake-on-LAN 的物理网卡）
+    #[cfg(target_os = "windows")]
     pub fn get_mac_address(&self) -> Option<String> {
         // Use windows crate to get MAC address via GetAdaptersAddresses
         use windows::Win32::NetworkManagement::IpHelper::{
@@ -188,6 +189,11 @@ impl SystemService {
             dealloc(buffer, layout);
             None
         }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    pub fn get_mac_address(&self) -> Option<String> {
+        None
     }
 
     pub fn shutdown(&self, force: bool, delay_secs: u64) -> anyhow::Result<()> {

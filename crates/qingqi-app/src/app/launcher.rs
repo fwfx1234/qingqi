@@ -1098,8 +1098,10 @@ impl Render for Launcher {
         let dark = t.is_dark();
         let title_color = t.foreground;
         let placeholder_color = t.muted_foreground;
+        // 真正的模糊来自 qingqi-platform 挂的 NSVisualEffectView，这里只叠一层薄玻璃色；
+        // 浅色模式过去是 0.98，等于把模糊整片盖死成实色。
         let launcher_glass =
-            theme::rgba_with_alpha(t.background.into(), if dark { 0.3 } else { 0.98 });
+            theme::rgba_with_alpha(t.background.into(), if dark { 0.28 } else { 0.62 });
         let soft_line = theme::rgba_with_alpha(t.border.into(), if dark { 0.04 } else { 0.9 });
         let keycap_bg = t.muted;
         let muted_fg = t.muted_foreground;

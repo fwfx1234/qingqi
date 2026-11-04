@@ -64,7 +64,9 @@ pub(super) fn search_field(query_input: Entity<InputState>, cx: &App) -> gpui::D
         .min_w(px(0.0))
         .h(px(30.0))
         .rounded(px(6.0))
-        .bg(t.list)
+        .bg(ui::glass::inset(cx))
+        .border_1()
+        .border_color(ui::glass::border(cx))
         .px(px(10.0))
         .flex()
         .items_center()
@@ -227,7 +229,7 @@ fn history_filter_divider(cx: &App) -> impl IntoElement {
         .mt(px(6.0))
         .mb(px(4.0))
         .h(px(1.0))
-        .bg(ui::border_light(cx))
+        .bg(ui::glass::divider(cx))
 }
 
 fn render_filter_tabs(

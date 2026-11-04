@@ -125,8 +125,9 @@ pub fn register_builtin_plugins(host: &mut AppHost) -> Result<()> {
         },
     );
     registry.register(
-        PluginDescriptor::builtin(feature_remote_control::manifest::manifest()),
-        |cx| feature_remote_control::build(cx.paths.clone()),
+        PluginDescriptor::builtin(feature_remote_control::manifest::manifest())
+            .with_databases(feature_remote_control::databases()),
+        |cx| feature_remote_control::build(Arc::clone(&cx.database), cx.paths.clone()),
     );
 
     registry.build_all(&host.build_cx, &mut host.plugins)?;

@@ -1034,8 +1034,9 @@ impl Render for ClipboardView {
             .flex()
             .items_center()
             .gap(px(8.0))
+            .bg(ui::glass::bar(app))
             .border_b_1()
-            .border_color(qingqi_ui::ui::glass::divider(app))
+            .border_color(ui::glass::divider(app))
             .child(qingqi_ui::ui::traffic_light::macos_traffic_lights())
             .child(search_field(query_input, app).flex_1())
             .child(gear_button);
@@ -1047,14 +1048,9 @@ impl Render for ClipboardView {
             .h_full()
             .flex()
             .flex_col()
-            .bg(gpui::Hsla {
-                h: 0.0,
-                s: 0.0,
-                l: 0.0,
-                a: 0.0,
-            })
+            .bg(ui::glass::sidebar(app))
             .border_r_1()
-            .border_color(qingqi_ui::ui::glass::border(app));
+            .border_color(ui::glass::border(app));
 
         let left_panel = if let Some(focus_handle) = self.focus_handle.as_ref() {
             left_panel.track_focus(focus_handle)
@@ -1072,14 +1068,14 @@ impl Render for ClipboardView {
             app,
         ));
 
-        // Right panel
+        // Right panel — 玻璃色而不是不透明的 t.list，否则右半边会把窗口模糊盖死。
         let right_panel = div()
             .flex_1()
             .min_w(px(0.0))
             .h_full()
             .flex()
             .flex_col()
-            .bg(t.list)
+            .bg(ui::glass::panel(app))
             .child(preview_panel(
                 selected_record,
                 preview_input,

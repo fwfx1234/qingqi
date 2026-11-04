@@ -47,6 +47,7 @@ impl WindowMonitor {
             thread::Builder::new()
                 .name("window-monitor".into())
                 .spawn(move || {
+                    #[cfg(target_os = "windows")]
                     unsafe {
                         let handle = windows::Win32::System::Threading::GetCurrentThread();
                         let _ = windows::Win32::System::Threading::SetThreadPriority(

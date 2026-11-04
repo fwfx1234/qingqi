@@ -388,10 +388,14 @@ pub fn row_card(selected: bool, cx: &App) -> gpui::Div {
         })
 }
 
+/// 内联插件（渲染在启动器玻璃面板里的整页视图）的底色。
+///
+/// 用玻璃色而不是不透明的 `tokens.background`：否则整页视图会把启动器的
+/// 系统模糊整片盖住，插件一打开就看不到毛玻璃。
 pub fn plugin_surface(cx: &App) -> gpui::Div {
     div()
         .size_full()
-        .bg(crate::token::tokens(cx).background)
+        .bg(crate::ui::glass::bg(cx))
         .font_family(font_ui())
         .text_color(crate::token::tokens(cx).foreground)
 }

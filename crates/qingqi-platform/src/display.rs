@@ -105,35 +105,38 @@ pub fn online_displays() -> anyhow::Result<Vec<DisplayDescriptor>> {
     }
 }
 
-pub fn display_modes(_display_id: u32) -> anyhow::Result<Vec<DisplayMode>> {
+pub fn display_modes(display_id: u32) -> anyhow::Result<Vec<DisplayMode>> {
     #[cfg(target_os = "macos")]
     {
         macos::display_modes(display_id)
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = display_id;
         Ok(Vec::new())
     }
 }
 
-pub fn display_descriptor(_display_id: u32) -> anyhow::Result<DisplayDescriptor> {
+pub fn display_descriptor(display_id: u32) -> anyhow::Result<DisplayDescriptor> {
     #[cfg(target_os = "macos")]
     {
         macos::display_descriptor(display_id)
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = display_id;
         anyhow::bail!("display_descriptor is only supported on macOS")
     }
 }
 
-pub fn set_display_mode(_display_id: u32, _mode: DisplayModeKey) -> anyhow::Result<()> {
+pub fn set_display_mode(display_id: u32, mode: DisplayModeKey) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     {
         macos::set_display_mode(display_id, mode)
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = (display_id, mode);
         anyhow::bail!("set_display_mode is only supported on macOS")
     }
 }

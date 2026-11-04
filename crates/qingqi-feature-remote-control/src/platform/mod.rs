@@ -6,6 +6,8 @@ use crate::protocol::responses::{AppInfo, ForegroundResponse, ProcessInfo};
 
 #[cfg(target_os = "windows")]
 pub use windows::WindowInfo;
+#[cfg(not(target_os = "windows"))]
+pub use stub::WindowInfo;
 
 pub struct ProcessActions;
 

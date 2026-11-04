@@ -1,5 +1,5 @@
 /// Show a system notification for download completion
-pub fn notify_download_complete(file_name: &str, _save_path: &str) {
+pub fn notify_download_complete(file_name: &str, save_path: &str) {
     #[cfg(target_os = "macos")]
     {
         let script = format!(
@@ -30,10 +30,13 @@ pub fn notify_download_complete(file_name: &str, _save_path: &str) {
             ])
             .output();
     }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = (file_name, save_path);
 }
 
 /// Notify when a download fails
-pub fn notify_download_failed(_file_name: &str, _error: &str) {
+pub fn notify_download_failed(file_name: &str, error: &str) {
     #[cfg(target_os = "macos")]
     {
         let script = format!(
@@ -45,4 +48,7 @@ pub fn notify_download_failed(_file_name: &str, _error: &str) {
             .arg(&script)
             .output();
     }
+
+    #[cfg(not(target_os = "macos"))]
+    let _ = (file_name, error);
 }
