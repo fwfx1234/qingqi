@@ -23,17 +23,18 @@ pub fn empty_state(
         .child(ui::icon_element(
             icon_svg,
             ui::text_tertiary(cx).into(),
-            48.0,
+            32.0,
         ))
         .child(
             div()
                 .text_size(theme::font_size_heading())
+                .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(ui::text_primary(cx))
                 .child(title),
         )
         .child(
             div()
-                .text_size(theme::font_size_body())
+                .text_size(px(12.0))
                 .text_color(ui::text_secondary(cx))
                 .child(desc),
         )

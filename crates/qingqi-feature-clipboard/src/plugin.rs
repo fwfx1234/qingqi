@@ -147,6 +147,30 @@ impl WindowView for ClipboardView {
         self.panel.clone().into_any_element()
     }
 
+    /// 设计稿 08：统一外壳（标题栏 44 = 图标 + 剪贴板 + 设置；底部状态栏 26）。
+    fn uses_shell(&self) -> bool {
+        true
+    }
+
+    fn shell_icon(&self) -> Option<&'static str> {
+        Some("icons/clipboard.svg")
+    }
+
+    /// 标题栏右侧「设置」，等价于原自绘标题栏里的齿轮按钮。
+    fn shell_actions(&mut self, _window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
+        let t = qingqi_ui::components::theme::Theme::global(cx);
+        let panel = self.panel.clone();
+        let gear = qingqi_ui::components::button::Button::new("clipboard-open-settings")
+            .icon(qingqi_ui::icon!(settings).color(t.muted_foreground))
+            .tooltip("设置")
+            .on_click(move |_, _, cx| {
+                cx.update_entity(&panel, |panel, cx| {
+                    panel.open_app_settings(cx);
+                });
+            });
+        vec![gear.into_any_element()]
+    }
+
     fn on_reopen(&mut self, _window: &mut Window, cx: &mut App) {
         self.panel.update(cx, |panel, cx| panel.reopen(cx));
     }

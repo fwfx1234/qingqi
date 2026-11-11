@@ -1,8 +1,6 @@
 //! 视图生命周期、代理启停、证书操作与数据刷新。
 
-use gpui::{
-    AppContext, Context, Window,
-};
+use gpui::{AppContext, Context, Window};
 use qingqi_ui::components::input::InputState;
 
 use super::*;
@@ -66,6 +64,7 @@ impl CaptureView {
             rewrite_rules: Vec::new(),
             rewrite_name_input: None,
             rewrite_url_input: None,
+            performance_anchor: MeasuredTarget::new(),
         };
         this.start_event_watch(events, cx);
         this.refresh_from_store(cx);
@@ -86,18 +85,17 @@ impl CaptureView {
 
     pub(super) fn ensure_composer_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.composer_url.is_none() {
-            self.composer_url =
-                Some(cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/api")));
+            self.composer_url = Some(
+                cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/api")),
+            );
         }
         if self.composer_headers.is_none() {
-            self.composer_headers = Some(
-                cx.new(|cx| {
-                    InputState::new(window, cx)
-                        .multi_line(true)
-                        .rows(4)
-                        .placeholder("Content-Type: application/json\nAuthorization: Bearer token")
-                }),
-            );
+            self.composer_headers = Some(cx.new(|cx| {
+                InputState::new(window, cx)
+                    .multi_line(true)
+                    .rows(4)
+                    .placeholder("Content-Type: application/json\nAuthorization: Bearer token")
+            }));
         }
         if self.composer_body.is_none() {
             self.composer_body = Some(cx.new(|cx| {
@@ -106,6 +104,13 @@ impl CaptureView {
                     .rows(6)
                     .placeholder("{\"key\": \"value\"}")
             }));
+        }
+    }
+
+    pub(super) fn ensure_throttle_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.throttle_custom_input.is_none() {
+            self.throttle_custom_input =
+                Some(cx.new(|cx| InputState::new(window, cx).placeholder("如 512")));
         }
     }
 
@@ -190,7 +195,7 @@ impl CaptureView {
         self.engine_port = self.setup_info.port();
     }
 
-    pub(super) fn start_proxy(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let port = if self.engine_port == 0 {
             DEFAULT_PROXY_PORT
         } else {
@@ -199,90 +204,120 @@ impl CaptureView {
 
         match self.engine.start(port) {
             Ok(()) => {
-                self.notice = Some(format!(
-                    "代理已启动: {}",
-                    CaptureEndpoint {
-                        ip: "127.0.0.1".to_string(),
-                        port
-                    }
-                    .http_proxy_url()
-                ));
+                let url = CaptureEndpoint {
+                    ip: "127.0.0.1".to_string(),
+                    port,
+                }
+                .http_proxy_url();
+                push_notification(window, cx, Toast::success(format!("代理已启动: {url}")));
             }
             Err(error) => {
-                self.notice = Some(format!("启动代理失败: {error}"));
+                push_notification(
+                    window,
+                    cx,
+                    Toast::new(ToastKind::Error, format!("启动代理失败: {error}")),
+                );
             }
         }
         self.sync_engine_state();
         cx.notify();
     }
 
-    pub(super) fn stop_proxy(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn stop_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.engine.stop();
-        self.notice = Some(String::from("代理已停止"));
+        push_notification(window, cx, Toast::info("代理已停止"));
         self.sync_engine_state();
         cx.notify();
     }
 
-    pub(super) fn refresh_certificate_status(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_certificate_status(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match self.ca_manager.lock() {
             Ok(mut ca) => {
                 ca.refresh_status();
-                self.notice = Some(format!("证书状态: {}", ca.status().label()));
+                push_notification(
+                    window,
+                    cx,
+                    Toast::info(format!("证书状态: {}", ca.status().label())),
+                );
             }
             Err(error) => {
-                self.notice = Some(format!("刷新证书状态失败: {error}"));
+                push_notification(
+                    window,
+                    cx,
+                    Toast::new(ToastKind::Error, format!("刷新证书状态失败: {error}")),
+                );
             }
         }
         self.sync_engine_state();
         cx.notify();
     }
 
-    pub(super) fn copy_text(&mut self, text: String, message: impl Into<String>, cx: &mut Context<Self>) {
+    pub(super) fn copy_text(
+        &mut self,
+        text: String,
+        message: impl Into<gpui::SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.notice = Some(message.into());
+        push_notification(window, cx, Toast::success(message));
         cx.notify();
     }
 
-    pub(super) fn copy_lan_proxy(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_lan_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let proxy = self.setup_info.lan_endpoint.http_proxy_url();
-        self.copy_text(proxy, "已复制移动端代理地址", cx);
+        self.copy_text(proxy, "已复制移动端代理地址", window, cx);
     }
 
-    pub(super) fn copy_local_proxy(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_local_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let proxy = self.setup_info.local_endpoint.http_proxy_url();
-        self.copy_text(proxy, "已复制本机代理地址", cx);
+        self.copy_text(proxy, "已复制本机代理地址", window, cx);
     }
 
-    pub(super) fn copy_cert_path(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_cert_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.copy_text(
             self.setup_info.mobile_cert_path.clone(),
             "已复制移动端证书路径",
+            window,
             cx,
         );
     }
 
-    pub(super) fn copy_cert_download_url(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_cert_download_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.copy_text(
             self.setup_info.cert_download_url.clone(),
             "已复制手机证书下载地址",
+            window,
             cx,
         );
     }
 
-    pub(super) fn copy_install_command(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn copy_install_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(command) = self.setup_info.install_command.clone() {
-            self.copy_text(command, "已复制系统信任安装命令", cx);
+            self.copy_text(command, "已复制系统信任安装命令", window, cx);
         } else {
-            self.notice = Some(String::from("当前平台暂无自动安装命令，请手动导入证书"));
+            push_notification(
+                window,
+                cx,
+                Toast::warning("当前平台暂无自动安装命令，请手动导入证书"),
+            );
             cx.notify();
         }
     }
 
-    pub(super) fn open_certificate_dir(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn open_certificate_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = std::path::Path::new(&self.setup_info.ca_dir);
         match qingqi_platform::shell::open_directory(path) {
-            Ok(()) => self.notice = Some(String::from("已打开证书目录")),
-            Err(error) => self.notice = Some(format!("打开证书目录失败: {error}")),
+            Ok(()) => push_notification(window, cx, Toast::success("已打开证书目录")),
+            Err(error) => push_notification(
+                window,
+                cx,
+                Toast::new(ToastKind::Error, format!("打开证书目录失败: {error}")),
+            ),
         }
         cx.notify();
     }
@@ -391,23 +426,31 @@ impl CaptureView {
         cx.notify();
     }
 
-    pub(super) fn export_har(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn export_har(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let result = match self.store.lock() {
             Ok(store) => store.export_har(),
             Err(error) => Err(anyhow::anyhow!("获取存储锁失败: {error}")),
         };
         match result {
             Ok(json) => {
-                self.copy_text(json, "HAR 已复制到剪贴板", cx);
+                self.copy_text(json, "HAR 已复制到剪贴板", window, cx);
             }
             Err(error) => {
-                self.notice = Some(format!("导出 HAR 失败: {error}"));
-                cx.notify();
+                push_notification(
+                    window,
+                    cx,
+                    Toast::new(ToastKind::Error, format!("导出 HAR 失败: {error}")),
+                );
             }
         }
     }
 
-    pub(super) fn copy_as_curl(&mut self, exchange: &CapturedExchange, cx: &mut Context<Self>) {
+    pub(super) fn copy_as_curl(
+        &mut self,
+        exchange: &CapturedExchange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut cmd = format!("curl -X {} '{}'", exchange.method, exchange.url);
         let headers: Vec<(String, String)> =
             serde_json::from_str(&exchange.request_headers_json).unwrap_or_default();
@@ -418,17 +461,12 @@ impl CaptureView {
             cmd.push_str(&format!(" -H '{key}: {value}'"));
         }
         if !exchange.request_body.is_empty() {
-            cmd.push_str(&format!(" -d '{}'", exchange.request_body.replace('\'', r"'\''")));
+            cmd.push_str(&format!(
+                " -d '{}'",
+                exchange.request_body.replace('\'', r"'\''")
+            ));
         }
-        self.copy_text(cmd, "cURL 命令已复制到剪贴板", cx);
-    }
-
-    pub(super) fn toggle_composer(&mut self, cx: &mut Context<Self>) {
-        self.composer_visible = !self.composer_visible;
-        if self.composer_visible {
-            self.composer_response = None;
-        }
-        cx.notify();
+        self.copy_text(cmd, "cURL 命令已复制到剪贴板", window, cx);
     }
 
     pub(super) fn set_composer_method(&mut self, method: String, cx: &mut Context<Self>) {

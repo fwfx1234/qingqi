@@ -12,14 +12,14 @@ pub mod model;
 pub mod performance;
 pub mod plugin;
 pub mod proxy_handler;
-pub mod rewrite;
 pub mod request_diff;
+pub mod rewrite;
 pub mod session_tree;
 pub mod store;
 pub mod text_tools;
 pub mod throttle;
-pub mod view;
 pub mod video_sniff;
+pub mod view;
 
 use std::sync::Arc;
 

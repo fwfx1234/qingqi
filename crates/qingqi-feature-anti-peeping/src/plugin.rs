@@ -5,17 +5,19 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 use anyhow::Context as AnyhowContext;
 use gpui::{
     AnyWindowHandle, App, AppContext, Context, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, div, img, prelude::FluentBuilder, px,
+    ParentElement, Render, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions, div, img, prelude::FluentBuilder, px,
 };
 use qingqi_plugin::{
     command::Command,
     plugin::{Manifest, Plugin, PluginCx, PluginId, PluginView, WindowView},
     storage::AppPaths,
 };
-use qingqi_ui::components::Button;
+use qingqi_ui::components::divider::Divider;
+use qingqi_ui::components::{Button, ButtonVariants};
 use qingqi_ui::icon;
 use qingqi_ui::ui;
+use qingqi_ui::ui::components::Banner;
 
 use super::manifest;
 
@@ -284,6 +286,10 @@ impl WindowView for AntiPeepingView {
         "防窥屏".into()
     }
 
+    fn shell_icon(&self) -> Option<&'static str> {
+        Some("icons/shield.svg")
+    }
+
     fn render(&mut self, _window: &mut Window, cx: &mut App) -> gpui::AnyElement {
         let active = *self.active.borrow();
         let ip = Rc::clone(&self.image_path);
@@ -300,43 +306,34 @@ impl WindowView for AntiPeepingView {
         div()
             .flex()
             .flex_col()
-            .p(px(20.0))
-            .gap(px(12.0))
-            .child(
-                div()
-                    .text_size(px(14.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child("防窥屏"),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(ui::text_secondary(cx))
-                    .child(if active {
-                        "已开启 — 按 Esc 键退出"
-                    } else {
-                        "已关闭"
-                    }),
-            )
-            .child(div().h(px(1.0)).bg(ui::border_light(cx)))
+            .p(px(16.0))
+            .gap(px(10.0))
+            .child(ui::page_title(
+                "防窥屏",
+                if active {
+                    "已开启 — 按 Esc 键退出"
+                } else {
+                    "已关闭"
+                },
+                cx,
+            ))
+            .child(Divider::horizontal().color(ui::border_light(cx)))
             .child(
                 div()
                     .text_size(px(12.0))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .child("自定义图片"),
             )
-            .child(div().flex().gap(px(8.0)).items_center().child({
-                div()
-                    .flex_1()
-                    .px(px(10.0))
-                    .py(px(6.0))
-                    .rounded(px(6.0))
-                    .border_1()
-                    .border_color(ui::border_light(cx))
-                    .bg(ui::bg_subtle(cx))
-                    .text_size(px(12.0))
-                    .child(draft_label)
-            }))
+            .child(
+                div().flex().gap(px(8.0)).items_center().child(
+                    // 只读路径条：外壳与输入框统一（`ui::input_shell`），只是不可编辑。
+                    ui::input_shell(px(30.0), cx)
+                        .flex_1()
+                        .px(px(10.0))
+                        .text_size(px(12.0))
+                        .child(draft_label),
+                ),
+            )
             .child({
                 let draft_for_select = Rc::clone(&draft);
                 let error_for_select = Rc::clone(&error);
@@ -365,20 +362,10 @@ impl WindowView for AntiPeepingView {
                 let error_for_save = Rc::clone(&error);
                 let ip_clone = Rc::clone(&ip);
                 let paths_clone = self.paths.clone();
-                div()
-                    .id("save-image-config")
-                    .px(px(16.0))
-                    .py(px(8.0))
-                    .rounded(px(6.0))
-                    .bg(ui::success(cx))
-                    .text_size(px(13.0))
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(gpui::white())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child("保存设置")
-                    .hover(|style| style.cursor_pointer())
+                // 设计 §2：主按钮用 accent（青瓷），不用 success 大色块。
+                Button::new("save-image-config")
+                    .label("保存设置")
+                    .primary()
                     .on_click(move |_event, window, _cx| {
                         match apply_save(&ip_clone, &error_for_save, &paths_clone, &draft_for_save)
                         {
@@ -389,12 +376,7 @@ impl WindowView for AntiPeepingView {
                     })
             })
             .when_some(error_label, |container, msg| {
-                container.child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(ui::danger(cx))
-                        .child(msg),
-                )
+                container.child(Banner::danger(msg))
             })
             .into_any_element()
     }

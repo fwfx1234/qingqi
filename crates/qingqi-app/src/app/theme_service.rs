@@ -10,6 +10,9 @@ use qingqi_ui::theme_loader::{self, apply_custom_token};
 static THEME_CACHE: LazyLock<std::sync::Mutex<HashMap<String, Token>>> =
     LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
+/// 设计稿默认主题名（内置，不落盘为 JSON）。
+pub const DESIGN_THEME_NAME: &str = "青瓷";
+
 pub struct ThemeService {
     themes_dir: PathBuf,
 }
@@ -17,6 +20,16 @@ pub struct ThemeService {
 impl ThemeService {
     pub fn new(themes_dir: PathBuf) -> Self {
         Self { themes_dir }
+    }
+
+    /// 内置「青瓷」主题：直接对应 `docs/design/tokens/tokens.css`，
+    /// 不经过任何主题 JSON 覆盖，是设计稿的默认外观。
+    fn seed_design_theme(&self) {
+        if let Ok(mut cache) = THEME_CACHE.lock() {
+            cache.insert(DESIGN_THEME_NAME.to_string(), Token::light());
+            cache.insert(format!("{DESIGN_THEME_NAME} Light"), Token::light());
+            cache.insert(format!("{DESIGN_THEME_NAME} Dark"), Token::dark());
+        }
     }
 
     fn seed_builtin_themes(&self) -> Result<()> {
@@ -61,6 +74,7 @@ impl ThemeService {
     }
 
     pub fn init(&self, _cx: &mut App) -> Result<()> {
+        self.seed_design_theme();
         self.seed_builtin_themes()?;
 
         // load user themes from disk

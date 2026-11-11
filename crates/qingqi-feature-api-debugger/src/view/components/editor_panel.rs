@@ -157,16 +157,22 @@ pub fn editor_panel(
         _ => div().into_any_element(),
     };
 
-    let editor_tabs = [
-        EditorTab::Params,
-        EditorTab::Path,
-        EditorTab::Body,
-        EditorTab::Headers,
-        EditorTab::Cookies,
-        EditorTab::Auth,
-        EditorTab::PreOps,
-        EditorTab::PostOps,
+    // 设计稿 05：五页签「参数 / 请求头 / 请求体 / 鉴权 / 脚本」。
+    // 路径参数、Cookies、后置脚本收进「更多」，功能不删除。
+    let primary_tabs = [
+        (0usize, EditorTab::Params),
+        (3, EditorTab::Headers),
+        (2, EditorTab::Body),
+        (5, EditorTab::Auth),
+        (6, EditorTab::PreOps),
     ];
+    let overflow_tabs = [
+        (1usize, EditorTab::Path),
+        (4, EditorTab::Cookies),
+        (7, EditorTab::PostOps),
+    ];
+    let overflow_active = overflow_tabs.iter().any(|(_, tab)| *tab == editor_tab);
+    let more_view = view.clone();
 
     div()
         .flex_1()
@@ -176,29 +182,73 @@ pub fn editor_panel(
         .flex_col()
         .child(
             div()
-                .px(px(10.0))
+                .h(px(40.0))
+                .px(px(14.0))
                 .border_b_1()
                 .border_color(glass::divider(cx))
-                .bg(glass::bar(cx))
                 .flex()
-                .flex_wrap()
                 .items_center()
-                .gap(px(4.0))
-                .children(
-                    editor_tabs
-                        .into_iter()
-                        .enumerate()
-                        .map(move |(index, tab)| {
-                            let (indicator, muted) = tab_indicator(tab, &request, body_mode);
-                            editor_tab_button(
-                                tabs_view.clone(),
-                                index,
-                                tab,
-                                tab == editor_tab,
-                                indicator,
-                                muted,
-                                cx,
-                            )
+                .gap(px(2.0))
+                .children(primary_tabs.into_iter().map(move |(index, tab)| {
+                    let (indicator, muted) = tab_indicator(tab, &request, body_mode);
+                    editor_tab_button(
+                        tabs_view.clone(),
+                        index,
+                        tab,
+                        tab == editor_tab,
+                        indicator,
+                        muted,
+                        cx,
+                    )
+                }))
+                .child(
+                    div()
+                        .id("api-editor-tab-more")
+                        .h(px(28.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(3.0))
+                        .rounded(px(6.0))
+                        .text_size(px(12.0))
+                        .text_color(if overflow_active {
+                            Theme::global(cx).foreground
+                        } else {
+                            ui::text_tertiary(cx)
+                        })
+                        .hover(|style| {
+                            style
+                                .bg(glass::hover_bg(cx))
+                                .text_color(Theme::global(cx).foreground)
+                                .cursor_pointer()
+                        })
+                        .child(if overflow_active {
+                            editor_tab.label()
+                        } else {
+                            "更多"
+                        })
+                        .child(
+                            div()
+                                .text_size(px(9.0))
+                                .text_color(ui::text_tertiary(cx))
+                                .child("▾"),
+                        )
+                        .on_click(move |_, _, cx| {
+                            more_view.update(cx, |view, cx| {
+                                // 循环落在「更多」内的页签：点击一次前进一个，
+                                // 长按可继续切到下一个（不引入额外浮层依赖）。
+                                let current = view.editor_tab;
+                                let order =
+                                    [EditorTab::Path, EditorTab::Cookies, EditorTab::PostOps];
+                                let next = match order.iter().position(|t| *t == current) {
+                                    Some(i) => order[(i + 1) % order.len()],
+                                    None => order[0],
+                                };
+                                view.sync_models(cx);
+                                view.editor_tab = next;
+                                view.sync_models(cx);
+                                view.persist_workspace();
+                            });
                         }),
                 ),
         )
@@ -215,26 +265,21 @@ pub fn editor_panel(
                     EditorTab::Params
                     | EditorTab::Headers
                     | EditorTab::Path
-                    | EditorTab::Cookies => {
-                        super::kv_editor::kv_editor_table(
-                            view.clone(),
-                            KvEditorTarget::Tab(editor_tab),
-                            kv_rows,
-                            editor_tab == EditorTab::Params,
-                            false,
-                            cx,
-                        )
-                        .into_any_element()
-                    }
+                    | EditorTab::Cookies => super::kv_editor::kv_editor_table(
+                        view.clone(),
+                        KvEditorTarget::Tab(editor_tab),
+                        kv_rows,
+                        editor_tab == EditorTab::Params,
+                        false,
+                        cx,
+                    )
+                    .into_any_element(),
                     EditorTab::Auth => {
                         super::auth_panel::auth_form_panel(view.clone(), auth_type, auth_form, cx)
                             .into_any_element()
                     }
                     EditorTab::Body
-                        if matches!(
-                            body_mode,
-                            BodyMode::FormUrlEncoded | BodyMode::FormData
-                        ) =>
+                        if matches!(body_mode, BodyMode::FormUrlEncoded | BodyMode::FormData) =>
                     {
                         let rows = if body_mode == BodyMode::FormData {
                             body_form_data_rows
@@ -317,15 +362,11 @@ pub fn editor_tab_button(
 ) -> impl IntoElement {
     div()
         .id(("api-editor-tab", index))
-        .h(px(30.0))
-        .px(px(10.0))
+        .h(px(28.0))
+        .px(px(8.0))
         .rounded(px(6.0))
-        .bg(if active {
-            theme::rgba_with_alpha(Theme::global(cx).foreground.into(), 0.055)
-        } else {
-            transparent_surface(cx)
-        })
-        .text_size(px(11.0))
+        .bg(transparent_surface(cx))
+        .text_size(px(12.0))
         .font_weight(if active {
             gpui::FontWeight::SEMIBOLD
         } else {
@@ -334,7 +375,7 @@ pub fn editor_tab_button(
         .text_color(if active {
             Theme::global(cx).foreground
         } else {
-            ui::text_tertiary(cx)
+            ui::text_secondary(cx)
         })
         .hover(move |style| {
             style
@@ -409,10 +450,7 @@ fn tab_indicator(
                 BodyMode::None => false,
                 mode => !request.body_payloads.raw(mode).trim().is_empty(),
             };
-            (
-                has_content.then(|| body_mode.label().to_string()),
-                false,
-            )
+            (has_content.then(|| body_mode.label().to_string()), false)
         }
         EditorTab::Auth => (
             request

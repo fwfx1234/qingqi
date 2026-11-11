@@ -7,7 +7,7 @@ use qingqi_plugin::lock_or_recover;
 pub enum ThrottlePreset {
     Off,
     ThreeG, // ~400 Kbps
-    FourG, // ~4 Mbps
+    FourG,  // ~4 Mbps
     Custom, // user-defined
 }
 

@@ -1,0 +1,57 @@
+/* Qingqi 设计变量 — 由设计稿 `Qingqi 界面视觉重构` 导出
+ * 变量集：Qingqi（Light / Dark 两档）
+ * 用途：Web/文档/预览对照；Rust 侧对应 crates/qingqi-ui/src/token.rs
+ */
+
+:root {
+  /* 表面 */
+  --qingqi-surface-canvas: #f8f6f2;
+  --qingqi-surface-card: #ffffff;
+  --qingqi-surface-rail: #f3f0ea;
+  --qingqi-surface-hover: #efebe4;
+
+  /* 描边 */
+  --qingqi-border-subtle: #e9e4da;
+  --qingqi-border-strong: #d9d2c6;
+
+  /* 墨色（文字） */
+  --qingqi-ink-primary: #1a1a1a;
+  --qingqi-ink-secondary: #5c5c5c;
+  --qingqi-ink-tertiary: #8e8a83;
+
+  /* 强调（青瓷） */
+  --qingqi-accent-primary: #3e7c74;
+  --qingqi-accent-tint: #e4efec;
+
+  /* 信号 */
+  --qingqi-signal-danger: #c0695a;
+  --qingqi-signal-success: #5e8c6e;
+  --qingqi-signal-warning: #c99a4e;
+
+  /* 圆角 */
+  --qingqi-radius-control: 6px;
+  --qingqi-radius-card: 10px;
+  --qingqi-radius-panel: 14px;
+  --qingqi-radius-window: 16px;
+}
+
+[data-theme="dark"] {
+  --qingqi-surface-canvas: #141413;
+  --qingqi-surface-card: #1c1c1a;
+  --qingqi-surface-rail: #171716;
+  --qingqi-surface-hover: #272623;
+
+  --qingqi-border-subtle: #2c2b27;
+  --qingqi-border-strong: #403e38;
+
+  --qingqi-ink-primary: #f2efe9;
+  --qingqi-ink-secondary: #a6a29a;
+  --qingqi-ink-tertiary: #6f6b64;
+
+  --qingqi-accent-primary: #8bbdb4;
+  --qingqi-accent-tint: #283836;
+
+  --qingqi-signal-danger: #d47b6a;
+  --qingqi-signal-success: #7aa887;
+  --qingqi-signal-warning: #daad60;
+}

@@ -1,5 +1,3 @@
-use super::dropdown::{DropdownItem, dropdown_list};
-use super::env_editor::open_env_editor_window;
 use super::shared::circle_badge;
 use crate::service::{ApiEnvironment, ApiRequest, HttpMethod};
 use crate::view::ApiDebuggerView;
@@ -10,21 +8,20 @@ use qingqi_ui::components::{
     button::{Button, ButtonVariants},
     input::{Input, InputState},
 };
-use qingqi_ui::layer::popover::Popover;
-use qingqi_ui::{theme, ui, ui::glass, ui::font_mono};
+use qingqi_ui::layer::MeasuredTarget;
+use qingqi_ui::{theme, ui, ui::font_mono, ui::glass};
 
+#[allow(clippy::too_many_arguments)]
 pub fn action_bar(
     view: Entity<ApiDebuggerView>,
     _request: ApiRequest,
     environment: ApiEnvironment,
-    environments: Vec<ApiEnvironment>,
-    current_environment_index: usize,
     path_input: Entity<InputState>,
     in_flight: bool,
     cx: &App,
     current_method: HttpMethod,
-    show_method_popover: bool,
-    show_env_popover: bool,
+    method_anchor: MeasuredTarget,
+    env_anchor: MeasuredTarget,
 ) -> impl IntoElement {
     div()
         .px(px(10.0))
@@ -36,93 +33,46 @@ pub fn action_bar(
         .items_center()
         .gap(px(6.0))
         .child({
-            let view = view.clone();
+            let v = view.clone();
             let current = current_method;
-            Popover::new("api-method-popover")
-                .anchor(gpui::Corner::TopLeft)
-                .appearance(false)
-                .open(show_method_popover)
-                .on_open_change({
-                    let v = view.clone();
-                    move |is_open, _, cx| {
-                        v.update(cx, |view, _cx| view.show_method_popover = *is_open);
-                    }
-                })
-                .trigger({
-                    let method_color =
-                        theme::http_method_color(current.label(), Theme::global(cx).is_dark());
-                    Button::new("api-method-trigger")
-                        .ghost()
-                        .w(px(76.0))
-                        .h(px(30.0))
-                        .rounded(px(5.0))
-                        .bg(theme::rgba_with_alpha(method_color, 0.10))
-                        .child(
-                            div()
-                                .px(px(8.0))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.0))
-                                .child(
-                                    div()
-                                        .font_family(font_mono())
-                                        .text_size(px(11.0))
-                                        .font_weight(gpui::FontWeight::BOLD)
-                                        .text_color(method_color)
-                                        .whitespace_nowrap()
-                                        .flex_1()
-                                        .child(current.label()),
-                                )
-                                .child(
-                                    Icon::new(IconName::ChevronDown)
-                                        .size(px(10.0))
-                                        .text_color(method_color),
-                                ),
-                        )
-                })
-                .content(move |_state, _window, _cx| {
-                    let curr = current;
-                    let v = view.clone();
-                    let accent = Theme::global(_cx).primary;
-                    let bg = Theme::global(_cx).list;
-                    let border = ui::border_light(_cx);
-                    dropdown_list(
-                        HttpMethod::all()
-                            .into_iter()
-                            .map(|method| {
-                                let mc = theme::http_method_color(
-                                    method.label(),
-                                    Theme::global(_cx).is_dark(),
-                                );
-                                DropdownItem::new(
-                                    div().flex().items_center().child(
-                                        div()
-                                            .font_family(font_mono())
-                                            .text_size(px(12.0))
-                                            .font_weight(gpui::FontWeight::BOLD)
-                                            .text_color(mc)
-                                            .whitespace_nowrap()
-                                            .child(method.label()),
-                                    ),
-                                )
-                                .active(method == curr)
-                                .on_select({
-                                    let v = v.clone();
-                                    let m = method;
-                                    move |_, cx| {
-                                        v.update(cx, |view, cx| {
-                                            view.set_method(m, cx);
-                                            view.show_method_popover = false;
-                                        });
-                                    }
-                                })
-                            })
-                            .collect(),
-                        accent,
-                        bg,
-                        border,
-                    )
-                })
+            method_anchor.attach(
+                Button::new("api-method-trigger")
+                    .ghost()
+                    .w(px(76.0))
+                    .h(px(30.0))
+                    .rounded(px(5.0))
+                    .bg(theme::rgba_with_alpha(
+                        theme::http_method_color(current.label(), Theme::global(cx).is_dark()),
+                        0.10,
+                    ))
+                    .child({
+                        let method_color =
+                            theme::http_method_color(current.label(), Theme::global(cx).is_dark());
+                        div()
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .font_family(font_mono())
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(method_color)
+                                    .whitespace_nowrap()
+                                    .flex_1()
+                                    .child(current.label()),
+                            )
+                            .child(
+                                Icon::new(IconName::ChevronDown)
+                                    .size(px(10.0))
+                                    .text_color(method_color),
+                            )
+                    })
+                    .on_click(move |_, _, cx| {
+                        v.update(cx, |view, cx| view.toggle_method_menu(cx));
+                    }),
+            )
         })
         .child({
             let url_view = view.clone();
@@ -158,114 +108,46 @@ pub fn action_bar(
                 })
         })
         .child({
-            let view = view.clone();
+            let v = view.clone();
             let selected_env = environment.clone();
-            Popover::new("api-env-popover")
-                .anchor(gpui::Corner::TopLeft)
-                .appearance(false)
-                .open(show_env_popover)
-                .on_open_change({
-                    let v = view.clone();
-                    move |is_open, _, cx| {
-                        v.update(cx, |view, _cx| view.show_env_popover = *is_open);
-                    }
-                })
-                .trigger({
-                    Button::new("api-env-trigger")
-                        .ghost()
-                        .w(px(104.0))
-                        .h(px(26.0))
-                        .rounded(px(5.0))
-                        .bg(theme::rgba_with_alpha(ui::bg_surface(cx).into(), 0.10))
-                        .child(
-                            div()
-                                .px(px(6.0))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.0))
-                                .child(circle_badge(&selected_env.badge, selected_env.color, 12.0))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .text_size(px(11.0))
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(ui::text_primary(cx))
-                                        .whitespace_nowrap()
-                                        .child(selected_env.name.clone()),
-                                )
-                                .child(
-                                    Icon::new(IconName::ChevronDown)
-                                        .size(px(10.0))
-                                        .text_color(ui::text_secondary(cx)),
-                                ),
-                        )
-                })
-                .content(move |_state, _window, _cx| {
-                    let v = view.clone();
-                    let accent = Theme::global(_cx).primary;
-                    let bg = Theme::global(_cx).list;
-                    let border = ui::border_light(_cx);
-                    let mut items: Vec<DropdownItem> = environments
-                        .iter()
-                        .enumerate()
-                        .map(|(index, env)| {
-                            DropdownItem::new(
+            let primary = ui::text_primary(cx);
+            let secondary = ui::text_secondary(cx);
+            let badge = selected_env.badge.clone();
+            let color = selected_env.color;
+            let name = selected_env.name.clone();
+            env_anchor.attach(
+                Button::new("api-env-trigger")
+                    .ghost()
+                    .w(px(104.0))
+                    .h(px(26.0))
+                    .rounded(px(5.0))
+                    .bg(theme::rgba_with_alpha(ui::bg_surface(cx).into(), 0.10))
+                    .child(
+                        div()
+                            .px(px(6.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(circle_badge(&badge, color, 12.0))
+                            .child(
                                 div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(8.0))
-                                            .child(circle_badge(&env.badge, env.color, 14.0))
-                                            .child(
-                                                div()
-                                                    .text_size(px(12.0))
-                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                    .text_color(ui::text_primary(_cx))
-                                                    .child(env.name.clone()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(10.0))
-                                            .text_color(ui::text_secondary(_cx))
-                                            .child(env.base_url.clone()),
-                                    ),
+                                    .flex_1()
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(primary)
+                                    .whitespace_nowrap()
+                                    .child(name),
                             )
-                            .active(index == current_environment_index)
-                            .on_select({
-                                let v = v.clone();
-                                move |_, cx| {
-                                    v.update(cx, |view, _cx| {
-                                        view.select_environment(index, _cx);
-                                        view.show_env_popover = false;
-                                    });
-                                }
-                            })
-                        })
-                        .collect();
-                    items.push(
-                        DropdownItem::new(
-                            div()
-                                .px(px(4.0))
-                                .child(
-                                    div()
-                                        .text_size(px(11.0))
-                                        .font_weight(gpui::FontWeight::NORMAL)
-                                        .text_color(ui::text_secondary(_cx))
-                                        .child("环境管理"),
-                                ),
-                        )
-                        .on_select(move |_, cx| {
-                            v.update(cx, |view, _cx| view.show_env_popover = false);
-                            open_env_editor_window(v.clone(), cx);
-                        }),
-                    );
-                    dropdown_list(items, accent, bg, border)
-                })
+                            .child(
+                                Icon::new(IconName::ChevronDown)
+                                    .size(px(10.0))
+                                    .text_color(secondary),
+                            ),
+                    )
+                    .on_click(move |_, _, cx| {
+                        v.update(cx, |view, cx| view.toggle_env_menu(cx));
+                    }),
+            )
         })
         .child(if in_flight {
             Button::new("api-cancel-btn")

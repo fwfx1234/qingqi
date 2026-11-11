@@ -1,6 +1,5 @@
 use gpui::{
-    App, IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, Window,
-    div,
+    App, IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
 };
 
 use crate::token::tokens;

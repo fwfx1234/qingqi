@@ -145,15 +145,16 @@ fn parse_items(
                                     .iter()
                                     .filter_map(|p| {
                                         let k = p.get("key").and_then(|v| v.as_str())?;
-                                        let is_file = p.get("type").and_then(|v| v.as_str())
-                                            == Some("file");
+                                        let is_file =
+                                            p.get("type").and_then(|v| v.as_str()) == Some("file");
                                         let value = if is_file {
                                             p.get("src").and_then(|v| v.as_str()).unwrap_or("")
                                         } else {
                                             p.get("value").and_then(|v| v.as_str()).unwrap_or("")
                                         };
                                         let mut row = KeyValueRow::new(k, value);
-                                        row.value_type = if is_file { "file" } else { "text" }.into();
+                                        row.value_type =
+                                            if is_file { "file" } else { "text" }.into();
                                         Some(row)
                                     })
                                     .collect::<Vec<_>>();

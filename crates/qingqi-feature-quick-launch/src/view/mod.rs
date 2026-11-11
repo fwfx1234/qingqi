@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use gpui::{
     App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Pixels, Point, Render, ScrollStrategy, StatefulInteractiveElement, Styled,
-    Subscription, Task, UniformListScrollHandle, Window, div, hsla, point, px, uniform_list,
+    Subscription, Task, UniformListScrollHandle, Window, div, hsla, px, uniform_list,
 };
 
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
 };
 use qingqi_ui::components::input::InputState;
 use qingqi_ui::components::theme::Theme;
+use qingqi_ui::layer::{LayerScope, modal_panel};
 use qingqi_ui::ui::{self};
 
 /// Pre-computed theme colors used for uniform_list rows (must be Copy/'static for lifetime compatibility)
@@ -27,10 +28,10 @@ struct RowTheme {
     bg_subtle: gpui::Hsla,
     text_secondary: gpui::Hsla,
     accent: gpui::Rgba,
+    accent_tint: gpui::Hsla,
     success: gpui::Rgba,
     warning: gpui::Rgba,
     danger: gpui::Rgba,
-    primary: gpui::Hsla,
     background: gpui::Hsla,
     is_dark: bool,
 }
@@ -44,11 +45,12 @@ impl RowTheme {
             border: ui::border_light(cx),
             bg_subtle: ui::bg_subtle(cx),
             text_secondary: ui::text_secondary(cx),
-            accent: ui::accent_color(qingqi_plugin::plugin_spec::PluginAccent::Blue),
+            // 设计 §2：accent 是唯一强调色，插件不得自选 Blue/Cyan。
+            accent: theme.accent.into(),
+            accent_tint: theme.accent_tint,
             success: gpui::Rgba::from(ui::success(cx)),
             warning: gpui::Rgba::from(ui::warning(cx)),
             danger: gpui::Rgba::from(ui::danger(cx)),
-            primary: theme.primary,
             background: theme.background,
             is_dark: theme.is_dark(),
         }
@@ -483,6 +485,59 @@ impl QuickLaunchView {
 
     fn close_action_menu(&mut self, cx: &mut Context<Self>) {
         self.action_menu = None;
+        cx.notify();
+    }
+
+    /// 当前是否还有浮层（窗口根据此决定 Esc 是让路还是关窗）。
+    pub fn has_open_layer(&self) -> bool {
+        self.action_menu.is_some()
+            || self.delete_confirm.is_some()
+            || self.editor.is_some()
+            || self.pending.is_some()
+            || self.result.is_some()
+            || self.history.is_some()
+    }
+
+    /// 关掉最上面那一层，返回是否真关掉了东西。
+    ///
+    /// 顺序必须与 `build_layers` 的 push 顺序相反：菜单在最上，其次模态。
+    pub fn close_top_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.action_menu.is_some() {
+            self.close_action_menu(cx);
+            return true;
+        }
+        if self.delete_confirm.is_some() {
+            self.close_delete_confirm(cx);
+            return true;
+        }
+        if self.editor.is_some() {
+            self.close_editor(cx);
+            return true;
+        }
+        if self.pending.is_some() {
+            self.close_pending(cx);
+            return true;
+        }
+        if self.result.is_some() {
+            self.close_result(cx);
+            return true;
+        }
+        if self.history.is_some() {
+            self.close_history(cx);
+            return true;
+        }
+        false
+    }
+
+    /// `⌘.`：一次关掉所有浮层。
+    pub fn close_all_layers(&mut self, cx: &mut Context<Self>) {
+        self.action_menu = None;
+        self.delete_confirm = None;
+        self.editor = None;
+        self.pending = None;
+        self.result = None;
+        self.history = None;
+        self.focus_target = Some(FocusTarget::Query);
         cx.notify();
     }
 
@@ -1138,12 +1193,6 @@ impl Render for QuickLaunchView {
         let query_input = self.query_input.clone().expect("query input missing");
         let message = self.status_text();
         let has_query = !self.query.trim().is_empty();
-        let pending = self.pending.clone();
-        let history = self.history.clone();
-        let result = self.result.clone();
-        let action_menu = self.action_menu.clone();
-        let delete_confirm = self.delete_confirm.clone();
-        let editor = self.editor.clone();
         let selected_action = actions.get(selected).cloned();
 
         div()
@@ -1156,22 +1205,8 @@ impl Render for QuickLaunchView {
             .flex_col()
             .gap_1p5()
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, _window, cx| {
+                // Esc 由窗口根的 capture 统一处理（先关最上层），这里只管其它键。
                 match event.keystroke.key.as_str() {
-                    "escape" => {
-                        if view.pending.is_some() {
-                            view.close_pending(cx);
-                        } else if view.editor.is_some() {
-                            view.close_editor(cx);
-                        } else if view.delete_confirm.is_some() {
-                            view.close_delete_confirm(cx);
-                        } else if view.action_menu.is_some() {
-                            view.close_action_menu(cx);
-                        } else if view.result.is_some() {
-                            view.close_result(cx);
-                        } else if view.history.is_some() {
-                            view.close_history(cx);
-                        }
-                    }
                     "enter" if view.pending.is_some() => view.submit_pending(cx),
                     "up" if view.pending.is_none()
                         && view.editor.is_none()
@@ -1232,6 +1267,8 @@ impl Render for QuickLaunchView {
                 let list_container = div()
                     .id("quick-launch-list")
                     .flex_1()
+                    .w_full()
+                    .min_w(px(0.0))
                     .rounded(px(8.0))
                     .border_1()
                     .border_color(ui::border_light(cx))
@@ -1274,81 +1311,47 @@ impl Render for QuickLaunchView {
                         .into_any_element()
                 }
             })
-            .child(if let Some(action_menu) = action_menu {
-                let running = running_action_ids.contains(&action_menu.action.id);
-                menu_overlay_shell(handle.clone(), action_menu, running, cx).into_any_element()
-            } else if let Some(delete_confirm) = delete_confirm {
-                overlay_shell(
-                    cx,
-                    "quick-launch-delete-overlay",
-                    {
-                        let handle = handle.clone();
-                        move |_, cx| {
-                            let _ = cx.update_entity(&handle, |view, cx| {
-                                view.close_delete_confirm(cx);
-                            });
-                        }
-                    },
-                    delete_confirm_sheet(handle.clone(), delete_confirm, cx),
-                )
-                .into_any_element()
-            } else if let Some(pending) = pending {
-                overlay_shell(
-                    cx,
-                    "quick-launch-pending-overlay",
-                    {
-                        let handle = handle.clone();
-                        move |_, cx| {
-                            let _ = cx.update_entity(&handle, |view, cx| view.close_pending(cx));
-                        }
-                    },
-                    pending_sheet(handle.clone(), pending, cx),
-                )
-                .into_any_element()
-            } else if let Some(editor) = editor {
-                overlay_shell(
-                    cx,
-                    "quick-launch-editor-overlay",
-                    {
-                        let handle = handle.clone();
-                        move |_, cx| {
-                            let _ = cx.update_entity(&handle, |view, cx| view.close_editor(cx));
-                        }
-                    },
-                    action_editor_sheet(handle.clone(), editor, cx),
-                )
-                .into_any_element()
-            } else if let Some(result) = result {
-                overlay_shell(
-                    cx,
-                    "quick-launch-result-overlay",
-                    {
-                        let handle = handle.clone();
-                        move |_, cx| {
-                            let _ = cx.update_entity(&handle, |view, cx| view.close_result(cx));
-                        }
-                    },
-                    result_sheet(handle.clone(), result, cx),
-                )
-                .into_any_element()
-            } else if let Some(history) = history {
-                overlay_shell(
-                    cx,
-                    "quick-launch-history-overlay",
-                    {
-                        let handle = handle.clone();
-                        move |_, cx| {
-                            let _ = cx.update_entity(&handle, |view, cx| view.close_history(cx));
-                        }
-                    },
-                    history_sheet(handle, history, cx),
-                )
-                .into_any_element()
-            } else {
-                div().into_any_element()
-            })
     }
 }
+
+impl QuickLaunchView {
+    /// 本帧的弹层：动作菜单在最上、其余模态互斥。
+    ///
+    /// 旧实现在 render 里用 `if … else if …` 串了五个浮层，靠"同一时刻只显示一个"
+    /// 来模拟层级；现在由 `LayerScope` 按 **push 顺序**排序：先 push 的在下面。
+    /// 所以模态先 push、菜单最后 push，菜单天然压在模态之上。
+    pub fn build_layers(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> LayerScope {
+        let mut scope = LayerScope::new();
+        let handle = cx.entity();
+        let app = &*cx;
+
+        if let Some(delete_confirm) = self.delete_confirm.clone() {
+            scope.push(delete_confirm_modal(handle.clone(), &delete_confirm, app).into());
+        } else if let Some(editor) = self.editor.clone() {
+            let card = action_editor_sheet(handle.clone(), editor, app).into_any_element();
+            scope.push(modal_panel("quick-launch-editor", move |_, _| card));
+        } else if let Some(pending) = self.pending.clone() {
+            let card = pending_sheet(handle.clone(), pending, app).into_any_element();
+            scope.push(modal_panel("quick-launch-pending", move |_, _| card));
+        } else if let Some(result) = self.result.clone() {
+            let card = result_sheet(handle.clone(), result, app).into_any_element();
+            scope.push(modal_panel("quick-launch-result", move |_, _| card));
+        } else if let Some(history) = self.history.clone() {
+            let card = history_sheet(handle.clone(), history, app).into_any_element();
+            scope.push(modal_panel("quick-launch-history", move |_, _| card));
+        }
+
+        if let Some(menu_state) = self.action_menu.clone() {
+            let running = self.running_action_ids.contains(&menu_state.action.id);
+            scope.push(action_menu(handle, menu_state, running).into());
+        }
+
+        scope
+    }
+}
+
+// 编辑器 / 参数 / 结果 / 历史用各自卡片布局，统一走 `qingqi_ui::layer::modal_panel`
+// （居中 + Dim 遮罩 + 焦点陷阱），不再本地复制一份层声明。
 
 mod chips;
 mod editor;

@@ -1,8 +1,6 @@
 //! 通用小部件：状态徽标、指标卡、引导步骤、值行。
 
-use gpui::{
-    App, IntoElement, ParentElement, Styled, div, px,
-};
+use gpui::{App, IntoElement, ParentElement, Styled, div, px};
 use qingqi_ui::{theme, ui};
 
 use super::*;
@@ -22,8 +20,6 @@ pub(super) fn is_video_exchange(ex: &CapturedExchange) -> bool {
     let content_type = extract_content_type(ex);
     video_sniff::is_video_stream(&ex.url, &content_type, ex.response_size)
 }
-
-
 
 pub(super) fn build_setup_info(
     engine: &Arc<CaptureEngine>,
@@ -132,6 +128,7 @@ pub(super) fn proxy_value_row(
         .child(
             div()
                 .flex_1()
+                .min_w(px(0.0))
                 .font_family(ui::font_mono())
                 .text_size(px(11.0))
                 .text_color(ui::text_primary(cx))
@@ -166,7 +163,7 @@ pub(super) fn perf_metric_card(
                 .text_color(ui::text_secondary(cx))
                 .child(label.to_string()),
         )
-                .child(
+        .child(
             div()
                 .text_size(px(14.0))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -182,15 +179,6 @@ pub(super) fn small_action(id: &'static str, label: &str, _cx: &App) -> Button {
         .label(label.to_string())
         .with_size(Size::Small)
         .with_size(Size::XSmall)
-}
-
-pub(super) fn capture_input(state: Entity<InputState>) -> Input {
-    Input::new(&state)
-        .appearance(false)
-        .bordered(false)
-        .focus_bordered(false)
-        .h(px(32.0))
-        .text_size(px(12.0))
 }
 
 pub(super) fn guide_step(index: &str, text: &str, cx: &App) -> gpui::AnyElement {
@@ -215,6 +203,7 @@ pub(super) fn guide_step(index: &str, text: &str, cx: &App) -> gpui::AnyElement 
         .child(
             div()
                 .flex_1()
+                .min_w(px(0.0))
                 .text_size(px(11.0))
                 .line_height(px(16.0))
                 .text_color(ui::text_secondary(cx))
@@ -223,7 +212,12 @@ pub(super) fn guide_step(index: &str, text: &str, cx: &App) -> gpui::AnyElement 
         .into_any_element()
 }
 
-pub(super) fn value_line(label: &str, value: String, value_color: gpui::Rgba, cx: &App) -> gpui::AnyElement {
+pub(super) fn value_line(
+    label: &str,
+    value: String,
+    value_color: gpui::Rgba,
+    cx: &App,
+) -> gpui::AnyElement {
     div()
         .flex()
         .items_center()
@@ -238,6 +232,7 @@ pub(super) fn value_line(label: &str, value: String, value_color: gpui::Rgba, cx
         .child(
             div()
                 .flex_1()
+                .min_w(px(0.0))
                 .font_family(ui::font_mono())
                 .text_color(value_color)
                 .overflow_hidden()

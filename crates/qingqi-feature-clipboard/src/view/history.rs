@@ -8,15 +8,42 @@ use qingqi_ui::components::styled::Sizable;
 use qingqi_ui::components::styled::Size as ComponentSize;
 use qingqi_ui::components::theme::Theme;
 use qingqi_ui::icon;
+use qingqi_ui::ui::components::{SegItem, Segmented};
+use qingqi_ui::ui::patterns::{ViewState, state_view};
 
-pub(super) fn keyboard_filters() -> [ClipboardFilter; 5] {
+/// 设计稿 08 的 7 类筛选顺序：全部 · 文本 · 图片 · 链接 · 文件 · 代码 · 置顶。
+pub(super) fn keyboard_filters() -> [ClipboardFilter; 7] {
     [
         ClipboardFilter::All,
-        ClipboardFilter::Pinned,
         ClipboardFilter::Text,
         ClipboardFilter::Image,
+        ClipboardFilter::Link,
         ClipboardFilter::Files,
+        ClipboardFilter::Code,
+        ClipboardFilter::Pinned,
     ]
+}
+
+/// 设计稿 08：筛选行是整窗宽度的文字 Tab 行，搜索框靠右。
+pub(super) fn history_filter_row(
+    handle: Entity<ClipboardView>,
+    current_filter: ClipboardFilter,
+    query_input: Entity<InputState>,
+    cx: &App,
+) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(px(44.0))
+        .pl(px(12.0))
+        .pr(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .border_b_1()
+        .border_color(ui::glass::divider(cx))
+        .child(render_filter_tabs(handle, current_filter, cx))
+        .child(div().flex_1())
+        .child(search_field(query_input, cx).w(px(200.0)))
 }
 
 pub(super) fn history_page(
@@ -24,38 +51,26 @@ pub(super) fn history_page(
     items: Arc<Vec<ClipboardRecord>>,
     selected: usize,
     query: &str,
-    current_filter: ClipboardFilter,
+    _current_filter: ClipboardFilter,
     history_scroll: UniformListScrollHandle,
     cx: &App,
 ) -> impl IntoElement {
-    div()
-        .flex_1()
-        .min_h(px(0.0))
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .px(px(12.0))
-                .pt(px(10.0))
-                .pb(px(6.0))
-                .child(render_filter_tabs(handle.clone(), current_filter, cx)),
-        )
-        .child(history_filter_divider(cx))
-        .child(
-            div()
-                .flex_1()
-                .min_h(px(0.0))
-                .px(px(4.0))
-                .pb(px(6.0))
-                .child(history_list(
-                    handle.clone(),
-                    items,
-                    selected,
-                    query,
-                    history_scroll,
-                    cx,
-                )),
-        )
+    div().flex_1().min_h(px(0.0)).flex().flex_col().child(
+        div()
+            .flex_1()
+            .min_h(px(0.0))
+            .px(px(4.0))
+            .pt(px(6.0))
+            .pb(px(6.0))
+            .child(history_list(
+                handle.clone(),
+                items,
+                selected,
+                query,
+                history_scroll,
+                cx,
+            )),
+    )
 }
 
 pub(super) fn search_field(query_input: Entity<InputState>, cx: &App) -> gpui::Div {
@@ -96,6 +111,9 @@ pub(super) fn preview_panel(
     cx: &App,
 ) -> impl IntoElement {
     let t = Theme::global(cx);
+    // 先取 pinned，供底部操作按钮使用（item 之后会被 preview_content 消耗）。
+    let item_pinned = selected_record.as_ref().map(|item| item.pinned);
+
     div()
         .size_full()
         .flex()
@@ -221,86 +239,77 @@ pub(super) fn preview_panel(
         } else {
             preview_empty(cx).into_any_element()
         })
+        .children(item_pinned.map(|pinned| preview_actions(pinned, panel, cx)))
 }
 
-fn history_filter_divider(cx: &App) -> impl IntoElement {
+/// 设计稿 08 底部操作区：复制回剪贴板（主操作）+ 置顶切换 + 删除。
+fn preview_actions(pinned: bool, panel: Entity<ClipboardView>, cx: &App) -> gpui::Div {
+    let copy_panel = panel.clone();
+    let pin_panel = panel.clone();
+    let delete_panel = panel.clone();
+
     div()
-        .w_full()
-        .mt(px(6.0))
-        .mb(px(4.0))
-        .h(px(1.0))
-        .bg(ui::glass::divider(cx))
+        .flex_none()
+        .px(px(12.0))
+        .pt(px(8.0))
+        .pb(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .border_t_1()
+        .border_color(ui::glass::border(cx))
+        .child(
+            Button::new("clipboard-copy-back")
+                .label("复制回剪贴板")
+                .primary()
+                .on_click(move |_, _, cx| {
+                    copy_panel.update(cx, |panel, cx| panel.copy_selected(cx));
+                }),
+        )
+        .child(div().flex_1())
+        .child(
+            Button::new("clipboard-toggle-pin")
+                .label(if pinned { "取消置顶" } else { "置顶" })
+                .on_click(move |_, _, cx| {
+                    pin_panel.update(cx, |panel, cx| panel.toggle_selected_pin(cx));
+                }),
+        )
+        .child(
+            Button::new("clipboard-delete")
+                .label("删除")
+                .danger()
+                .on_click(move |_, _, cx| {
+                    delete_panel.update(cx, |panel, cx| panel.delete_selected(cx));
+                }),
+        )
 }
 
 fn render_filter_tabs(
     handle: Entity<ClipboardView>,
     active: ClipboardFilter,
-    cx: &App,
+    _cx: &App,
 ) -> impl IntoElement {
-    let t = Theme::global(cx);
-    let tabs: Vec<gpui::AnyElement> = keyboard_filters()
-        .into_iter()
-        .enumerate()
-        .map(|(idx, filter)| {
-            let is_active = active == filter;
-            let h = handle.clone();
-            let el = div()
-                .id(("clipboard-filter-tab", idx))
-                .h(px(24.0))
-                .px(px(10.0))
-                .rounded(px(5.0))
-                .bg(if is_active {
-                    theme::rgba_with_alpha(
-                        ui::accent_color(qingqi_plugin::plugin_spec::PluginAccent::Blue),
-                        0.12,
-                    )
-                } else {
-                    t.popover
-                })
-                .border_1()
-                .border_color(if is_active {
-                    gpui::Hsla::from(ui::accent_color(
-                        qingqi_plugin::plugin_spec::PluginAccent::Blue,
-                    ))
-                } else {
-                    ui::border_light(cx)
-                })
-                .text_color(if is_active {
-                    ui::accent_color(qingqi_plugin::plugin_spec::PluginAccent::Blue)
-                } else {
-                    t.muted_foreground.into()
-                })
-                .text_size(px(10.0))
-                .font_weight(if is_active {
-                    gpui::FontWeight::SEMIBOLD
-                } else {
-                    gpui::FontWeight::NORMAL
-                })
-                .hover(move |style| {
-                    style
-                        .bg(if !is_active {
-                            t.list_hover
-                        } else {
-                            hsla(0.0, 0.0, 0.0, 0.0)
-                        })
-                        .cursor_pointer()
-                })
-                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
-                    let _ = cx.update_entity(&h, |panel, cx| {
-                        panel.set_filter_async(filter, cx);
-                        cx.notify();
-                    });
-                })
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(filter.label())
-                .into_any_element();
-            el
-        })
+    // 设计稿 08：筛选是"文字"Tab（激活 = 主墨加粗），走 `Segmented`（Text）。
+    let filters = keyboard_filters();
+    let items: Vec<SegItem> = filters
+        .iter()
+        .map(|filter| SegItem::new(filter.label(), filter.label()))
         .collect();
-
-    div().flex().items_center().gap(px(4.0)).children(tabs)
+    let selected = filters
+        .iter()
+        .position(|filter| *filter == active)
+        .unwrap_or(0);
+    Segmented::new("clipboard-filter-tabs")
+        .items(items)
+        .selected(selected)
+        .on_change(move |index, _window, cx| {
+            if let Some(&filter) = filters.get(index) {
+                let _ = cx.update_entity(&handle, |panel, cx| {
+                    panel.set_filter_async(filter, cx);
+                    cx.notify();
+                });
+            }
+        })
 }
 
 fn history_list(
@@ -314,7 +323,7 @@ fn history_list(
     let is_empty = items.is_empty();
 
     div().size_full().flex().flex_col().child(if is_empty {
-        empty_state_text(query, cx, true).into_any_element()
+        empty_state_text(query, cx, true)
     } else {
         history_virtual_list(handle, items, selected, scroll).into_any_element()
     })
@@ -372,43 +381,16 @@ fn history_virtual_list(
         .child(Scrollbar::vertical(&scroll).scrollbar_show(ScrollbarShow::Scrolling))
 }
 
-fn empty_state_text(query: &str, cx: &App, is_empty: bool) -> impl IntoElement {
-    let t = Theme::global(cx);
-    let message = if is_empty && query.trim().is_empty() {
-        "暂无剪贴板记录"
+fn empty_state_text(query: &str, cx: &App, is_empty: bool) -> gpui::AnyElement {
+    let (title, description) = if is_empty && query.trim().is_empty() {
+        ("暂无剪贴板记录", "复制内容后将自动出现在这里")
     } else {
-        "没有匹配记录"
+        ("没有匹配记录", "尝试其他关键词或筛选")
     };
-    let hint = if is_empty && query.trim().is_empty() {
-        "复制内容后将自动出现在这里"
-    } else {
-        "尝试其他关键词或筛选"
-    };
-
-    div()
-        .flex_1()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(px(8.0))
-        .child(
-            icon!(copy)
-                .with_size(ComponentSize::Large)
-                .text_color(t.muted_foreground),
-        )
-        .child(
-            div()
-                .text_size(px(12.0))
-                .text_color(t.muted_foreground)
-                .child(message),
-        )
-        .child(
-            div()
-                .text_size(px(10.0))
-                .text_color(t.muted_foreground)
-                .child(hint),
-        )
+    state_view(
+        ViewState::empty("icons/clipboard.svg", title, description),
+        cx,
+    )
 }
 
 fn history_row(
@@ -575,15 +557,10 @@ fn history_row_media_values(
     border_color: gpui::Hsla,
     list_bg: gpui::Hsla,
 ) -> impl IntoElement {
-    let warning_rgba: gpui::Rgba = gpui::Rgba {
-        r: 0.96,
-        g: 0.65,
-        b: 0.14,
-        a: 1.0,
-    };
     if item.kind == history_store::ClipboardItemKind::Image {
         return div()
-            .size(px(36.0))
+            .size(px(32.0))
+            .flex_none()
             .rounded(px(6.0))
             .border_1()
             .border_color(border_color)
@@ -594,56 +571,48 @@ fn history_row_media_values(
                     .object_fit(ObjectFit::Cover)
                     .size_full()
                     .with_fallback(move || {
-                        icon_label("IMG", icon_surface, warning_rgba).into_any_element()
+                        div()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(ui::icon_element("icons/image.svg", icon_color, 15.0))
+                            .into_any_element()
                     })
                     .into_any_element(),
             )
             .into_any_element();
     }
 
-    icon_label(history_item_icon(item), icon_surface, icon_color).into_any_element()
+    // 设计稿 08：行首是 24 线性图标（不着色块），不是彩色字母徽章。
+    let icon = match item.kind {
+        history_store::ClipboardItemKind::Text => match item.badge_kind() {
+            history_store::ClipboardBadgeKind::Link => "icons/link.svg",
+            history_store::ClipboardBadgeKind::Json => "icons/json.svg",
+            history_store::ClipboardBadgeKind::Other => "icons/text.svg",
+        },
+        history_store::ClipboardItemKind::Image => "icons/image.svg",
+        history_store::ClipboardItemKind::Files => "icons/folder-network.svg",
+    };
+    let _ = icon_surface;
+    div()
+        .size(px(32.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(ui::icon_element(icon, icon_color, 15.0))
+        .into_any_element()
 }
 
 fn history_item_icon_color_values(
     item: &ClipboardRecord,
-    warning: gpui::Rgba,
+    _warning: gpui::Rgba,
     muted_foreground: gpui::Rgba,
 ) -> gpui::Rgba {
-    match item.kind {
-        history_store::ClipboardItemKind::Text => match item.badge_kind() {
-            history_store::ClipboardBadgeKind::Link => gpui::Rgba {
-                r: 0.13,
-                g: 0.77,
-                b: 0.39,
-                a: 1.0,
-            },
-            history_store::ClipboardBadgeKind::Json => {
-                ui::accent_color(qingqi_plugin::plugin_spec::PluginAccent::Blue)
-            }
-            history_store::ClipboardBadgeKind::Other => muted_foreground,
-        },
-        history_store::ClipboardItemKind::Image => warning,
-        history_store::ClipboardItemKind::Files => gpui::Rgba {
-            r: 0.94,
-            g: 0.27,
-            b: 0.22,
-            a: 1.0,
-        },
-    }
-}
-
-fn icon_label(label: &'static str, surface: gpui::Hsla, color: gpui::Rgba) -> impl IntoElement {
-    div()
-        .size(px(36.0))
-        .rounded(px(6.0))
-        .bg(surface)
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(9.0))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(color)
-        .child(label)
+    // 设计稿 §2 / §7：行首图标只用墨色，不进入强调色；类型靠图标形状区分。
+    let _ = item;
+    muted_foreground
 }
 
 fn history_item_title(item: &ClipboardRecord) -> String {
@@ -654,49 +623,32 @@ fn history_item_title(item: &ClipboardRecord) -> String {
 }
 
 fn history_item_meta(item: &ClipboardRecord) -> String {
+    // 设计稿 08：元信息顺序 = 类型 · 时间 · 已置顶（类型不再用行首字母徽章）。
     let mut parts = Vec::new();
-    if item.pinned {
-        parts.push(String::from("已置顶"));
-    }
-    parts.push(item.created_at.clone());
     parts.push(match item.kind {
-        history_store::ClipboardItemKind::Text => {
-            let mut labels: Vec<&str> = Vec::new();
-            if !item.badge.is_empty() {
-                labels.push(item.badge.as_str());
-            }
-            if history_store::contains_sensitive(&item.content) {
-                labels.push("敏感");
-            }
-            if labels.is_empty() {
-                history_store::text_stats(&item.content)
-            } else {
-                labels.join(" · ")
-            }
-        }
-        history_store::ClipboardItemKind::Image => String::from("图片剪贴板"),
+        history_store::ClipboardItemKind::Text => match item.badge_kind() {
+            history_store::ClipboardBadgeKind::Link => String::from("链接"),
+            history_store::ClipboardBadgeKind::Json => String::from("JSON"),
+            history_store::ClipboardBadgeKind::Other => String::from("文本"),
+        },
+        history_store::ClipboardItemKind::Image => String::from("图片"),
         history_store::ClipboardItemKind::Files => {
             let paths = item.parsed_file_paths();
             if paths.is_empty() {
-                String::from("文件列表")
+                String::from("文件")
             } else {
                 format!("文件 · {} 个", paths.len())
             }
         }
     });
-    parts.join(" · ")
-}
-
-fn history_item_icon(item: &ClipboardRecord) -> &'static str {
-    match item.kind {
-        history_store::ClipboardItemKind::Text => match item.badge_kind() {
-            history_store::ClipboardBadgeKind::Link => "URL",
-            history_store::ClipboardBadgeKind::Json => "JSN",
-            history_store::ClipboardBadgeKind::Other => "TXT",
-        },
-        history_store::ClipboardItemKind::Image => "IMG",
-        history_store::ClipboardItemKind::Files => "FIL",
+    parts.push(item.created_at.clone());
+    if history_store::contains_sensitive(&item.content) {
+        parts.push(String::from("敏感"));
     }
+    if item.pinned {
+        parts.push(String::from("已置顶"));
+    }
+    parts.join(" · ")
 }
 
 fn preview_content(

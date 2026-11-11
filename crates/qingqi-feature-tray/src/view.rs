@@ -68,10 +68,10 @@ fn render_popup(
     let panel_border = glass::border(app);
     let divider = glass::divider(app);
     let hover_bg = glass::hover_bg(app);
-    let primary_text = hsla(215.0 / 360.0, 0.16, 0.12, 0.96);
-    let secondary_text = hsla(215.0 / 360.0, 0.12, 0.36, 0.78);
-    let muted_text = hsla(215.0 / 360.0, 0.10, 0.45, 0.62);
-    let live_bg = hsla(210.0 / 360.0, 0.80, 0.60, 0.16);
+    let primary_text = glass::text_primary();
+    let secondary_text = glass::text_secondary();
+    let muted_text = glass::text_muted();
+    let live_bg = glass::live_bg();
 
     div()
         .size_full()
@@ -129,9 +129,9 @@ fn header(
                     div()
                         .size(px(9.0))
                         .rounded(px(999.0))
-                        .bg(hsla(156.0 / 360.0, 0.70, 0.52, 0.95))
+                        .bg(glass::live_dot())
                         .shadow(vec![gpui::BoxShadow {
-                            color: hsla(156.0 / 360.0, 0.70, 0.52, 0.24),
+                            color: gpui::hsla(156.0 / 360.0, 0.70, 0.52, 0.24),
                             offset: gpui::point(px(0.0), px(0.0)),
                             blur_radius: px(12.0),
                             spread_radius: px(2.0),
@@ -169,27 +169,22 @@ fn header(
                 .font_family("monospace")
                 .text_size(px(11.0))
                 .text_color(muted_text)
-                .child(div().size(px(6.0)).rounded(px(999.0)).bg(hsla(
-                    148.0 / 360.0,
-                    0.74,
-                    0.56,
-                    0.92,
-                )))
+                .child(div().size(px(6.0)).rounded(px(999.0)).bg(glass::live_dot()))
                 .child("LIVE"),
         )
 }
 
 fn rate_card(label: &'static str, icon: &'static str, value: String) -> impl IntoElement {
-    let primary_text = hsla(215.0 / 360.0, 0.20, 0.14, 0.94);
-    let secondary_text = hsla(215.0 / 360.0, 0.12, 0.36, 0.76);
+    let primary_text = glass::text_primary();
+    let secondary_text = glass::text_secondary();
     div()
         .flex()
         .flex_col()
         .gap_1()
         .rounded(px(18.0))
-        .bg(hsla(0.0, 0.0, 1.0, 0.08))
+        .bg(glass::card_bg())
         .border_1()
-        .border_color(hsla(0.0, 0.0, 1.0, 0.12))
+        .border_color(glass::card_border())
         .px_3()
         .py_2()
         .child(
@@ -202,7 +197,7 @@ fn rate_card(label: &'static str, icon: &'static str, value: String) -> impl Int
                         div()
                             .size(px(22.0))
                             .rounded(px(999.0))
-                            .bg(hsla(0.0, 0.0, 1.0, 0.16))
+                            .bg(glass::icon_bg())
                             .flex()
                             .items_center()
                             .justify_center()

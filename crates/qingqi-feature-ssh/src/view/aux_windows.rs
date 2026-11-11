@@ -9,7 +9,8 @@ use super::SshView;
 use super::app_settings;
 use super::profile_editor;
 
-const PROFILE_EDITOR_SIZE: (f32, f32) = (480.0, 560.0);
+// 设计稿 21：新建连接弹层 460 宽。
+const PROFILE_EDITOR_SIZE: (f32, f32) = (460.0, 560.0);
 const APP_SETTINGS_SIZE: (f32, f32) = (380.0, 280.0);
 
 pub fn dialog_window_options(
@@ -157,6 +158,7 @@ impl Render for ProfileEditorWindow {
                 &advanced_flags,
                 view.form_advanced_expanded,
                 view.editing_profile_id.is_some(),
+                view.connection_test.as_ref(),
                 cx,
             ))
     }

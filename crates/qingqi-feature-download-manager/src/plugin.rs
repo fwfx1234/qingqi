@@ -113,6 +113,10 @@ impl WindowView for DownloadManagerView {
         "下载管理器".into()
     }
 
+    fn shell_icon(&self) -> Option<&'static str> {
+        Some("icons/download.svg")
+    }
+
     fn render(&mut self, _window: &mut Window, _cx: &mut App) -> AnyElement {
         self.panel.clone().into_any_element()
     }
@@ -120,6 +124,24 @@ impl WindowView for DownloadManagerView {
     fn on_input_changed(&mut self, text: &str, cx: &mut App) {
         self.panel
             .update(cx, |panel, cx| panel.import_launch_input(text, cx));
+    }
+
+    fn layers(&mut self, window: &mut Window, cx: &mut App) -> qingqi_plugin::layer::LayerScope {
+        self.panel
+            .update(cx, |panel, cx| panel.build_layers(window, cx))
+    }
+
+    fn on_escape(&mut self, _window: &mut Window, cx: &mut App) -> bool {
+        self.panel.update(cx, |panel, cx| panel.close_top_layer(cx))
+    }
+
+    fn has_open_layer(&self, cx: &App) -> bool {
+        self.panel.read(cx).has_open_layer()
+    }
+
+    fn close_all_layers(&mut self, _window: &mut Window, cx: &mut App) {
+        self.panel
+            .update(cx, |panel, cx| panel.close_all_layers(cx));
     }
 
     fn on_close(&mut self) {}

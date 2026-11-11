@@ -25,16 +25,16 @@ impl RewriteTarget {
 /// Match condition for rewrite rule
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RewriteCondition {
-    pub url_pattern: String,    // glob pattern
-    pub method: String,         // empty = all
+    pub url_pattern: String, // glob pattern
+    pub method: String,      // empty = all
 }
 
 /// A single rewrite action
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RewriteAction {
     pub target: RewriteTarget,
-    pub header_name: Option<String>,  // for header rewrites
-    pub match_pattern: String,        // regex or literal
+    pub header_name: Option<String>, // for header rewrites
+    pub match_pattern: String,       // regex or literal
     pub replace_value: String,
     pub is_regex: bool,
 }
@@ -78,7 +78,9 @@ impl RewriteEngine {
     /// Check if a URL+method matches any rule
     pub fn matches(&self, method: &str, url: &str) -> bool {
         self.rules.iter().any(|r| {
-            if !r.enabled { return false; }
+            if !r.enabled {
+                return false;
+            }
             if !r.condition.method.is_empty() && !r.condition.method.eq_ignore_ascii_case(method) {
                 return false;
             }
@@ -87,15 +89,23 @@ impl RewriteEngine {
     }
 
     fn url_glob_match(pattern: &str, url: &str) -> bool {
-        if pattern == "*" || pattern.is_empty() { return true; }
+        if pattern == "*" || pattern.is_empty() {
+            return true;
+        }
         let segments: Vec<&str> = pattern.split('*').collect();
-        if segments.len() == 1 { return url.contains(pattern); }
+        if segments.len() == 1 {
+            return url.contains(pattern);
+        }
         let mut remaining = url;
         for (i, seg) in segments.iter().enumerate() {
-            if seg.is_empty() { continue; }
+            if seg.is_empty() {
+                continue;
+            }
             match remaining.find(seg) {
                 Some(pos) => {
-                    if i == 0 && pos != 0 { return false; }
+                    if i == 0 && pos != 0 {
+                        return false;
+                    }
                     remaining = &remaining[pos + seg.len()..];
                 }
                 None => return false,

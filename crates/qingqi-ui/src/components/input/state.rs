@@ -17,7 +17,7 @@ use sum_tree::Bias;
 
 use super::{
     BlinkCursor, Change, HighlightSpan, InputDiagnostic, InputMode, MaskPattern, RopeExt,
-    Selection, TEXT_PADDING, TextWrapper, input_font_size, input_line_height, input_text_top,
+    Selection, TEXT_PADDING, TextWrapper, input_line_height, input_text_top,
     lsp::{HoverDefinition, InlineCompletion, Lsp},
     popovers::{ContextMenu, DiagnosticPopover, HoverPopover},
     search::SearchPanel,
@@ -255,6 +255,9 @@ pub struct InputState {
     pub(crate) selection_reversed: bool,
     pub(crate) selected_word_range: Option<Selection>,
     pub(crate) placeholder: SharedString,
+    /// 显式字号。Input 的文本在 prepaint 阶段绘制，拿不到祖先的文本样式，
+    /// 不显式指定就会落到 window 默认字号（远大于设计稿）。
+    pub(crate) font_size: Pixels,
     pub(crate) focus_handle: FocusHandle,
     pub(crate) scroll_handle: ScrollHandle,
     pub(crate) masked: bool,
@@ -331,6 +334,7 @@ impl InputState {
             selection_reversed: false,
             selected_word_range: None,
             placeholder: SharedString::default(),
+            font_size: px(13.0),
             focus_handle,
             scroll_handle,
             masked: false,
@@ -380,6 +384,11 @@ impl InputState {
 
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+    /// 显式设置输入文本字号（默认 13，与设计稿正文一致）。
+    pub fn text_size(mut self, size: Pixels) -> Self {
+        self.font_size = size;
         self
     }
     pub fn multi_line(mut self, multi_line: bool) -> Self {
@@ -1669,7 +1678,7 @@ impl InputState {
         cx: &mut Context<Self>,
     ) -> Option<usize> {
         let line_height = input_line_height(window);
-        let font_size = input_font_size(window);
+        let font_size = self.font_size;
         let segments = super::element::display_segments(self);
         let content_y = point.y
             - input_text_top(self.input_bounds, self.mode.is_multi_line(), window)
@@ -1734,7 +1743,7 @@ impl InputState {
     ) -> Option<Bounds<Pixels>> {
         let range = self.range_from_utf16(&range_utf16);
         let line_height = input_line_height(window);
-        let font_size = input_font_size(window);
+        let font_size = self.font_size;
         let segments = super::element::display_segments(self);
         let (display_row, segment) = segments
             .iter()
@@ -1801,10 +1810,9 @@ impl EntityInputHandler for InputState {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        Some(self.range_to_utf16_with_reversed(
-            &self.selected_range.into(),
-            self.selection_reversed,
-        ))
+        Some(
+            self.range_to_utf16_with_reversed(&self.selected_range.into(), self.selection_reversed),
+        )
     }
 
     fn marked_text_range(
@@ -1944,6 +1952,7 @@ impl Render for InputState {
             .overflow_x_hidden()
             .child(
                 super::element::TextElement::new(cx.entity().clone())
+                    .font_size(self.font_size)
                     .placeholder(self.placeholder.clone()),
             )
     }

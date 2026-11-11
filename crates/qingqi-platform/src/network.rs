@@ -120,8 +120,62 @@ impl Default for NetworkSampler {
     }
 }
 
+/// 网速展示单位，最小 KB（不再出现 B/s）。
+const RATE_UNITS: [&str; 4] = ["K", "M", "G", "T"];
+/// 单位进位基数：1M = 1024K。
+const RATE_UNIT_STEP: f64 = 1024.0;
+/// 数值上限：不超过 4 位数，达到 1000 就进位到上一级单位。
+const RATE_MAX_VALUE: f64 = 1000.0;
+
+/// 把字节/秒换算成展示文本，例如 `1.24M/s`。
 pub fn format_rate(bytes_per_sec: u64) -> String {
-    format_bytes(bytes_per_sec, "/s")
+    let (value, unit) = scale_rate(bytes_per_sec);
+    format!("{value}{unit}/s")
+}
+
+/// 把字节/秒拆成「数值 + 单位」两部分。
+///
+/// 规则（网速统计）：
+/// - 最小单位 KB，低速也不再退回 B/s；
+/// - 数值最多 4 位数，达到 1000 自动进位到上一级单位（1000K → 约 1.0M）；
+/// - 数值越小保留的小数位越多，保证慢速时也看得清，且总位数不超标。
+pub fn scale_rate(bytes_per_sec: u64) -> (String, &'static str) {
+    if bytes_per_sec == 0 {
+        return (String::from("0"), RATE_UNITS[0]);
+    }
+
+    let mut value = bytes_per_sec as f64 / RATE_UNIT_STEP;
+    let mut unit = 0;
+    loop {
+        let decimals = rate_decimals(value);
+        let rounded = round_to(value, decimals);
+        if rounded >= RATE_MAX_VALUE && unit + 1 < RATE_UNITS.len() {
+            value /= RATE_UNIT_STEP;
+            unit += 1;
+            continue;
+        }
+        // 四舍五入后归零（每秒只有几个字节）时收成 "0"，避免出现 "0.00K"。
+        if rounded <= 0.0 {
+            return (String::from("0"), RATE_UNITS[unit]);
+        }
+        return (format!("{:.*}", decimals, rounded), RATE_UNITS[unit]);
+    }
+}
+
+/// 小数位：<10 保留 2 位、<100 保留 1 位、其余整数，数值部分始终不超过 3 位数字。
+fn rate_decimals(value: f64) -> usize {
+    if value < 10.0 {
+        2
+    } else if value < 100.0 {
+        1
+    } else {
+        0
+    }
+}
+
+fn round_to(value: f64, decimals: usize) -> f64 {
+    let factor = 10u32.pow(decimals as u32) as f64;
+    (value * factor).round() / factor
 }
 
 pub fn format_bytes(bytes: u64, suffix: &str) -> String {
@@ -143,15 +197,63 @@ pub fn format_bytes(bytes: u64, suffix: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_bytes, format_rate, rate_per_sec, sample_rates_from_deltas};
+    use super::{format_bytes, format_rate, rate_per_sec, sample_rates_from_deltas, scale_rate};
     use std::time::Duration;
 
     #[test]
     fn formats_network_rates() {
-        assert_eq!(format_rate(0), "0B/s");
-        assert_eq!(format_rate(512), "512B/s");
-        assert_eq!(format_rate(1536), "1.5K/s");
-        assert_eq!(format_rate(2 * 1024 * 1024), "2.0M/s");
+        assert_eq!(format_rate(0), "0K/s");
+        assert_eq!(format_rate(512), "0.50K/s");
+        assert_eq!(format_rate(1536), "1.50K/s");
+        assert_eq!(format_rate(2 * 1024 * 1024), "2.00M/s");
+    }
+
+    #[test]
+    fn promotes_rate_unit_before_it_grows_past_four_digits() {
+        // 999K 仍是 3 位数字，停在本级。
+        assert_eq!(format_rate(999 * 1024), "999K/s");
+        // 1000K 进位到 M（1024 进制，1000K 约等于 0.98M）并保留小数。
+        assert_eq!(format_rate(1000 * 1024), "0.98M/s");
+        assert_eq!(format_rate(1024 * 1024), "1.00M/s");
+        assert_eq!(format_rate(1000 * 1024 * 1024), "0.98G/s");
+        // 上一级单位里数值同样不超过 4 位。
+        assert_eq!(format_rate(999 * 1024 * 1024), "999M/s");
+        assert_eq!(format_rate(999 * 1024 * 1024 * 1024), "999G/s");
+        assert_eq!(format_rate(1000 * 1024 * 1024 * 1024), "0.98T/s");
+    }
+
+    #[test]
+    fn keeps_slow_rates_readable_in_kilobytes() {
+        // 低速也不退回 B/s，且小数位随量级增加而减少。
+        assert_eq!(format_rate(10), "0.01K/s");
+        assert_eq!(format_rate(1024 * 9 + 512), "9.50K/s");
+        assert_eq!(format_rate(1024 * 12), "12.0K/s");
+        assert_eq!(format_rate(1024 * 512), "512K/s");
+    }
+
+    #[test]
+    fn rate_text_never_exceeds_four_digits() {
+        for bytes_per_sec in [
+            0,
+            1,
+            999,
+            1_023,
+            10_240,
+            102_400,
+            999_424,
+            1_024_000,
+            1_048_576,
+            999 * 1024 * 1024,
+            1_024 * 1024 * 1024,
+            10 * 1024 * 1024 * 1024,
+        ] {
+            let (value, _) = scale_rate(bytes_per_sec);
+            let digits = value.chars().filter(char::is_ascii_digit).count();
+            assert!(
+                digits <= 4,
+                "{bytes_per_sec}B/s formatted as {value} with {digits} digits"
+            );
+        }
     }
 
     #[test]

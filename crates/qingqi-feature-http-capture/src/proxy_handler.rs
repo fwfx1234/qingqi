@@ -11,12 +11,8 @@ use hudsucker::{
 use serde_json;
 
 use crate::{
-    breakpoint::BreakpointManager,
-    mock_engine::MockEngine,
-    mock_enhanced,
-    rewrite::RewriteEngine,
-    store::CaptureStore,
-    throttle::ThrottleManager,
+    breakpoint::BreakpointManager, mock_engine::MockEngine, mock_enhanced, rewrite::RewriteEngine,
+    store::CaptureStore, throttle::ThrottleManager,
 };
 use qingqi_plugin::events::{AppEventBus, AppEventKind};
 
@@ -206,7 +202,12 @@ impl HttpHandler for ProxyHttpHandler {
             .collect();
 
         // Check for request breakpoint
-        if self.breakpoint_manager.lock().map(|m| m.check_request(&method, &url)).unwrap_or(false) {
+        if self
+            .breakpoint_manager
+            .lock()
+            .map(|m| m.check_request(&method, &url))
+            .unwrap_or(false)
+        {
             tracing::info!(url = %url, "Request breakpoint hit");
         }
 
@@ -218,9 +219,12 @@ impl HttpHandler for ProxyHttpHandler {
         }
 
         // 1. Check Enhanced Mock Engine first (regex, file mapping)
-        if let Some(mock_result) = self.enhanced_mock_engine.lock().ok().and_then(|mgr| {
-            mgr.match_request(&method, &url)
-        }) {
+        if let Some(mock_result) = self
+            .enhanced_mock_engine
+            .lock()
+            .ok()
+            .and_then(|mgr| mgr.match_request(&method, &url))
+        {
             // Apply delay if configured
             if mock_result.delay_ms > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(mock_result.delay_ms)).await;
@@ -229,16 +233,22 @@ impl HttpHandler for ProxyHttpHandler {
             // Record mock exchange
             let duration_ms = start.elapsed().as_millis() as i64;
             let body_bytes = mock_result.body.as_bytes();
-            let response_headers_json = serde_json::to_string(&mock_result.headers)
-                .unwrap_or_else(|_| "[]".to_string());
+            let response_headers_json =
+                serde_json::to_string(&mock_result.headers).unwrap_or_else(|_| "[]".to_string());
 
             self.capture_and_store(
-                &method, &url, &host,
+                &method,
+                &url,
+                &host,
                 mock_result.status as i64,
-                &protocol, duration_ms,
-                0, body_bytes.len() as i64,
-                &req_headers_json, &response_headers_json,
-                "", &mock_result.body,
+                &protocol,
+                duration_ms,
+                0,
+                body_bytes.len() as i64,
+                &req_headers_json,
+                &response_headers_json,
+                "",
+                &mock_result.body,
                 is_https,
             );
 
@@ -248,7 +258,7 @@ impl HttpHandler for ProxyHttpHandler {
                 resp_builder = resp_builder.header(name.as_str(), value.as_str());
             }
             return RequestOrResponse::Response(
-                resp_builder.body(Body::from(mock_result.body)).unwrap()
+                resp_builder.body(Body::from(mock_result.body)).unwrap(),
             );
         }
 
@@ -355,7 +365,12 @@ impl HttpHandler for ProxyHttpHandler {
 
         // Check for response breakpoint
         if let Some(ref ctx) = capture_ctx {
-            if self.breakpoint_manager.lock().map(|m| m.check_response(&ctx.method, &ctx.url)).unwrap_or(false) {
+            if self
+                .breakpoint_manager
+                .lock()
+                .map(|m| m.check_response(&ctx.method, &ctx.url))
+                .unwrap_or(false)
+            {
                 tracing::info!(url = %ctx.url, "Response breakpoint hit");
             }
         }

@@ -5,6 +5,25 @@ use gpui::{Context, Window};
 use super::*;
 
 impl CaptureView {
+    /// 五个工具面板互斥：打开任何一个前先关掉其余。
+    pub(super) fn close_all_panels(&mut self) {
+        self.composer_visible = false;
+        self.performance_visible = false;
+        self.breakpoint_visible = false;
+        self.throttle_visible = false;
+        self.rewrite_visible = false;
+    }
+
+    pub(super) fn toggle_composer(&mut self, cx: &mut Context<Self>) {
+        let opening = !self.composer_visible;
+        self.close_all_panels();
+        self.composer_visible = opening;
+        if opening {
+            self.composer_response = None;
+        }
+        cx.notify();
+    }
+
     pub(super) fn toggle_tree_view(&mut self, cx: &mut Context<Self>) {
         self.tree_view_mode = !self.tree_view_mode;
         if self.tree_view_mode {
@@ -61,8 +80,10 @@ impl CaptureView {
     }
 
     pub(super) fn toggle_performance(&mut self, cx: &mut Context<Self>) {
-        self.performance_visible = !self.performance_visible;
-        if self.performance_visible && self.performance_stats.is_none() {
+        let opening = !self.performance_visible;
+        self.close_all_panels();
+        self.performance_visible = opening;
+        if opening && self.performance_stats.is_none() {
             self.load_performance_data(cx);
         }
         cx.notify();
@@ -98,8 +119,10 @@ impl CaptureView {
     }
 
     pub(super) fn toggle_breakpoint_panel(&mut self, cx: &mut Context<Self>) {
-        self.breakpoint_visible = !self.breakpoint_visible;
-        if self.breakpoint_visible {
+        let opening = !self.breakpoint_visible;
+        self.close_all_panels();
+        self.breakpoint_visible = opening;
+        if opening {
             self.sync_breakpoint_rules(cx);
         }
         cx.notify();
@@ -111,7 +134,7 @@ impl CaptureView {
         }
     }
 
-    pub(super) fn add_breakpoint_rule(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn add_breakpoint_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = format!(
             "bp-{}",
             std::time::SystemTime::now()
@@ -124,14 +147,21 @@ impl CaptureView {
             mgr.add_rule(rule.clone());
         }
         self.breakpoint_rules.push(rule);
+        push_notification(window, cx, Toast::info("已添加断点规则"));
         cx.notify();
     }
 
-    pub(super) fn remove_breakpoint_rule(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn remove_breakpoint_rule(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Ok(mut mgr) = self.engine.breakpoint_manager().lock() {
             mgr.remove_rule(&id);
         }
         self.breakpoint_rules.retain(|r| r.id != id);
+        push_notification(window, cx, Toast::info("已移除断点规则"));
         cx.notify();
     }
 
@@ -146,7 +176,12 @@ impl CaptureView {
     }
 
     #[allow(dead_code)]
-    pub(super) fn update_breakpoint_rule_pattern(&mut self, id: String, pattern: String, cx: &mut Context<Self>) {
+    pub(super) fn update_breakpoint_rule_pattern(
+        &mut self,
+        id: String,
+        pattern: String,
+        cx: &mut Context<Self>,
+    ) {
         if let Ok(mut mgr) = self.engine.breakpoint_manager().lock() {
             mgr.update_rule(&id, |r| r.url_pattern.clone_from(&pattern));
         }
@@ -157,7 +192,12 @@ impl CaptureView {
     }
 
     #[allow(dead_code)]
-    pub(super) fn update_breakpoint_rule_method(&mut self, id: String, method: String, cx: &mut Context<Self>) {
+    pub(super) fn update_breakpoint_rule_method(
+        &mut self,
+        id: String,
+        method: String,
+        cx: &mut Context<Self>,
+    ) {
         if let Ok(mut mgr) = self.engine.breakpoint_manager().lock() {
             mgr.update_rule(&id, |r| r.method.clone_from(&method));
         }
@@ -168,7 +208,12 @@ impl CaptureView {
     }
 
     #[allow(dead_code)]
-    pub(super) fn update_breakpoint_rule_phase(&mut self, id: String, phase: BreakpointPhase, cx: &mut Context<Self>) {
+    pub(super) fn update_breakpoint_rule_phase(
+        &mut self,
+        id: String,
+        phase: BreakpointPhase,
+        cx: &mut Context<Self>,
+    ) {
         if let Ok(mut mgr) = self.engine.breakpoint_manager().lock() {
             mgr.update_rule(&id, |r| r.phase = phase);
         }
@@ -179,7 +224,13 @@ impl CaptureView {
     }
 
     pub(super) fn toggle_throttle_panel(&mut self, cx: &mut Context<Self>) {
-        self.throttle_visible = !self.throttle_visible;
+        let opening = !self.throttle_visible;
+        self.close_all_panels();
+        self.throttle_visible = opening;
+        if opening && let Some(input) = &self.throttle_custom_input {
+            let kbps = self.engine.throttle_manager().config().custom_kbps;
+            input.update(cx, |input, cx| input.reset_value(kbps.to_string(), cx));
+        }
         cx.notify();
     }
 
@@ -188,15 +239,29 @@ impl CaptureView {
         cx.notify();
     }
 
-    pub(super) fn set_custom_kbps_value(&mut self, kbps: u32, cx: &mut Context<Self>) {
+    pub(super) fn set_custom_kbps_value(
+        &mut self,
+        kbps: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.engine.throttle_manager().set_custom_kbps(kbps);
-        self.engine.throttle_manager().set_preset(ThrottlePreset::Custom);
+        self.engine
+            .throttle_manager()
+            .set_preset(ThrottlePreset::Custom);
+        push_notification(
+            window,
+            cx,
+            Toast::success(format!("已应用自定义限速 {kbps} Kbps")),
+        );
         cx.notify();
     }
 
     pub(super) fn toggle_rewrite_panel(&mut self, cx: &mut Context<Self>) {
-        self.rewrite_visible = !self.rewrite_visible;
-        if self.rewrite_visible {
+        let opening = !self.rewrite_visible;
+        self.close_all_panels();
+        self.rewrite_visible = opening;
+        if opening {
             self.sync_rewrite_rules();
         }
         cx.notify();
@@ -207,7 +272,14 @@ impl CaptureView {
         // does not currently expose a rewrite_engine accessor.
     }
 
-    pub(super) fn add_rewrite_rule(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_rewrite_rule_enabled(&mut self, id: String, cx: &mut Context<Self>) {
+        if let Some(rule) = self.rewrite_rules.iter_mut().find(|r| r.id == id) {
+            rule.enabled = !rule.enabled;
+        }
+        cx.notify();
+    }
+
+    pub(super) fn add_rewrite_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = format!(
             "rw-{}",
             std::time::SystemTime::now()
@@ -232,11 +304,18 @@ impl CaptureView {
             }],
         };
         self.rewrite_rules.push(rule);
+        push_notification(window, cx, Toast::info("已添加改写规则"));
         cx.notify();
     }
 
-    pub(super) fn remove_rewrite_rule(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn remove_rewrite_rule(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.rewrite_rules.retain(|r| r.id != id);
+        push_notification(window, cx, Toast::info("已移除改写规则"));
         cx.notify();
     }
 

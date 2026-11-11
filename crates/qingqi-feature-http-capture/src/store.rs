@@ -235,16 +235,19 @@ impl CaptureStore {
 
     /// Import exchanges from HAR file (returns count of imported entries)
     pub fn import_har(&self, json: &str) -> anyhow::Result<usize> {
-        let har = crate::har::import_har(json)
-            .map_err(|e| anyhow::anyhow!("解析 HAR 失败: {e}"))?;
+        let har =
+            crate::har::import_har(json).map_err(|e| anyhow::anyhow!("解析 HAR 失败: {e}"))?;
 
         let mut count = 0;
         for entry in &har.log.entries {
-            let req_headers_json = serde_json::to_string(&entry.request.headers)
-                .unwrap_or_default();
-            let resp_headers_json = serde_json::to_string(&entry.response.headers)
-                .unwrap_or_default();
-            let req_body = entry.request.post_data.as_ref()
+            let req_headers_json =
+                serde_json::to_string(&entry.request.headers).unwrap_or_default();
+            let resp_headers_json =
+                serde_json::to_string(&entry.response.headers).unwrap_or_default();
+            let req_body = entry
+                .request
+                .post_data
+                .as_ref()
                 .map(|p| p.text.clone())
                 .unwrap_or_default();
             let resp_body = entry.response.content.text.clone().unwrap_or_default();

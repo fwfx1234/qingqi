@@ -20,7 +20,7 @@ pub fn manifest() -> Manifest {
         .into_iter()
         .map(Into::into)
         .collect(),
-        icon: IconRef::asset("icons/bolt.svg"),
+        icon: IconRef::asset("icons/zap.svg"),
         prefixes: vec!["ql".into(), "quick".into()],
         mode: PluginWindowMode::Window,
         window: WindowSpec::fixed(860.0, 620.0).with_dock_icon(),
@@ -30,7 +30,7 @@ pub fn manifest() -> Manifest {
         dynamic_commands: true,
         has_settings: false,
         visual: Some(PluginVisualSpec {
-            icon: IconRef::asset("icons/bolt.svg"),
+            icon: IconRef::asset("icons/zap.svg"),
             accent: PluginAccent::Amber,
             category: PluginCategory::Tool,
             status: PluginStatus::Ready,

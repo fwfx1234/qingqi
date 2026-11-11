@@ -1,7 +1,8 @@
 //! 浮层卡片：动作编辑器、参数补全、历史记录与执行结果。
 
 use gpui::{
-    App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, StatefulInteractiveElement, Styled, div, px,
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
+    StatefulInteractiveElement, Styled, div, px,
 };
 use qingqi_ui::components::input::{Input, InputState};
 use qingqi_ui::{
@@ -65,7 +66,7 @@ pub(super) fn action_editor_sheet(
                 .child(action_button("关闭", ed_theme, {
                     let handle = handle.clone();
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_editor(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_editor(cx));
                     }
                 })),
         )
@@ -100,7 +101,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_kind(ActionKind::Script, cx);
                                                 });
                                             }
@@ -113,7 +114,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_kind(ActionKind::OpenPath, cx);
                                                 });
                                             }
@@ -126,7 +127,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_kind(ActionKind::OpenUrl, cx);
                                                 });
                                             }
@@ -156,7 +157,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_type(
                                                         ScriptType::Shell,
                                                         cx,
@@ -172,7 +173,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_type(
                                                         ScriptType::Node,
                                                         cx,
@@ -188,7 +189,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_type(
                                                         ScriptType::Python,
                                                         cx,
@@ -204,7 +205,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_type(
                                                         ScriptType::Other,
                                                         cx,
@@ -240,7 +241,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_source(
                                                         ScriptSource::Path,
                                                         cx,
@@ -256,7 +257,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_script_source(
                                                         ScriptSource::Inline,
                                                         cx,
@@ -349,7 +350,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_feedback_mode(
                                                         FeedbackMode::Silent,
                                                         cx,
@@ -365,7 +366,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_feedback_mode(
                                                         FeedbackMode::Popup,
                                                         cx,
@@ -381,7 +382,7 @@ pub(super) fn action_editor_sheet(
                                         {
                                             let handle = handle.clone();
                                             move |_, cx| {
-                                                let _ = cx.update_entity(&handle, |view, cx| {
+                                                cx.update_entity(&handle, |view, cx| {
                                                     view.set_editor_feedback_mode(
                                                         FeedbackMode::Notification,
                                                         cx,
@@ -442,7 +443,7 @@ pub(super) fn action_editor_sheet(
                                 {
                                     let handle = handle.clone();
                                     move |_, cx| {
-                                        let _ = cx.update_entity(&handle, |view, cx| {
+                                        cx.update_entity(&handle, |view, cx| {
                                             view.toggle_editor_enabled(cx);
                                         });
                                     }
@@ -471,16 +472,19 @@ pub(super) fn action_editor_sheet(
                 .child(action_button("取消", ed_theme, {
                     let handle = handle.clone();
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_editor(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_editor(cx));
                     }
                 }))
                 .child(primary_action_button("保存", ed_theme, move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| view.save_editor(cx));
+                    cx.update_entity(&handle, |view, cx| view.save_editor(cx));
                 })),
         )
 }
 
-pub(super) fn editor_target_placeholder(kind: ActionKind, script_source: ScriptSource) -> &'static str {
+pub(super) fn editor_target_placeholder(
+    kind: ActionKind,
+    script_source: ScriptSource,
+) -> &'static str {
     match kind {
         ActionKind::Script => match script_source {
             ScriptSource::Inline => "脚本内容 / 支持多行",
@@ -491,7 +495,11 @@ pub(super) fn editor_target_placeholder(kind: ActionKind, script_source: ScriptS
     }
 }
 
-pub(super) fn editor_field(label: &'static str, input: Entity<InputState>, cx: &App) -> impl IntoElement {
+pub(super) fn editor_field(
+    label: &'static str,
+    input: Entity<InputState>,
+    cx: &App,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -546,7 +554,7 @@ pub(super) fn editor_picker_field(
                         .child(sheet_input_element(input, px(28.0))),
                 )
                 .child(action_button(button_label, epf_theme, move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| on_pick(view, cx));
+                    cx.update_entity(&handle, |view, cx| on_pick(view, cx));
                 })),
         )
 }
@@ -596,7 +604,7 @@ pub(super) fn pending_sheet(
                 .child(action_button("取消", pd_theme, {
                     let handle = handle.clone();
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_pending(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_pending(cx));
                     }
                 })),
         )
@@ -621,16 +629,20 @@ pub(super) fn pending_sheet(
                 .child(action_button("稍后", pd_theme, {
                     let handle = handle.clone();
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_pending(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_pending(cx));
                     }
                 }))
                 .child(primary_action_button("执行", pd_theme, move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| view.submit_pending(cx));
+                    cx.update_entity(&handle, |view, cx| view.submit_pending(cx));
                 })),
         )
 }
 
-pub(super) fn parameter_row(field: PendingParameterField, index: usize, cx: &App) -> impl IntoElement {
+pub(super) fn parameter_row(
+    field: PendingParameterField,
+    index: usize,
+    cx: &App,
+) -> impl IntoElement {
     let input = field.input;
     div()
         .id(("quick-launch-parameter", index))
@@ -712,7 +724,7 @@ pub(super) fn history_sheet(
                         .child(action_button("刷新", hs_theme, {
                             let handle = handle.clone();
                             move |_, cx| {
-                                let _ = cx.update_entity(&handle, |view, cx| {
+                                cx.update_entity(&handle, |view, cx| {
                                     view.refresh_history_panel(cx);
                                 });
                             }
@@ -720,8 +732,7 @@ pub(super) fn history_sheet(
                         .child(action_button("关闭", hs_theme, {
                             let handle = handle.clone();
                             move |_, cx| {
-                                let _ =
-                                    cx.update_entity(&handle, |view, cx| view.close_history(cx));
+                                cx.update_entity(&handle, |view, cx| view.close_history(cx));
                             }
                         })),
                 ),
@@ -829,14 +840,14 @@ pub(super) fn history_row(
                         .child(preview),
                 )
                 .child(action_button("重新运行", hr_theme, move |_, cx| {
-                    let _ = cx.update_entity(&rerun_handle, |view, cx| {
+                    cx.update_entity(&rerun_handle, |view, cx| {
                         view.rerun_action_by_id(rerun_action_id, cx);
                     });
                 }))
                 .child(action_button("详情", hr_theme, move |_, cx| {
                     let action_name = action_name.clone();
                     let run = run_for_result.clone();
-                    let _ = cx.update_entity(&handle, |view, cx| {
+                    cx.update_entity(&handle, |view, cx| {
                         view.open_result(action_name, run, cx);
                     });
                 })),
@@ -887,7 +898,7 @@ pub(super) fn result_sheet(
                 .child(action_button("关闭", result_theme, {
                     let handle = handle.clone();
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_result(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_result(cx));
                     }
                 })),
         )
@@ -976,7 +987,7 @@ pub(super) fn result_sheet(
                 .flex()
                 .justify_between()
                 .child(action_button("重新运行", result_theme, move |_, cx| {
-                    let _ = cx.update_entity(&rerun_handle, |view, cx| {
+                    cx.update_entity(&rerun_handle, |view, cx| {
                         view.rerun_action_by_id(rerun_action_id, cx);
                     });
                 }))
@@ -984,7 +995,7 @@ pub(super) fn result_sheet(
                     "完成",
                     result_theme,
                     move |_, cx| {
-                        let _ = cx.update_entity(&handle, |view, cx| view.close_result(cx));
+                        cx.update_entity(&handle, |view, cx| view.close_result(cx));
                     },
                 )),
         )
@@ -1016,7 +1027,7 @@ pub(super) fn result_block(
                         .child(title),
                 )
                 .child(action_button(copy_label, rb_theme, move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| on_copy(view, cx));
+                    cx.update_entity(&handle, |view, cx| on_copy(view, cx));
                 })),
         )
         .child(

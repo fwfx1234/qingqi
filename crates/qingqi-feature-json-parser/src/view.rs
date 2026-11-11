@@ -1,15 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use gpui::{
-    App, AppContext, AsyncApp, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, AsyncApp, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::service::{self, JsonMode, JsonResult, JsonStats};
 use qingqi_ui::components::button::{Button, ButtonVariant, ButtonVariants};
 use qingqi_ui::components::input::{Input, InputState};
 use qingqi_ui::components::scroll::ScrollbarExt;
-use qingqi_ui::components::styled::Selectable;
 use qingqi_ui::components::styled::Sizable;
 use qingqi_ui::components::styled::Size;
 use qingqi_ui::components::theme::Theme;
@@ -210,8 +209,41 @@ impl Render for JsonView {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(header(&panel, cx))
-                // Left-right layout
+                // ── 设计稿 04：工具栏（格式化 / 压缩 / 验证 …… 清空 / 复制结果）──
+                .child(
+                    div()
+                        .h(px(34.0))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(16.0))
+                        .child(mode_pill(
+                            "格式化",
+                            JsonAction::Format,
+                            &panel,
+                            last_mode == JsonMode::Format,
+                            cx,
+                        ))
+                        .child(mode_pill(
+                            "压缩",
+                            JsonAction::Compact,
+                            &panel,
+                            last_mode == JsonMode::Compact,
+                            cx,
+                        ))
+                        .child(mode_pill(
+                            "验证",
+                            JsonAction::ValidateOnly,
+                            &panel,
+                            last_mode == JsonMode::Validate,
+                            cx,
+                        ))
+                        .child(div().flex_1())
+                        .child(toolbar_link("粘贴", JsonAction::PasteInput, &panel, cx))
+                        .child(toolbar_link("清空", JsonAction::Clear, &panel, cx))
+                        .child(toolbar_link("复制结果", JsonAction::CopyOutput, &panel, cx)),
+                )
+                // 左右布局（设计稿 04）——标题由启动器内联顶栏承担，插件内不再重复。
                 .child(
                     div()
                         .flex_1()
@@ -247,45 +279,6 @@ impl Render for JsonView {
                                 .flex()
                                 .flex_col()
                                 .gap_2()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_2()
-                                                .child(mode_pill(
-                                                    "格式化",
-                                                    JsonAction::Format,
-                                                    &panel,
-                                                    last_mode == JsonMode::Format,
-                                                    cx,
-                                                ))
-                                                .child(mode_pill(
-                                                    "压缩",
-                                                    JsonAction::Compact,
-                                                    &panel,
-                                                    last_mode == JsonMode::Compact,
-                                                    cx,
-                                                ))
-                                                .child(mode_pill(
-                                                    "验证",
-                                                    JsonAction::ValidateOnly,
-                                                    &panel,
-                                                    last_mode == JsonMode::Validate,
-                                                    cx,
-                                                )),
-                                        )
-                                        .child(secondary_button(
-                                            "复制输出",
-                                            JsonAction::CopyOutput,
-                                            &panel,
-                                            cx,
-                                        )),
-                                )
                                 .child(
                                     div()
                                         .flex_1()
@@ -334,30 +327,6 @@ impl Render for JsonView {
                 )),
         )
     }
-}
-
-// ── Header ──
-
-fn header(panel: &Entity<JsonView>, cx: &App) -> impl IntoElement {
-    let t = Theme::global(cx);
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .text_size(px(14.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(t.foreground)
-                .child("JSON 解析"),
-        )
-        .child(
-            div()
-                .flex()
-                .gap_2()
-                .child(secondary_button("粘贴", JsonAction::PasteInput, panel, cx))
-                .child(secondary_button("清空", JsonAction::Clear, panel, cx)),
-        )
 }
 
 // ── Query Row ──
@@ -422,35 +391,26 @@ fn status_footer(
         StatusTone::Success => t.success,
         StatusTone::Error => t.danger,
     };
-    let tone_icon = match status_tone {
-        StatusTone::Success => "✓",
-        StatusTone::Error => "✗",
-        StatusTone::Neutral => "",
-    };
+    // 设计稿 04：底部是一条 26 高的扁状态栏（左侧圆点 + 状态 + 统计，右侧编码），
+    // 不是带描边的卡片。
     div()
-        .min_h(px(28.0))
-        .rounded(px(8.0))
-        .bg(t.list)
-        .border_1()
-        .border_color(ui::border_light(cx))
-        .px_3()
-        .py_1()
+        .h(px(26.0))
+        .flex_none()
         .flex()
         .items_center()
-        .flex_wrap()
-        .gap_x_3()
-        .gap_y_1()
-        .when(!tone_icon.is_empty(), |bar| {
-            bar.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(status_color)
-                    .child(tone_icon),
-            )
-        })
+        .gap(px(8.0))
+        .px(px(4.0))
+        .border_t_1()
+        .border_color(ui::border_light(cx))
         .child(
             div()
-                .flex_1()
+                .size(px(6.0))
+                .flex_none()
+                .rounded_full()
+                .bg(status_color),
+        )
+        .child(
+            div()
                 .text_size(px(11.0))
                 .text_color(status_color)
                 .child(status_text),
@@ -473,6 +433,14 @@ fn status_footer(
                     .child(stats_text),
             )
         })
+        .child(div().flex_1())
+        .child(
+            div()
+                .text_size(px(10.5))
+                .font_family(ui::font_mono())
+                .text_color(ui::text_tertiary(cx))
+                .child("UTF-8 · LF"),
+        )
 }
 
 // ── JSON Syntax Highlighting ──
@@ -558,20 +526,24 @@ fn tokenize_line(line: &str, cx: &App) -> Vec<(String, gpui::Hsla)> {
 
 // ── Button Helpers ──
 
-fn secondary_button(
+/// 工具栏右侧的文字动作（设计稿 04：清空 / 复制结果，无底框）。
+fn toolbar_link(
     label: &'static str,
     action: JsonAction,
     panel: &Entity<JsonView>,
-    _cx: &App,
+    cx: &App,
 ) -> impl IntoElement {
     let p = panel.clone();
-    Button::new(label)
-        .label(label)
-        .with_size(Size::Small)
-        .on_click(move |_, w, cx| {
+    let hover = Theme::global(cx).foreground;
+    div()
+        .text_size(px(12.0))
+        .text_color(ui::text_secondary(cx))
+        .hover(move |style| style.text_color(hover).cursor_pointer())
+        .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
             run_action(action, &p, cx);
             w.refresh();
         })
+        .child(label)
 }
 
 fn mode_pill(
@@ -579,17 +551,36 @@ fn mode_pill(
     action: JsonAction,
     panel: &Entity<JsonView>,
     active: bool,
-    _cx: &App,
+    cx: &App,
 ) -> impl IntoElement {
+    // 设计稿 04：模式切换是文字 Tab——激活项加粗墨色，未激活三级灰，无底框。
+    let t = Theme::global(cx);
     let p = panel.clone();
-    Button::new(label)
-        .label(label)
-        .with_size(Size::Small)
-        .selected(active)
-        .on_click(move |_, w, cx| {
+    div()
+        .text_size(px(12.0))
+        .font_weight(if active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::NORMAL
+        })
+        .text_color(if active {
+            t.foreground
+        } else {
+            t.foreground_placeholder
+        })
+        .hover(move |s| {
+            let s = if !active {
+                s.text_color(t.foreground)
+            } else {
+                s
+            };
+            s.cursor_pointer()
+        })
+        .on_mouse_down(gpui::MouseButton::Left, move |_, w, cx| {
             run_action(action, &p, cx);
             w.refresh();
         })
+        .child(label)
 }
 
 fn query_execute_button(

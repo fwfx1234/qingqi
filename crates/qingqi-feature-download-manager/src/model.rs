@@ -172,7 +172,9 @@ impl DownloadSegment {
 
     pub fn progress_percent(&self) -> f64 {
         let total = self.total_size();
-        if total == 0 { return 100.0; }
+        if total == 0 {
+            return 100.0;
+        }
         (self.downloaded as f64 / total as f64 * 100.0).min(100.0)
     }
 }

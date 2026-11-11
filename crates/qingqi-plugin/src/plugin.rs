@@ -88,15 +88,79 @@ impl PluginView {
     }
 }
 
+/// 视图一帧的产出：内容 + 本帧要显示的所有弹层。窗口根用它组装最终元素。
+pub struct PluginRender {
+    pub content: gpui::AnyElement,
+    pub layers: crate::layer::LayerScope,
+}
+
+impl PluginRender {
+    pub fn new(content: impl gpui::IntoElement, layers: crate::layer::LayerScope) -> Self {
+        Self {
+            content: content.into_any_element(),
+            layers,
+        }
+    }
+}
+
 pub trait WindowView {
     fn plugin_id(&self) -> PluginId;
     fn title(&self) -> Arc<str>;
     fn render(&mut self, window: &mut Window, cx: &mut App) -> gpui::AnyElement;
+
+    /// 本帧要显示的弹层。
+    ///
+    /// 与 [`render`](Self::render) 分开是为了让已有插件零改动先跑起来；
+    /// 需要弹层的插件实现它即可，内容与层共用同一份视图状态，不会出现双真相源。
+    fn layers(&mut self, _window: &mut Window, _cx: &mut App) -> crate::layer::LayerScope {
+        crate::layer::LayerScope::new()
+    }
+
     fn on_reopen(&mut self, _window: &mut Window, _cx: &mut App) {}
     fn on_input_changed(&mut self, _text: &str, _cx: &mut App) {}
     fn on_close(&mut self) {}
     fn on_close_with_app(&mut self, _cx: &mut App) {
         self.on_close();
+    }
+
+    /// Esc 的语义：**只回退一层**。
+    ///
+    /// 返回 `true` 表示已消费（关掉了一层弹层或做了别的回退），窗口根不再处理；
+    /// 返回 `false` 且 [`has_open_layer`] 为 `false` 时，窗口根才执行"关窗"。
+    ///
+    /// 典型实现：`self.layers.close_top(window).is_some()` + `cx.notify()`。
+    fn on_escape(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
+        false
+    }
+
+    /// 当前是否有打开的弹层。用于 `Esc` 时判断"该让路还是该关窗"。
+    fn has_open_layer(&self, _cx: &App) -> bool {
+        false
+    }
+
+    /// `⌘.` / 全局"关闭所有浮层"。
+    fn close_all_layers(&mut self, _window: &mut Window, _cx: &mut App) {}
+
+    /// 是否使用统一外壳（标题栏 44 / 状态栏 26，见 `docs/design/README.md` §3）。
+    ///
+    /// 自己绘制标题栏的插件（如剪贴板）返回 `false`，避免出现双层标题栏。
+    fn uses_shell(&self) -> bool {
+        true
+    }
+
+    /// 外壳标题栏使用的图标资源路径，如 `icons/clipboard.svg`。
+    fn shell_icon(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// 标题栏右侧操作（设置、刷新等）。
+    fn shell_actions(&mut self, _window: &mut Window, _cx: &mut App) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
+    /// 状态栏文本：`(左侧状态, 右侧快捷键提示)`。返回 `None` 则不显示状态栏。
+    fn shell_status(&self) -> Option<(String, String)> {
+        None
     }
 }
 
@@ -104,11 +168,30 @@ pub trait InlineView {
     fn plugin_id(&self) -> PluginId;
     fn title(&self) -> Arc<str>;
     fn render(&mut self, window: &mut Window, cx: &mut App) -> gpui::AnyElement;
+
+    /// 内联形态下的弹层（内联面板同样允许弹确认框/菜单）。
+    fn layers(&mut self, _window: &mut Window, _cx: &mut App) -> crate::layer::LayerScope {
+        crate::layer::LayerScope::new()
+    }
+
     fn on_input_changed(&mut self, _text: &str, _cx: &mut App) {}
     fn on_enter(&mut self, _cx: &mut App) -> bool {
         false
     }
     fn on_close(&mut self) {}
+
+    /// 同 [`WindowView::on_escape`]：Esc 只回退一层，返回 `true` 表示已消费。
+    fn on_escape(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
+        false
+    }
+
+    /// 当前是否有打开的弹层。
+    fn has_open_layer(&self, _cx: &App) -> bool {
+        false
+    }
+
+    /// 关闭所有浮层。
+    fn close_all_layers(&mut self, _window: &mut Window, _cx: &mut App) {}
 }
 
 pub trait ListView {

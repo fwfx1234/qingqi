@@ -1,8 +1,6 @@
 //! 动作编辑器状态构建与表单输入。
 
-use gpui::{
-    AppContext, Context, Entity, Window,
-};
+use gpui::{AppContext, Context, Entity, Window};
 use qingqi_ui::components::input::InputState;
 
 use super::*;

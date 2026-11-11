@@ -20,8 +20,8 @@ use qingqi_plugin::job::{JobId, JobProvider, JobSnapshot};
 
 use super::{
     model::{
-        calculate_segments, DownloadSegment, DownloadSettings, DownloadTask, FileCategory,
-        SegmentStatus, TaskStatus, file_extension, guess_file_name, parse_custom_headers,
+        DownloadSegment, DownloadSettings, DownloadTask, FileCategory, SegmentStatus, TaskStatus,
+        calculate_segments, file_extension, guess_file_name, parse_custom_headers,
         sanitize_file_name,
     },
     store::DownloadStore,
@@ -879,7 +879,8 @@ impl DownloadService {
         let now = OffsetDateTime::now_utc().to_string();
         let due_tasks = {
             let store = lock_or_recover(&self.store, "download-store");
-            store.list_scheduled_tasks()?
+            store
+                .list_scheduled_tasks()?
                 .into_iter()
                 .filter(|t| !t.scheduled_at.is_empty() && t.scheduled_at <= now)
                 .collect::<Vec<_>>()
@@ -901,7 +902,9 @@ impl DownloadService {
     pub fn export_history(&self) -> Result<String> {
         let tasks = self.tasks_snapshot();
         let export = super::model::DownloadHistoryExport::new(tasks);
-        export.to_json().map_err(|e| anyhow::anyhow!("导出失败: {e}"))
+        export
+            .to_json()
+            .map_err(|e| anyhow::anyhow!("导出失败: {e}"))
     }
 
     /// Import URLs from a JSON string
@@ -917,7 +920,11 @@ impl DownloadService {
                     if let Some(ref name) = item.file_name {
                         task.file_name = name.clone();
                     }
-                    log_error!(lock_or_recover(&self.store, "download-store").update_task(&task), warn, "更新导入任务失败");
+                    log_error!(
+                        lock_or_recover(&self.store, "download-store").update_task(&task),
+                        warn,
+                        "更新导入任务失败"
+                    );
                     log_error!(self.start_download(&task.id), warn, "启动下载失败");
                     tasks.push(task);
                 }
@@ -937,7 +944,12 @@ impl DownloadService {
     }
 
     /// Add a task with a scheduled start time and priority
-    pub fn add_task_scheduled(&self, url: &str, scheduled_at: &str, priority: i32) -> Result<DownloadTask> {
+    pub fn add_task_scheduled(
+        &self,
+        url: &str,
+        scheduled_at: &str,
+        priority: i32,
+    ) -> Result<DownloadTask> {
         let mut task = self.add_task(url)?;
         task.scheduled_at = scheduled_at.to_string();
         task.priority = priority;
@@ -1087,7 +1099,6 @@ fn download_file(
         }
 
         let local_file_len = Path::new(save_path).metadata().map(|m| m.len()).ok();
-
         let effective_downloaded = if initial_downloaded > 0 {
             match local_file_len {
                 Some(len) if len == initial_downloaded => initial_downloaded,
@@ -1394,19 +1405,8 @@ fn download_with_segments(
 
         let handle = thread::spawn(move || {
             download_segment(
-                &task_id,
-                i,
-                &url,
-                &part_path,
-                start,
-                end,
-                &*cancel,
-                &*pause,
-                &*progress,
-                &store,
-                &settings,
-                &client,
-                &sleeper,
+                &task_id, i, &url, &part_path, start, end, &*cancel, &*pause, &*progress, &store,
+                &settings, &client, &sleeper,
             )
         });
         handles.push(handle);
@@ -1485,11 +1485,7 @@ fn download_segment(
     // Support resume for each segment
     let resume_from = if Path::new(part_path).exists() {
         let len = std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
-        if len < total {
-            len
-        } else {
-            0
-        }
+        if len < total { len } else { 0 }
     } else {
         0
     };
@@ -1511,8 +1507,7 @@ fn download_segment(
             req = req.header(&key, &val);
         }
         req = req.header("Range", format!("bytes={range_start}-{end}"));
-        req.send()
-            .map_err(|e| DownloadError::Other(e.into()))?
+        req.send().map_err(|e| DownloadError::Other(e.into()))?
     };
 
     if !response.status().is_success() && response.status().as_u16() != 206 {
@@ -1563,8 +1558,7 @@ fn download_segment(
         }
     }
 
-    file.flush()
-        .map_err(|e| DownloadError::Other(e.into()))?;
+    file.flush().map_err(|e| DownloadError::Other(e.into()))?;
 
     // Mark segment completed
     store
@@ -1577,18 +1571,15 @@ fn download_segment(
 }
 
 fn merge_segments(save_path: &str, segment_count: usize) -> Result<(), DownloadError> {
-    let mut final_file = File::create(save_path).map_err(|e| {
-        DownloadError::Other(anyhow::anyhow!("创建最终文件失败: {e}"))
-    })?;
+    let mut final_file = File::create(save_path)
+        .map_err(|e| DownloadError::Other(anyhow::anyhow!("创建最终文件失败: {e}")))?;
 
     for i in 0..segment_count {
         let part_path = format!("{save_path}.part{i}");
-        let mut part_file = File::open(&part_path).map_err(|e| {
-            DownloadError::Other(anyhow::anyhow!("打开分片文件失败: {e}"))
-        })?;
-        std::io::copy(&mut part_file, &mut final_file).map_err(|e| {
-            DownloadError::Other(anyhow::anyhow!("合并分片失败: {e}"))
-        })?;
+        let mut part_file = File::open(&part_path)
+            .map_err(|e| DownloadError::Other(anyhow::anyhow!("打开分片文件失败: {e}")))?;
+        std::io::copy(&mut part_file, &mut final_file)
+            .map_err(|e| DownloadError::Other(anyhow::anyhow!("合并分片失败: {e}")))?;
         // Clean up part file
         let _ = std::fs::remove_file(&part_path);
     }
@@ -1886,9 +1877,22 @@ mod tests {
             let mut captured = String::new();
             if let Some(mut stream) = accept_with_timeout(&listener) {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                let mut buffer = [0; 2048];
-                let n = stream.read(&mut buffer).unwrap_or(0);
-                captured = String::from_utf8_lossy(&buffer[..n]).to_string();
+                // 循环读到 header 结束（\r\n\r\n），单次 read 可能只拿到请求行。
+                let mut buffer = Vec::new();
+                let mut chunk = [0u8; 2048];
+                loop {
+                    match stream.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            buffer.extend_from_slice(&chunk[..n]);
+                            if buffer.windows(4).any(|w| w == b"\r\n\r\n") {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                captured = String::from_utf8_lossy(&buffer).to_string();
                 let status_text = match status {
                     200 => "OK",
                     206 => "Partial Content",
@@ -2054,9 +2058,10 @@ mod tests {
         );
 
         let request = server.join().unwrap();
+        // hyper/reqwest 发送小写 header 名，断言需大小写不敏感。
         assert!(
-            request.contains("Range: bytes=100-"),
-            "should have sent Range header"
+            request.to_lowercase().contains("range: bytes=100-"),
+            "should have sent Range header, got: {request}"
         );
 
         let _ = fs::remove_dir_all(root);
@@ -2106,9 +2111,10 @@ mod tests {
         );
 
         let request = server.join().unwrap();
+        // hyper/reqwest 发送小写 header 名，断言需大小写不敏感。
         assert!(
-            request.contains("Range: bytes=100-"),
-            "should have sent Range header"
+            request.to_lowercase().contains("range: bytes=100-"),
+            "should have sent Range header, got: {request}"
         );
 
         let _ = fs::remove_dir_all(root);

@@ -1,8 +1,6 @@
 //! Scrollable extension trait — local replacement for qingqi-ui::scroll::ScrollableElement.
 
-use gpui::{
-    Element, InteractiveElement, Stateful, StatefulInteractiveElement, prelude::*,
-};
+use gpui::{Element, InteractiveElement, Stateful, StatefulInteractiveElement, prelude::*};
 
 #[derive(Clone, Copy)]
 pub enum ScrollbarAxis {

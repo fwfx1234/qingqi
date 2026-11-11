@@ -302,16 +302,30 @@ impl DownloadStore {
         Ok(())
     }
 
-    pub fn update_segment_progress(&self, id: &str, downloaded: u64, status: super::model::SegmentStatus, error_msg: &str) -> Result<()> {
+    pub fn update_segment_progress(
+        &self,
+        id: &str,
+        downloaded: u64,
+        status: super::model::SegmentStatus,
+        error_msg: &str,
+    ) -> Result<()> {
         let conn = self.connection()?;
         conn.execute(
             UPDATE_SEGMENT_PROGRESS,
-            params![id, downloaded as i64, segment_status_to_db(status), error_msg],
+            params![
+                id,
+                downloaded as i64,
+                segment_status_to_db(status),
+                error_msg
+            ],
         )?;
         Ok(())
     }
 
-    pub fn list_segments_by_task(&self, task_id: &str) -> Result<Vec<super::model::DownloadSegment>> {
+    pub fn list_segments_by_task(
+        &self,
+        task_id: &str,
+    ) -> Result<Vec<super::model::DownloadSegment>> {
         let conn = self.connection()?;
         let mut stmt = conn.prepare(LIST_SEGMENTS_BY_TASK)?;
         let rows = stmt.query_map(params![task_id], map_segment)?;
@@ -610,7 +624,9 @@ fn category_from_db(s: &str) -> FileCategory {
     }
 }
 
-fn map_segment(row: &rusqlite::Row) -> std::result::Result<super::model::DownloadSegment, rusqlite::Error> {
+fn map_segment(
+    row: &rusqlite::Row,
+) -> std::result::Result<super::model::DownloadSegment, rusqlite::Error> {
     Ok(super::model::DownloadSegment {
         id: row.get(0)?,
         task_id: row.get(1)?,

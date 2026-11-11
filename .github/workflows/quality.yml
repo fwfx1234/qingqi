@@ -29,6 +29,27 @@ jobs:
       - name: Fmt check
         run: cargo fmt --all -- --check
 
+  ui-rules:
+    name: UI layer rules (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 需要 diff 基线才能只检查新增行
+          fetch-depth: 0
+
+      # docs/conventions.md §7.5 / §7.6：弹层只能走 LayerScope + layer_host，
+      # 已删除的旧 API 不允许回流。只检查本次改动的新增行，零历史负担。
+      - name: Check layer / component rules
+        run: |
+          chmod +x scripts/check-ui-rules.sh
+          BASE="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$BASE" ]; then
+            BASE="HEAD^"
+          fi
+          UI_RULES_BASE="$BASE" ./scripts/check-ui-rules.sh
+
   check-linux:
     name: Check (ubuntu-latest)
     runs-on: ubuntu-latest

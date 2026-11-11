@@ -1,45 +1,66 @@
-use gpui::*;
+//! Tooltip。
+//!
+//! 走 GPUI 原生 tooltip（`div().tooltip(...)`，`div.rs:538`）：自带 500ms 延迟、
+//! 悬停离开自动隐藏，并且绘制在 `deferred` 之后（`window.rs:2055`），
+//! 天然在最上层。**不要**自己写绝对定位的 tooltip —— 那正是此前"三层实现、
+//! 全部不可见"的来源。
 
-use crate::token::tokens;
+use gpui::{
+    AnyView, App, AppContext, IntoElement, ParentElement, Render, SharedString, Styled, Window,
+    div, px,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Side {
-    #[default]
-    Top,
-    Bottom,
-    Left,
-    Right,
+use crate::token::{FONT_SMALL, RADIUS_CONTROL};
+
+/// tooltip 的静态内容（12px / popover 底 / 6 圆角）。
+pub struct TooltipView {
+    text: SharedString,
 }
 
-pub struct Tooltip {
-    pub content: SharedString,
-    pub side: Side,
-}
-
-impl Tooltip {
-    pub fn new(content: impl Into<SharedString>) -> Self {
-        Self {
-            content: content.into(),
-            side: Side::Bottom,
-        }
-    }
-}
-
-impl RenderOnce for Tooltip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let token = tokens(cx);
+impl Render for TooltipView {
+    fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let t = crate::token::tokens(cx);
         div()
-            .absolute()
-            .mt(px(4.0))
-            .bg(token.surface)
-            .rounded(px(6.0))
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(RADIUS_CONTROL))
+            .bg(t.popover)
             .border_1()
-            .border_color(token.border)
+            .border_color(t.border)
             .shadow_md()
-            .px_2()
-            .py_1()
-            .text_xs()
-            .text_color(token.muted_foreground)
-            .child(self.content)
+            .text_size(px(FONT_SMALL))
+            .text_color(t.foreground)
+            .child(self.text.clone())
     }
+}
+
+/// 构造给 `div().tooltip(...)` 用的视图。
+///
+/// ```ignore
+/// let text = "设置".to_string();
+/// div().map(|mut this| {
+///     this.tooltip(move |_, cx| tooltip_view(text.clone(), cx));
+///     this
+/// })
+/// ```
+pub fn tooltip_view(text: impl Into<SharedString>, cx: &mut App) -> AnyView {
+    let text = text.into();
+    cx.new(|_| TooltipView { text }).into()
+}
+
+/// 不绑定 hover、直接渲染一条 tooltip（用于自定义浮层里的说明条）。
+pub fn tooltip_text(text: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+    let t = crate::token::tokens(cx);
+    let text = text.into();
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(RADIUS_CONTROL))
+        .bg(t.popover)
+        .border_1()
+        .border_color(t.border)
+        .shadow_md()
+        .text_size(px(FONT_SMALL))
+        .text_color(t.foreground)
+        .child(text)
 }

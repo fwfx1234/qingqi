@@ -7,7 +7,7 @@ use std::{
 use crate::{
     breakpoint::{BreakpointPhase, BreakpointRule},
     certificate::CaManager,
-    composer::{ComposedResponse, ComposedRequest},
+    composer::{ComposedRequest, ComposedResponse},
     engine::CaptureEngine,
     manifest,
     mock_store::MockStore,
@@ -23,9 +23,8 @@ use crate::{
     video_sniff,
 };
 use gpui::{
-    ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, px,
+    App, ClipboardItem, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
 };
 use qingqi_ui::components::button::{Button, ButtonVariant, ButtonVariants};
 use qingqi_ui::components::styled::Disableable;
@@ -37,10 +36,17 @@ use qingqi_plugin::{
     plugin_spec::PluginAccent,
 };
 use qingqi_ui::components::divider::Divider;
-use qingqi_ui::components::input::{Input, InputState};
+use qingqi_ui::components::input::{Input, InputState, NumberInput};
 use qingqi_ui::components::scroll::ScrollbarExt;
+use qingqi_ui::components::switch::Switch;
+use qingqi_ui::components::tab::{Tab, TabBar};
 use qingqi_ui::components::theme::Theme;
+use qingqi_ui::layer::{
+    LayerScope, MeasuredTarget, Popover, Sheet, Toast, ToastKind, popover_section,
+    push_notification,
+};
 use qingqi_ui::token::tokens;
+use qingqi_ui::ui::components::{SegItem, Segmented};
 use qingqi_ui::{
     theme,
     ui::{self, components, font_mono},
@@ -98,8 +104,9 @@ pub struct CaptureView {
     breakpoint_method_input: Option<Entity<InputState>>,
     // Throttle panel state
     throttle_visible: bool,
-    #[allow(dead_code)]
     throttle_custom_input: Option<Entity<InputState>>,
+    /// 性能分析按钮的锚点（性能面板 Popover 定位用）。
+    performance_anchor: MeasuredTarget,
     // Rewrite panel state
     rewrite_visible: bool,
     rewrite_rules: Vec<RewriteRule>,
@@ -122,13 +129,6 @@ impl Render for CaptureView {
         let engine_running = self.engine_running;
         let search_input = self.search_input.clone().expect("search input initialized");
         let host_input = self.host_input.clone().expect("host input initialized");
-        let composer_visible = self.composer_visible;
-        let composer_method = self.composer_method.clone();
-        let composer_url = self.composer_url.clone().expect("composer url initialized");
-        let composer_headers = self.composer_headers.clone().expect("composer headers initialized");
-        let composer_body = self.composer_body.clone().expect("composer body initialized");
-        let composer_response = self.composer_response.clone();
-        let composer_sending = self.composer_sending;
         let filter_method = self.filter.method.clone();
         let filter_error_only = self.filter.error_only;
         let filter_https_only = self.filter.https_only;
@@ -249,19 +249,19 @@ impl Render for CaptureView {
                     ))
                     .child(if engine_running {
                         Button::new("stop-proxy-btn").label("停止代理").with_size(Size::Small).with_variant(ButtonVariant::Danger)
-                            .on_click(cx.listener(|panel, _, _, cx| {
-                                panel.stop_proxy(cx);
+                            .on_click(cx.listener(|panel, _, window, cx| {
+                                panel.stop_proxy(window, cx);
                             }))
                     } else {
                         Button::new("start-proxy-btn").label("启动代理").with_size(Size::Small).with_variant(ButtonVariant::Primary)
-                            .on_click(cx.listener(|panel, _, _, cx| {
-                                panel.start_proxy(cx);
+                            .on_click(cx.listener(|panel, _, window, cx| {
+                                panel.start_proxy(window, cx);
                             }))
                     })
                     .child({
                         Button::new("export-har-btn").label("导出 HAR").with_size(Size::Small).with_variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(|panel, _, _, cx| {
-                                panel.export_har(cx);
+                            .on_click(cx.listener(|panel, _, window, cx| {
+                                panel.export_har(window, cx);
                             }))
                     })
                     .child({
@@ -285,14 +285,16 @@ impl Render for CaptureView {
                             }))
                     })
                     .child({
-                        Button::new("toggle-performance-btn").label("性能分析").with_size(Size::Small).with_variant(if self.performance_visible {
-                            ButtonVariant::Primary
-                        } else {
-                            ButtonVariant::Ghost
-                        })
-                            .on_click(cx.listener(|panel, _, _, cx| {
-                                panel.toggle_performance(cx);
-                            }))
+                        self.performance_anchor.attach(
+                            Button::new("toggle-performance-btn").label("性能分析").with_size(Size::Small).with_variant(if self.performance_visible {
+                                ButtonVariant::Primary
+                            } else {
+                                ButtonVariant::Ghost
+                            })
+                                .on_click(cx.listener(|panel, _, _, cx| {
+                                    panel.toggle_performance(cx);
+                                })),
+                        )
                     })
                     .child({
                         Button::new("toggle-breakpoint-btn").label("断点规则").with_size(Size::Small).with_variant(if self.breakpoint_visible {
@@ -371,8 +373,8 @@ impl Render for CaptureView {
                                         "本机",
                                         local_proxy.clone(),
                                         small_action("copy-local-proxy", "复制", cx).on_click(
-                                            cx.listener(|panel, _, _, cx| {
-                                                panel.copy_local_proxy(cx);
+                                            cx.listener(|panel, _, window, cx| {
+                                                panel.copy_local_proxy(window, cx);
                                             }),
                                         ),
                                         cx,
@@ -381,8 +383,8 @@ impl Render for CaptureView {
                                         "移动端",
                                         lan_proxy.clone(),
                                         small_action("copy-lan-proxy", "复制", cx).on_click(
-                                            cx.listener(|panel, _, _, cx| {
-                                                panel.copy_lan_proxy(cx);
+                                            cx.listener(|panel, _, window, cx| {
+                                                panel.copy_lan_proxy(window, cx);
                                             }),
                                         ),
                                         cx,
@@ -467,8 +469,8 @@ impl Render for CaptureView {
                                                             "复制下载地址",
                                                             cx,
                                                         )
-                                                        .on_click(cx.listener(|panel, _, _, cx| {
-                                                            panel.copy_cert_download_url(cx);
+                                                        .on_click(cx.listener(|panel, _, window, cx| {
+                                                            panel.copy_cert_download_url(window, cx);
                                                         })),
                                                     )
                                                     .child(
@@ -477,15 +479,15 @@ impl Render for CaptureView {
                                                             "复制证书路径",
                                                             cx,
                                                         )
-                                                        .on_click(cx.listener(|panel, _, _, cx| {
-                                                            panel.copy_cert_path(cx);
+                                                        .on_click(cx.listener(|panel, _, window, cx| {
+                                                            panel.copy_cert_path(window, cx);
                                                         })),
                                                     ),
                                             )
                                             .child(div().flex().gap_1().child(
                                                 small_action("open-cert-dir", "打开目录", cx).on_click(
-                                                    cx.listener(|panel, _, _, cx| {
-                                                        panel.open_certificate_dir(cx);
+                                                    cx.listener(|panel, _, window, cx| {
+                                                        panel.open_certificate_dir(window, cx);
                                                     }),
                                                 ),
                                             ))
@@ -499,8 +501,8 @@ impl Render for CaptureView {
                                                             "复制安装命令",
                                                             cx,
                                                         )
-                                                        .on_click(cx.listener(|panel, _, _, cx| {
-                                                            panel.copy_install_command(cx);
+                                                        .on_click(cx.listener(|panel, _, window, cx| {
+                                                            panel.copy_install_command(window, cx);
                                                         })),
                                                     )
                                                     .child(
@@ -509,30 +511,16 @@ impl Render for CaptureView {
                                                             "刷新状态",
                                                             cx,
                                                         )
-                                                        .on_click(cx.listener(|panel, _, _, cx| {
-                                                            panel.refresh_certificate_status(cx);
+                                                        .on_click(cx.listener(|panel, _, window, cx| {
+                                                            panel.refresh_certificate_status(window, cx);
                                                         })),
                                                     ),
                                             ),
                                     ),
                             )
                             .child(Divider::horizontal().color(ui::border_light(cx)))
-                            .child(
-                                div()
-                                    .rounded(theme::radius_md())
-                                    .bg(ui::bg_subtle(cx))
-                                    .border_1()
-                                    .border_color(ui::border_light(cx))
-                                    .child(capture_input(search_input.clone())),
-                            )
-                            .child(
-                                div()
-                                    .rounded(theme::radius_md())
-                                    .bg(ui::bg_subtle(cx))
-                                    .border_1()
-                                    .border_color(ui::border_light(cx))
-                                    .child(capture_input(host_input.clone())),
-                            )
+                            .child(Input::new(&search_input).shell())
+                            .child(Input::new(&host_input).shell())
                             // Method filter chips
                             .child(div().flex().flex_wrap().gap_1().children(
                                 ["GET", "POST", "PUT", "DELETE"].iter().map(|&m| {
@@ -728,7 +716,10 @@ impl Render for CaptureView {
                                     .child(if self.tree_view_mode {
                                         div().flex_1().child("Domain / Request")
                                     } else {
+                                        // gpui div() 默认 Block 布局，必须显式 .flex() 才会横向排列。
                                         div()
+                                            .flex()
+                                            .items_center()
                                             .child(div().w(px(58.0)).child("时间"))
                                             .child(div().w(px(54.0)).child("方法"))
                                             .child(div().w(px(130.0)).child("Host"))
@@ -934,8 +925,8 @@ impl Render for CaptureView {
                                                                  .text_color(ui::info(cx))
                                                                  .cursor_pointer()
                                                                  .hover(|s| s.bg(theme::rgba_with_alpha(ui::info(cx).into(), 0.1)))
-                                                                 .on_click(cx.listener(move |panel, _, _, cx| {
-                                                                     panel.copy_text(vid_url.clone(), "已复制视频链接", cx);
+                                                                 .on_click(cx.listener(move |panel, _, window, cx| {
+                                                                     panel.copy_text(vid_url.clone(), "已复制视频链接", window, cx);
                                                                  }))
                                                                  .child("⬇")
                                                                  .into_any_element()
@@ -1105,8 +1096,8 @@ impl Render for CaptureView {
                                         .gap_1()
                                         .child(
                                             small_action("copy-as-curl", "复制为 cURL", cx).on_click(
-                                                cx.listener(move |panel, _, _, cx| {
-                                                    panel.copy_as_curl(&exchange, cx);
+                                                cx.listener(move |panel, _, window, cx| {
+                                                    panel.copy_as_curl(&exchange, window, cx);
                                                 }),
                                             ),
                                         )
@@ -1115,58 +1106,40 @@ impl Render for CaptureView {
                                 None => div().into_any_element(),
                             })
                             // Tab bar
-                            .child(
-                                div()
-                                    .h(px(28.0))
-                                    .rounded(theme::radius_sm())
-                                    .bg(ui::bg_subtle(cx))
-                                    .flex()
-                                    .gap_px()
-                                    .children(DetailTab::ALL.iter().map(|&tab| {
-                                        let active = detail_tab == tab;
-                                        let label = tab.label();
-                                        div()
-                                            .id(SharedString::from(format!("detail-tab-{label}")))
-                                            .flex_1()
-                                            .h(px(28.0))
-                                            .rounded(theme::radius_sm())
-                                            .bg(if active {
-                                                if tokens(cx).is_dark() {
-                                                    tokens(cx).primary
-                                                } else {
-                                                    Theme::global(cx).primary_hover
-                                                }
-                                            } else {
-                                                ui::bg_subtle(cx)
+                            .child({
+                                let handle = cx.entity();
+                                let selected_index = DetailTab::ALL
+                                    .iter()
+                                    .position(|&tab| tab == detail_tab)
+                                    .unwrap_or(0);
+                                TabBar::new("capture-detail-tabs")
+                                    .tabs(
+                                        DetailTab::ALL
+                                            .iter()
+                                            .map(|&tab| {
+                                                Tab::new(
+                                                    SharedString::from(format!(
+                                                        "detail-tab-{}",
+                                                        tab.label()
+                                                    )),
+                                                    tab.label(),
+                                                )
+                                                .selected(tab == detail_tab)
                                             })
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .text_size(px(11.0))
-                                            .text_color(if active {
-                                                Theme::global(cx).primary_active
-                                            } else {
-                                                ui::text_secondary(cx)
-                                            })
-                                            .font_weight(if active {
-                                                gpui::FontWeight::SEMIBOLD
-                                            } else {
-                                                gpui::FontWeight::NORMAL
-                                            })
-                                            .cursor_pointer()
-                                            .hover(|s| {
-                                                if !active {
-                                                    s.bg(ui::bg_subtle(cx))
-                                                } else {
-                                                    s
-                                                }
-                                            })
-                                            .on_click(cx.listener(move |panel, _, _, cx| {
-                                                panel.set_detail_tab(tab, cx);
-                                            }))
-                                            .child(label)
-                                    })),
-                            )
+                                            .collect(),
+                                    )
+                                    .selected_index(selected_index)
+                                    .on_click({
+                                        let handle = handle.clone();
+                                        move |index, _window, cx| {
+                                            if let Some(&tab) = DetailTab::ALL.get(*index) {
+                                                handle.update(cx, |view, cx| {
+                                                    view.set_detail_tab(tab, cx);
+                                                });
+                                            }
+                                        }
+                                    })
+                            })
                             // Tab content
                             .child(
                                 div()
@@ -1190,197 +1163,6 @@ impl Render for CaptureView {
                             ),
                     ),
             )
-            // ── Performance panel ──
-            .child(if self.performance_visible {
-                self.render_performance_panel(cx)
-            } else {
-                div().into_any_element()
-            })
-            // ── Composer panel ──
-            .child(if composer_visible {
-                let method_options = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"];
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .rounded(theme::radius_lg())
-                    .bg(ui::bg_surface(cx))
-                    .border_1()
-                    .border_color(ui::border_light(cx))
-                    .p_3()
-                    // Method + URL + Send row
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_1()
-                                    .child(section_label("方法", cx))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .gap_px()
-                                            .child(
-                                                div()
-                                                    .w(px(72.0))
-                                                    .h(px(28.0))
-                                                    .rounded(theme::radius_sm())
-                                                    .bg(ui::bg_subtle(cx))
-                                                    .border_1()
-                                                    .border_color(ui::border_light(cx))
-                                                    .px_1()
-                                                    .flex()
-                                                    .items_center()
-                                                    .text_size(px(11.0))
-                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                    .text_color(theme::http_method_color(&composer_method, dark))
-                                                    .child(composer_method.clone()),
-                                            )
-                                            .children(method_options.iter().map(|&m| {
-                                                let active = composer_method == m;
-                                                let method_color = theme::http_method_color(m, dark);
-                                                div()
-                                                    .id(SharedString::from(format!("composer-method-{m}")))
-                                                    .px_1p5()
-                                                    .h(px(20.0))
-                                                    .rounded(theme::radius_sm())
-                                                    .bg(if active {
-                                                        theme::rgba_with_alpha(method_color, 0.18)
-                                                    } else {
-                                                        ui::bg_subtle(cx)
-                                                    })
-                                                    .border_1()
-                                                    .border_color(if active {
-                                                        method_color
-                                                    } else {
-                                                        ui::border_light(cx).into()
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .text_size(px(10.0))
-                                                    .text_color(if active {
-                                                        method_color
-                                                    } else {
-                                                        ui::text_secondary(cx).into()
-                                                    })
-                                                    .cursor_pointer()
-                                                    .on_click(cx.listener(move |panel, _, _, cx| {
-                                                        panel.set_composer_method(m.to_string(), cx);
-                                                    }))
-                                                    .child(m)
-                                            })),
-                                    ),
-                            )
-                            .child(div().flex_1().child(
-                                Input::new(&composer_url)
-                                    .appearance(false)
-                                    .bordered(false)
-                                    .focus_bordered(false)
-                                    .h(px(28.0))
-                                    .text_size(px(11.0))
-                                    .font_family(ui::font_mono())
-                            ))
-                            .child(
-                                Button::new("composer-send-btn")
-                                    .label(if composer_sending { "发送中..." } else { "发送" })
-                                    .with_size(Size::Small)
-                                    .with_variant(ButtonVariant::Primary)
-                                    .disabled(composer_sending)
-                                    .on_click(cx.listener(|panel, _, window, cx| {
-                                        panel.send_composer_request(window, cx);
-                                    })),
-                            ),
-                    )
-                    // Headers
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(section_label("请求头 (每行一个，格式: Key: Value)", cx))
-                            .child(
-                                div()
-                                    .h(px(80.0))
-                                    .rounded(theme::radius_sm())
-                                    .bg(ui::bg_subtle(cx))
-                                    .border_1()
-                                    .border_color(ui::border_light(cx))
-                                    .p_1()
-                                    .child(
-                                        Input::new(&composer_headers)
-                                            .appearance(false)
-                                            .bordered(false)
-                                            .focus_bordered(false)
-                                            .w(px(260.0))
-                                            .h(px(78.0))
-                                            .text_size(px(11.0))
-                                            .font_family(ui::font_mono())
-                                    ),
-                            ),
-                    )
-                    // Body
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(section_label("请求体", cx))
-                            .child(
-                                div()
-                                    .h(px(100.0))
-                                    .rounded(theme::radius_sm())
-                                    .bg(ui::bg_subtle(cx))
-                                    .border_1()
-                                    .border_color(ui::border_light(cx))
-                                    .p_1()
-                                    .child(
-                                        Input::new(&composer_body)
-                                            .appearance(false)
-                                            .bordered(false)
-                                            .focus_bordered(false)
-                                            .w(px(260.0))
-                                            .h(px(98.0))
-                                            .text_size(px(11.0))
-                                            .font_family(ui::font_mono())
-                                    ),
-                            ),
-                    )
-                    // Response
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(section_label("响应", cx))
-                            .child(
-                                render_composer_response(composer_response, cx),
-                            ),
-                    )
-                    .into_any_element()
-            } else {
-                div().into_any_element()
-            })
-            // ── Breakpoint panel ──
-            .child(if self.breakpoint_visible {
-                self.render_breakpoint_panel(cx)
-            } else {
-                div().into_any_element()
-            })
-            // ── Throttle panel ──
-            .child(if self.throttle_visible {
-                self.render_throttle_panel(cx)
-            } else {
-                div().into_any_element()
-            })
-            // ── Rewrite panel ──
-            .child(if self.rewrite_visible {
-                self.render_rewrite_panel(cx)
-            } else {
-                div().into_any_element()
-            })
             // ── Status bar ──
             .child(ui::status_bar(
                 self.status_text(),
@@ -1393,6 +1175,116 @@ impl Render for CaptureView {
                 },
                 cx,
             ))
+    }
+}
+
+impl CaptureView {
+    /// 本帧的弹层。五个工具面板互斥，同一时刻最多一层。
+    pub fn build_layers(&mut self, window: &mut Window, cx: &mut Context<Self>) -> LayerScope {
+        self.ensure_composer_inputs(window, cx);
+        self.ensure_breakpoint_inputs(window, cx);
+        self.ensure_rewrite_inputs(window, cx);
+        self.ensure_throttle_input(window, cx);
+
+        let mut scope = LayerScope::new();
+        let handle = cx.entity();
+
+        if self.composer_visible {
+            let body = self.render_composer_body(cx);
+            scope.push(
+                Sheet::new("capture-composer")
+                    .width(px(480.0))
+                    .title("请求构造器")
+                    .subtitle("响应显示在面板底部")
+                    .content(body)
+                    .on_dismiss(close_panel(handle, |view| &mut view.composer_visible))
+                    .into(),
+            );
+        } else if self.performance_visible
+            && let Some(bounds) = self.performance_anchor.bounds()
+        {
+            let body = self.render_performance_panel(cx);
+            scope.push(
+                Popover::anchor_to("capture-performance", bounds)
+                    .width(px(380.0))
+                    .on_dismiss(close_panel(handle, |view| &mut view.performance_visible))
+                    .content(body)
+                    .into(),
+            );
+        } else if self.breakpoint_visible {
+            let body = self.render_breakpoint_panel(cx);
+            scope.push(
+                Sheet::new("capture-breakpoint")
+                    .width(px(460.0))
+                    .title("断点规则")
+                    .subtitle("命中规则的请求会被暂停，等待手动放行")
+                    .content(body)
+                    .on_dismiss(close_panel(handle, |view| &mut view.breakpoint_visible))
+                    .into(),
+            );
+        } else if self.throttle_visible {
+            let body = self.render_throttle_panel(cx);
+            scope.push(
+                Sheet::new("capture-throttle")
+                    .width(px(360.0))
+                    .title("限速控制")
+                    .subtitle("模拟弱网环境，保存后立即生效")
+                    .content(body)
+                    .on_dismiss(close_panel(handle, |view| &mut view.throttle_visible))
+                    .into(),
+            );
+        } else if self.rewrite_visible {
+            let body = self.render_rewrite_panel(cx);
+            scope.push(
+                Sheet::new("capture-rewrite")
+                    .width(px(460.0))
+                    .title("改写规则")
+                    .subtitle("按 URL 匹配并改写请求或响应")
+                    .content(body)
+                    .on_dismiss(close_panel(handle, |view| &mut view.rewrite_visible))
+                    .into(),
+            );
+        }
+        scope
+    }
+
+    pub fn has_open_layer(&self) -> bool {
+        self.composer_visible
+            || self.performance_visible
+            || self.breakpoint_visible
+            || self.throttle_visible
+            || self.rewrite_visible
+    }
+
+    /// Esc 只回退一层。面板互斥，同一时刻最多一个打开。
+    pub fn close_top_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        let had = self.has_open_layer();
+        if had {
+            self.composer_visible = false;
+            self.performance_visible = false;
+            self.breakpoint_visible = false;
+            self.throttle_visible = false;
+            self.rewrite_visible = false;
+            cx.notify();
+        }
+        had
+    }
+
+    pub fn close_all_layers(&mut self, cx: &mut Context<Self>) {
+        let _ = self.close_top_layer(cx);
+    }
+}
+
+/// 把某个面板可见开关翻回 `false`，供层的 `on_dismiss` 用。
+fn close_panel(
+    handle: Entity<CaptureView>,
+    flag: fn(&mut CaptureView) -> &mut bool,
+) -> impl Fn(&mut Window, &mut App) + 'static {
+    move |_window, cx| {
+        handle.update(cx, |view, cx| {
+            *flag(view) = false;
+            cx.notify();
+        });
     }
 }
 

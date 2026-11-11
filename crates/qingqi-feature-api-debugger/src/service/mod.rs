@@ -48,19 +48,17 @@ pub use self::url_build::{
 };
 
 // crate 内部共享的领域辅助函数。
-pub(crate) use self::collection::{
-    build_groups_from_nodes, request_to_snapshot,
-};
+pub(crate) use self::collection::{build_groups_from_nodes, request_to_snapshot};
 pub(crate) use self::env::{default_environments, env_full_to_ui, env_ui_to_full};
 pub(crate) use self::http::perform_request;
 pub(crate) use self::kv::{
-    base64_decode, base64_encode, extract_auth_type, extract_auth_value, format_auth, format_kv_rows,
-    parse_kv_lines, parse_kv_text,
+    base64_decode, base64_encode, extract_auth_type, extract_auth_value, format_auth,
+    format_kv_rows, parse_kv_lines, parse_kv_text,
 };
 pub(crate) use self::payload::{
     MULTIPART_BOUNDARY, build_curl_preview, build_form_urlencoded_body, build_multipart_body,
-    build_request_dump, default_content_type,
-    is_binary_response_content_type, prettify_body, substitute_vars,
+    build_request_dump, default_content_type, is_binary_response_content_type, prettify_body,
+    substitute_vars,
 };
 pub(crate) use self::url_build::{
     append_query_params, build_final_url, request_path_with_segments,
@@ -95,15 +93,17 @@ pub enum EditorTab {
 
 impl EditorTab {
     pub fn label(&self) -> &'static str {
+        // 设计稿 05：Tab 用中文五页签（参数 / 请求头 / 请求体 / 鉴权 / 脚本）。
+        // 路径参数、Cookies、后置脚本收在「更多」里，功能不删除。
         match self {
-            Self::Params => "Params",
-            Self::Path => "Path",
-            Self::Body => "Body",
-            Self::Headers => "Headers",
+            Self::Params => "参数",
+            Self::Path => "路径参数",
+            Self::Body => "请求体",
+            Self::Headers => "请求头",
             Self::Cookies => "Cookies",
-            Self::Auth => "Auth",
-            Self::PreOps => "Pre-ops",
-            Self::PostOps => "Post-ops",
+            Self::Auth => "鉴权",
+            Self::PreOps => "脚本",
+            Self::PostOps => "后置脚本",
         }
     }
 
@@ -289,14 +289,14 @@ pub struct ApiService {
 }
 
 impl ApiService {
-    pub fn new(database: Arc<DatabaseService>, paths: AppPaths) -> Self {
+    pub fn new(database: Arc<DatabaseService>, paths: AppPaths) -> anyhow::Result<Self> {
         let _ = paths;
         #[cfg(not(test))]
         let preferences =
             PluginDictStore::for_database(database.as_ref().clone(), "plugin-dict.db");
         let data_source = ApiDebuggerDataSource::open(database, "api_debugger/main")
-            .expect("无法打开 API 调试器数据库");
-        Self {
+            .map_err(|error| anyhow::anyhow!("无法打开 API 调试器数据库: {error}"))?;
+        Ok(Self {
             generation: AtomicU64::new(0),
             revision: AtomicU64::new(0),
             state: Mutex::new(ApiServiceState {
@@ -311,7 +311,7 @@ impl ApiService {
             data_source,
             #[cfg(not(test))]
             preferences,
-        }
+        })
     }
 
     /// Returns the current revision counter value.
@@ -463,6 +463,26 @@ impl ApiService {
         let groups = self.build_collection_tree()?;
         let environments = self.list_environments_ui();
         Ok(ApiWorkspace::new(groups, environments))
+    }
+
+    /// 在工作线程加载工作区，结果经 `pending_*` 交给视图。
+    ///
+    /// 插件的首帧渲染不再直接读库：数据库慢或被别的实例占用时，读库会阻塞
+    /// 主线程，窗口永远画不出来（表现为「点了没反应」）。这里把读库挪到
+    /// 后台，窗口先出现，数据随后填充。
+    pub fn load_workspace_async(self: &Arc<Self>) {
+        let service = Arc::clone(self);
+        thread::spawn(move || match service.load_workspace() {
+            Ok(workspace) => {
+                if let Ok(mut state) = service.state.lock() {
+                    state.pending_groups = Some(workspace.groups);
+                    state.pending_environments = Some(workspace.environments);
+                    state.pending_notice = Some(String::from("已加载 API 调试器"));
+                }
+                service.notify_updated();
+            }
+            Err(error) => service.publish_notice(format!("工作区加载失败: {error}")),
+        });
     }
 
     pub fn list_environments_ui(&self) -> Vec<ApiEnvironment> {
@@ -1442,7 +1462,7 @@ impl ApiService {
                     .next()
                     .map(|c| c.to_string())
                     .unwrap_or_default(),
-                color: 0x338855,
+                color: 0x3E7C74,
                 base_url: env.base_url,
                 variables: Vec::new(),
                 headers: Vec::new(),
@@ -1494,7 +1514,7 @@ impl ApiService {
                 .next()
                 .map(|c| c.to_string())
                 .unwrap_or_default(),
-            color: 0x338855,
+            color: 0x3E7C74,
             base_url: new_env.base_url,
             variables: source
                 .variables
@@ -1615,14 +1635,6 @@ pub fn format_auth_for_input(auth_type: &str, auth_value: &str) -> String {
         "basic" => format!("Authorization=Basic {v}"),
         "apikey" => format!("X-API-Key={v}"),
         _ => format!("{}={}", t.to_uppercase(), v),
-    }
-}
-
-impl Default for ApiService {
-    fn default() -> Self {
-        let paths = AppPaths::resolve().expect("failed to resolve qingqi data path");
-        let database = Arc::new(DatabaseService::new(paths.clone()));
-        Self::new(database, paths)
     }
 }
 

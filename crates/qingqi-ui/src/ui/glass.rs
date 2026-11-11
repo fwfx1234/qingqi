@@ -91,14 +91,52 @@ pub fn panel(cx: &App) -> Hsla {
 
 /// 凹陷区域背景色（如编辑器、响应内容区）
 pub fn inset(cx: &App) -> Hsla {
-    if tokens(cx).is_dark() {
-        hsla(225.0 / 360.0, 0.18, 0.10, alpha(0.20, 0.85))
-    } else {
-        theme::rgba_with_alpha(tokens(cx).list.into(), alpha(0.40, 0.85))
-    }
+    let t = tokens(cx);
+    let a = alpha(if t.is_dark() { 0.20 } else { 0.40 }, 0.85);
+    theme::rgba_with_alpha(t.list.into(), a)
 }
 
 /// 侧栏背景色（macOS Source List 区域）
+/// 玻璃上的主文本（白 94%）。
+pub fn text_primary() -> Hsla {
+    gpui::hsla(215.0 / 360.0, 0.20, 0.14, 0.94)
+}
+
+/// 玻璃上的次级文本。
+pub fn text_secondary() -> Hsla {
+    gpui::hsla(215.0 / 360.0, 0.12, 0.36, 0.76)
+}
+
+/// 玻璃上的弱化文本。
+pub fn text_muted() -> Hsla {
+    gpui::hsla(215.0 / 360.0, 0.10, 0.45, 0.62)
+}
+
+/// 玻璃上的 LIVE 徽标底色。
+pub fn live_bg() -> Hsla {
+    gpui::hsla(210.0 / 360.0, 0.80, 0.60, 0.16)
+}
+
+/// 玻璃上的 LIVE 呼吸点。
+pub fn live_dot() -> Hsla {
+    gpui::hsla(148.0 / 360.0, 0.74, 0.56, 0.92)
+}
+
+/// 玻璃内的子卡片底色。
+pub fn card_bg() -> Hsla {
+    gpui::hsla(0.0, 0.0, 1.0, 0.08)
+}
+
+/// 玻璃内的子卡片描边。
+pub fn card_border() -> Hsla {
+    gpui::hsla(0.0, 0.0, 1.0, 0.12)
+}
+
+/// 玻璃内的圆形图标底。
+pub fn icon_bg() -> Hsla {
+    gpui::hsla(0.0, 0.0, 1.0, 0.16)
+}
+
 pub fn sidebar(cx: &App) -> Hsla {
     let t = tokens(cx);
     let a = alpha(if t.is_dark() { 0.36 } else { 0.64 }, 0.92);
@@ -107,11 +145,9 @@ pub fn sidebar(cx: &App) -> Hsla {
 
 /// 工具栏/标签栏背景色
 pub fn bar(cx: &App) -> Hsla {
-    if tokens(cx).is_dark() {
-        hsla(225.0 / 360.0, 0.16, 0.14, alpha(0.22, 0.88))
-    } else {
-        theme::rgba_with_alpha(tokens(cx).list.into(), alpha(0.52, 0.88))
-    }
+    let t = tokens(cx);
+    let a = alpha(if t.is_dark() { 0.22 } else { 0.52 }, 0.88);
+    theme::rgba_with_alpha(t.list.into(), a)
 }
 
 #[cfg(test)]

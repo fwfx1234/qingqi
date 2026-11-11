@@ -75,8 +75,8 @@ mod imp {
     use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
     use objc2_app_kit::{
         NSAutoresizingMaskOptions, NSUserInterfaceItemIdentification, NSView,
-        NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
-        NSWindow, NSWindowOrderingMode,
+        NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+        NSVisualEffectView, NSWindow, NSWindowOrderingMode,
     };
     use objc2_foundation::NSString;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

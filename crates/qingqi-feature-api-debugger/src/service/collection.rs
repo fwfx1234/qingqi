@@ -1,10 +1,6 @@
 //! 集合树节点 ↔ 请求/分组映射。
 
-
-
-use crate::model::{
-    ApiGroup, ApiRequest, ApiScenario, BodyMode, HttpMethod,
-};
+use crate::model::{ApiGroup, ApiRequest, ApiScenario, BodyMode, HttpMethod};
 
 use super::*;
 

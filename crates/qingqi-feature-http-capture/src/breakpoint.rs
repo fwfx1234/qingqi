@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// When to trigger the breakpoint
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +28,11 @@ pub struct BreakpointRule {
 }
 
 impl BreakpointRule {
-    pub fn new(id: impl Into<String>, phase: BreakpointPhase, url_pattern: impl Into<String>) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        phase: BreakpointPhase,
+        url_pattern: impl Into<String>,
+    ) -> Self {
         Self {
             id: id.into(),
             enabled: true,
@@ -39,7 +43,9 @@ impl BreakpointRule {
     }
 
     pub fn matches(&self, method: &str, url: &str) -> bool {
-        if !self.enabled { return false; }
+        if !self.enabled {
+            return false;
+        }
         if !self.method.is_empty() && !self.method.eq_ignore_ascii_case(method) {
             return false;
         }
@@ -47,15 +53,23 @@ impl BreakpointRule {
     }
 
     fn url_glob_match(pattern: &str, url: &str) -> bool {
-        if pattern == "*" || pattern.is_empty() { return true; }
+        if pattern == "*" || pattern.is_empty() {
+            return true;
+        }
         let segments: Vec<&str> = pattern.split('*').collect();
-        if segments.len() == 1 { return url.contains(pattern); }
+        if segments.len() == 1 {
+            return url.contains(pattern);
+        }
         let mut remaining = url;
         for (i, seg) in segments.iter().enumerate() {
-            if seg.is_empty() { continue; }
+            if seg.is_empty() {
+                continue;
+            }
             match remaining.find(seg) {
                 Some(pos) => {
-                    if i == 0 && pos != 0 { return false; }
+                    if i == 0 && pos != 0 {
+                        return false;
+                    }
                     remaining = &remaining[pos + seg.len()..];
                 }
                 None => return false,
@@ -106,19 +120,26 @@ impl BreakpointManager {
     }
 
     pub fn check_request(&self, method: &str, url: &str) -> bool {
-        self.rules.iter().any(|r| r.phase == BreakpointPhase::BeforeRequest && r.matches(method, url))
+        self.rules
+            .iter()
+            .any(|r| r.phase == BreakpointPhase::BeforeRequest && r.matches(method, url))
     }
 
     pub fn check_response(&self, method: &str, url: &str) -> bool {
-        self.rules.iter().any(|r| r.phase == BreakpointPhase::AfterResponse && r.matches(method, url))
+        self.rules
+            .iter()
+            .any(|r| r.phase == BreakpointPhase::AfterResponse && r.matches(method, url))
     }
 
     pub fn pause(&mut self, exchange_id: i64, phase: BreakpointPhase) {
-        self.active_breakpoints.insert(exchange_id, BreakpointState {
+        self.active_breakpoints.insert(
             exchange_id,
-            phase,
-            modified: false,
-        });
+            BreakpointState {
+                exchange_id,
+                phase,
+                modified: false,
+            },
+        );
     }
 
     pub fn resume(&mut self, exchange_id: i64) {

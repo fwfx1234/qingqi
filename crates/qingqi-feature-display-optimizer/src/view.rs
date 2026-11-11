@@ -5,6 +5,7 @@ use gpui::{
     div, prelude::FluentBuilder as _,
 };
 use qingqi_platform::display::DisplayModeKey;
+use qingqi_ui::ui::components::{SegItem, Segmented, SegmentedVariant};
 use qingqi_ui::{
     components::{
         Button, ButtonVariant, ButtonVariants, Disableable, Selectable, Sizable, Size, Tag,
@@ -367,25 +368,42 @@ impl DisplayOptimizerView {
     }
 
     fn render_display_selector(&self, cx: &mut Context<Self>) -> AnyElement {
-        let selected = self.selected_key.as_deref();
-        let mut row = div().flex().flex_wrap().gap_2();
-        for display in &self.vm.snapshot.displays {
-            let key = display.identity_key();
-            let label = display.name.clone();
-            let click_key = key.clone();
-            row = row.child(
-                Button::new(ElementId::Name(
-                    format!("display-optimizer-display-{key}").into(),
-                ))
-                .label(label)
-                .with_size(Size::Small)
-                .selected(selected == Some(key.as_str()))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.select_display(click_key.clone(), cx);
-                })),
-            );
+        let selected = self
+            .vm
+            .snapshot
+            .displays
+            .iter()
+            .position(|display| Some(display.identity_key()) == self.selected_key)
+            .unwrap_or(0);
+        let handle = cx.entity();
+        let items: Vec<SegItem> = self
+            .vm
+            .snapshot
+            .displays
+            .iter()
+            .map(|display| SegItem::new(display.identity_key(), display.name.clone()))
+            .collect();
+        if items.is_empty() {
+            return div().into_any_element();
         }
-        row.into_any_element()
+        // 显示器单选：`Segmented`（Pill）。
+        let keys: Vec<String> = self
+            .vm
+            .snapshot
+            .displays
+            .iter()
+            .map(|display| display.identity_key())
+            .collect();
+        Segmented::new("display-optimizer-displays")
+            .items(items)
+            .selected(selected)
+            .variant(SegmentedVariant::Pill)
+            .on_change(move |index, _window, cx| {
+                if let Some(key) = keys.get(index) {
+                    handle.update(cx, |view, cx| view.select_display(key.clone(), cx));
+                }
+            })
+            .into_any_element()
     }
 
     fn render_selected_display(&self, cx: &mut Context<Self>) -> AnyElement {

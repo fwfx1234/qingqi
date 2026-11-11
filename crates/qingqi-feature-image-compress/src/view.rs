@@ -996,17 +996,12 @@ fn quality_button(
 }
 
 fn drop_zone(pending_count: usize, cx: &App) -> gpui::Div {
+    let t = Theme::global(cx);
     div()
         .rounded(px(10.0))
-        .bg(theme::rgba_with_alpha(
-            ui::accent_color(PluginAccent::Amber),
-            0.05,
-        ))
+        .bg(t.surface)
         .border_1()
-        .border_color(theme::rgba_with_alpha(
-            ui::accent_color(PluginAccent::Amber),
-            0.18,
-        ))
+        .border_color(t.border)
         .p_3()
         .flex()
         .items_center()

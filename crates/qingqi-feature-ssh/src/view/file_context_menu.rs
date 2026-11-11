@@ -1,7 +1,7 @@
-//! 文件列表右键菜单（qingqi-ui PopupMenu）
+//! 文件列表右键菜单（`qingqi_ui::layer::Menu`）。
 
-use gpui::Entity;
-use qingqi_ui::layer::context_menu::{PopupMenu, PopupMenuItem};
+use gpui::{Entity, Pixels, Point, px};
+use qingqi_ui::layer::{Menu, MenuItem};
 
 use super::{FileEntryRow, SshView};
 
@@ -18,16 +18,24 @@ enum FileMenuAction {
     Mkdir,
 }
 
-/// 根据右键目标构建菜单（列表区域唯一入口）
-pub fn build(menu: PopupMenu, target: Option<FileEntryRow>, handle: Entity<SshView>) -> PopupMenu {
-    match target {
-        Some(entry) => entry_menu(menu, entry, handle),
-        None => blank_menu(menu, handle),
-    }
+/// 根据右键目标构建菜单（列表区域唯一入口）。`position` 是右键时的窗口坐标。
+pub fn build(
+    position: Point<Pixels>,
+    target: Option<FileEntryRow>,
+    handle: Entity<SshView>,
+) -> Menu {
+    let base = Menu::at("ssh-file-menu", position).width(px(180.0));
+    let menu = match target {
+        Some(entry) => entry_menu(base, entry, handle.clone()),
+        None => blank_menu(base, handle.clone()),
+    };
+    menu.on_dismiss(move |_, cx| {
+        handle.update(cx, |view, cx| view.close_file_context_menu(cx));
+    })
 }
 
 /// 文件/目录项右键菜单
-pub fn entry_menu(menu: PopupMenu, entry: FileEntryRow, handle: Entity<SshView>) -> PopupMenu {
+pub fn entry_menu(menu: Menu, entry: FileEntryRow, handle: Entity<SshView>) -> Menu {
     let mut menu = menu;
     if entry.is_dir || entry.is_parent {
         menu = menu.item(action_item(
@@ -59,32 +67,30 @@ pub fn entry_menu(menu: PopupMenu, entry: FileEntryRow, handle: Entity<SshView>)
                 FileMenuAction::Download,
             ));
     }
-    menu.separator()
-        .item(action_item(
-            "重命名",
+    menu = menu.divider().item(action_item(
+        "重命名",
+        handle.clone(),
+        Some(entry.clone()),
+        FileMenuAction::Rename,
+    ));
+    if !entry.is_parent {
+        menu = menu.item(action_item(
+            "删除",
             handle.clone(),
             Some(entry.clone()),
-            FileMenuAction::Rename,
-        ))
-        .when(!entry.is_parent, |menu| {
-            menu.item(action_item(
-                "删除",
-                handle.clone(),
-                Some(entry.clone()),
-                FileMenuAction::Delete,
-            ))
-        })
-        .separator()
-        .item(action_item(
-            "刷新",
-            handle,
-            Some(entry),
-            FileMenuAction::Refresh,
-        ))
+            FileMenuAction::Delete,
+        ));
+    }
+    menu.divider().item(action_item(
+        "刷新",
+        handle,
+        Some(entry),
+        FileMenuAction::Refresh,
+    ))
 }
 
 /// 空白区域右键菜单
-pub fn blank_menu(menu: PopupMenu, handle: Entity<SshView>) -> PopupMenu {
+pub fn blank_menu(menu: Menu, handle: Entity<SshView>) -> Menu {
     menu.item(action_item(
         "上传文件",
         handle.clone(),
@@ -103,7 +109,7 @@ pub fn blank_menu(menu: PopupMenu, handle: Entity<SshView>) -> PopupMenu {
         None,
         FileMenuAction::Mkdir,
     ))
-    .separator()
+    .divider()
     .item(action_item("刷新", handle, None, FileMenuAction::Refresh))
 }
 
@@ -112,9 +118,10 @@ fn action_item(
     handle: Entity<SshView>,
     entry: Option<FileEntryRow>,
     action: FileMenuAction,
-) -> PopupMenuItem {
-    PopupMenuItem::new(label).on_click(move |_, _, cx| {
+) -> MenuItem {
+    MenuItem::new(label).on_click(move |_, _, cx| {
         handle.update(cx, |view, cx| {
+            view.close_file_context_menu(cx);
             dispatch(view, cx, action, entry.as_ref());
         });
     })
@@ -156,17 +163,5 @@ fn dispatch(
         FileMenuAction::UploadFile => view.pick_and_upload_files(cx),
         FileMenuAction::UploadFolder => view.pick_and_upload_folder(cx),
         FileMenuAction::Mkdir => view.create_directory_in_cwd(cx),
-    }
-}
-
-trait PopupMenuExt {
-    fn when(self, condition: bool, f: impl FnOnce(Self) -> Self) -> Self
-    where
-        Self: Sized;
-}
-
-impl PopupMenuExt for PopupMenu {
-    fn when(self, condition: bool, f: impl FnOnce(Self) -> Self) -> Self {
-        if condition { f(self) } else { self }
     }
 }

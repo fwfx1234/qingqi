@@ -80,23 +80,32 @@ pub fn calculate_stats(exchanges: &[crate::model::CapturedExchange]) -> Performa
     // Content type distribution
     let mut content_dist = ContentTypeDistribution::default();
     for e in exchanges {
-        let headers: Vec<(String, String)> = serde_json::from_str(&e.response_headers_json)
-            .unwrap_or_default();
-        let ct = headers.iter()
+        let headers: Vec<(String, String)> =
+            serde_json::from_str(&e.response_headers_json).unwrap_or_default();
+        let ct = headers
+            .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
             .map(|(_, v)| v.to_lowercase())
             .unwrap_or_default();
 
-        if ct.contains("html") { content_dist.html += 1; }
-        else if ct.contains("json") { content_dist.json += 1; }
-        else if ct.contains("image") { content_dist.image += 1; }
-        else if ct.contains("css") { content_dist.css += 1; }
-        else if ct.contains("javascript") || ct.contains("js") { content_dist.javascript += 1; }
-        else { content_dist.other += 1; }
+        if ct.contains("html") {
+            content_dist.html += 1;
+        } else if ct.contains("json") {
+            content_dist.json += 1;
+        } else if ct.contains("image") {
+            content_dist.image += 1;
+        } else if ct.contains("css") {
+            content_dist.css += 1;
+        } else if ct.contains("javascript") || ct.contains("js") {
+            content_dist.javascript += 1;
+        } else {
+            content_dist.other += 1;
+        }
     }
 
     // Slowest endpoints (top 10)
-    let mut endpoint_map: std::collections::HashMap<String, (i64, usize)> = std::collections::HashMap::new();
+    let mut endpoint_map: std::collections::HashMap<String, (i64, usize)> =
+        std::collections::HashMap::new();
     for e in exchanges {
         let key = format!("{} {}", e.method, e.url);
         let entry = endpoint_map.entry(key).or_insert((0, 0));
@@ -104,7 +113,8 @@ pub fn calculate_stats(exchanges: &[crate::model::CapturedExchange]) -> Performa
         entry.1 += 1;
     }
 
-    let mut slowest: Vec<EndpointTiming> = endpoint_map.into_iter()
+    let mut slowest: Vec<EndpointTiming> = endpoint_map
+        .into_iter()
         .map(|(key, (total_ms, count))| {
             let parts: Vec<&str> = key.splitn(2, ' ').collect();
             EndpointTiming {

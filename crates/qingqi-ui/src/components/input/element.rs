@@ -99,6 +99,8 @@ pub(crate) fn display_segments(state: &InputState) -> Vec<DisplaySegment> {
 pub struct TextElement {
     pub(crate) state: Entity<InputState>,
     placeholder: SharedString,
+    /// 由 `InputState::text_size` 指定的字号；None 时回退到 window 文本样式。
+    font_size: Option<Pixels>,
 }
 
 impl TextElement {
@@ -106,7 +108,13 @@ impl TextElement {
         Self {
             state,
             placeholder: SharedString::default(),
+            font_size: None,
         }
+    }
+
+    pub fn font_size(mut self, size: Pixels) -> Self {
+        self.font_size = Some(size);
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
@@ -157,7 +165,7 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let line_height = input_line_height(window);
-        let font_size = input_font_size(window);
+        let font_size = self.font_size.unwrap_or_else(|| input_font_size(window));
         self.state.update(cx, |state, cx| {
             state
                 .text_wrapper
@@ -267,7 +275,7 @@ impl Element for TextElement {
 
         let token = tokens(cx);
         let line_height = input_line_height(window);
-        let font_size = input_font_size(window);
+        let font_size = self.font_size.unwrap_or_else(|| input_font_size(window));
         let text_x = bounds.left() + TEXT_PADDING + line_number_width + scroll_offset.x;
         let first_y = input_text_top(bounds, multi_line, window) + scroll_offset.y;
         let cursor_segment = segments

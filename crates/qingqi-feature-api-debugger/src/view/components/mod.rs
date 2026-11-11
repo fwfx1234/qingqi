@@ -3,7 +3,6 @@ pub mod auth_panel;
 pub mod collection_tree;
 pub mod context_menu;
 pub mod dialogs;
-pub mod dropdown;
 pub mod editor_panel;
 pub mod env_editor;
 pub mod kv_editor;

@@ -1,13 +1,9 @@
 //! URL 组装、查询参数合并、路径参数解析。
 
-
 use anyhow::Result;
 use url::Url;
 
-use crate::model::{
-    ApiEnvironment, ApiRequest,
-    KeyValueRow,
-};
+use crate::model::{ApiEnvironment, ApiRequest, KeyValueRow};
 
 use super::*;
 

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qingqi 界面规范 · 图册</title>
+<style>
+  :root{
+    --canvas:#F8F6F2; --card:#FFFFFF; --rail:#F3F0EA; --hover:#EFEBE4;
+    --line:#E9E4DA; --line-strong:#D9D2C6;
+    --ink:#1A1A1A; --ink-2:#5C5C5C; --ink-3:#8E8A83;
+    --accent:#3E7C74; --tint:#E4EFEC;
+    --danger:#C0695A; --success:#5E8C6E; --warn:#C99A4E;
+    --r-ctl:6px; --r-card:10px; --r-panel:14px; --r-win:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --canvas:#141413; --card:#1C1C1A; --rail:#171716; --hover:#272623;
+      --line:#2C2B27; --line-strong:#403E38;
+      --ink:#F2EFE9; --ink-2:#A6A29A; --ink-3:#6F6B64;
+      --accent:#8BBDB4; --tint:#283836;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:48px 40px 80px;
+    background:var(--canvas); color:var(--ink);
+    font-family:"Noto Sans SC","PingFang SC",-apple-system,system-ui,sans-serif;
+    font-size:13px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1280px;margin:0 auto}
+  .eyebrow{
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--ink-3); font-weight:500;
+  }
+  h1{font-size:26px;font-weight:600;letter-spacing:-.01em;margin:6px 0 8px}
+  .lede{color:var(--ink-2);max-width:66ch;margin:0 0 8px}
+  .meta{color:var(--ink-3);font-size:12px;margin:0}
+  .meta code{font-size:11px;background:var(--rail);padding:1px 5px;border-radius:4px;color:var(--ink-2)}
+
+  section{margin-top:48px}
+  h2{
+    font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--ink-3);margin:0 0 16px;padding-bottom:10px;
+    border-bottom:1px solid var(--line);
+  }
+
+  /* 色卡 */
+  .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .sw{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
+  .sw .chip{height:44px;border-bottom:1px solid var(--line)}
+  .sw .info{padding:8px 10px 9px}
+  .sw .nm{font-size:11px;font-weight:500;color:var(--ink)}
+  .sw .hx{font-size:11px;color:var(--ink-3);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  /* 度量 */
+  .metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+  .m{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:12px 14px}
+  .m .k{font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+  .m .v{font-size:13px;color:var(--ink);margin-top:3px;font-weight:500}
+  .m .v span{font-weight:400;color:var(--ink-2)}
+
+  /* 图册 */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:20px}
+  figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden}
+  figure a{display:block;background:var(--rail);padding:14px}
+  figure img{display:block;width:100%;height:auto;border-radius:var(--r-card)}
+  figcaption{padding:10px 14px 12px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+  .no{
+    font-size:11px;color:var(--accent);font-weight:600;
+    font-variant-numeric:tabular-nums;letter-spacing:.02em;
+  }
+  .nm2{font-size:12px;color:var(--ink);font-weight:500}
+  .sub{font-size:11px;color:var(--ink-3);margin-left:auto;text-align:right}
+
+  /* 键盘表 */
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
+  th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);font-size:12px}
+  tr:last-child td{border-bottom:0}
+  th{color:var(--ink-3);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:var(--rail)}
+  kbd{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;
+    background:var(--rail);border:1px solid var(--line-strong);border-radius:4px;
+    padding:1px 6px;color:var(--ink);
+  }
+  td.d{color:var(--ink-2)}
+
+  footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:11px}
+  footer a{color:var(--accent);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <p class="eyebrow">Qingqi Design Reference</p>
+  <h1>界面视觉规范 · 图册</h1>
+  <p class="lede">设计稿 <code>Qingqi 界面视觉重构</code> 的离线版本。实现依据以 <code>docs/design/README.md</code> 为准，本页用于快速对照与整套浏览。</p>
+  <p class="meta">27 个板块 / 30 张切图 / 16 个图标 · 变量集 Qingqi（Light + Dark）</p>
+
+  <section>
+    <h2>色彩</h2>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#F8F6F2"></div><div class="info"><div class="nm">surface_canvas</div><div class="hx">#F8F6F2</div></div></div>
+      <div class="sw"><div class="chip" style="background:#FFFFFF"></div><div class="info"><div class="nm">surface_card</div><div class="hx">#FFFFFF</div></div></div>
+      <div class="sw"><div class="chip" style="background:#F3F0EA"></div><div class="info"><div class="nm">surface_rail</div><div class="hx">#F3F0EA</div></div></div>
+      <div class="sw"><div class="chip" style="background:#EFEBE4"></div><div class="info"><div class="nm">surface_hover</div><div class="hx">#EFEBE4</div></div></div>
+      <div class="sw"><div class="chip" style="background:#E9E4DA"></div><div class="info"><div class="nm">border_subtle</div><div class="hx">#E9E4DA</div></div></div>
+      <div class="sw"><div class="chip" style="background:#D9D2C6"></div><div class="info"><div class="nm">border_strong</div><div class="hx">#D9D2C6</div></div></div>
+      <div class="sw"><div class="chip" style="background:#1A1A1A"></div><div class="info"><div class="nm">ink_primary</div><div class="hx">#1A1A1A</div></div></div>
+      <div class="sw"><div class="chip" style="background:#5C5C5C"></div><div class="info"><div class="nm">ink_secondary</div><div class="hx">#5C5C5C</div></div></div>
+      <div class="sw"><div class="chip" style="background:#8E8A83"></div><div class="info"><div class="nm">ink_tertiary</div><div class="hx">#8E8A83</div></div></div>
+      <div class="sw"><div class="chip" style="background:#3E7C74"></div><div class="info"><div class="nm">accent_primary</div><div class="hx">#3E7C74</div></div></div>
+      <div class="sw"><div class="chip" style="background:#E4EFEC"></div><div class="info"><div class="nm">accent_tint</div><div class="hx">#E4EFEC</div></div></div>
+      <div class="sw"><div class="chip" style="background:#C0695A"></div><div class="info"><div class="nm">signal_danger</div><div class="hx">#C0695A</div></div></div>
+      <div class="sw"><div class="chip" style="background:#5E8C6E"></div><div class="info"><div class="nm">signal_success</div><div class="hx">#5E8C6E</div></div></div>
+      <div class="sw"><div class="chip" style="background:#C99A4E"></div><div class="info"><div class="nm">signal_warning</div><div class="hx">#C99A4E</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>度量</h2>
+    <div class="metrics">
+      <div class="m"><div class="k">圆角</div><div class="v">6 <span>控件</span> · 10 <span>卡片</span> · 14 <span>面板</span> · 16 <span>窗口</span></div></div>
+      <div class="m"><div class="k">控件高</div><div class="v">28 <span>小</span> · 32 <span>默认</span> · 36 <span>输入</span> · 44 <span>主操作</span></div></div>
+      <div class="m"><div class="k">外壳</div><div class="v">标题栏 44 <span>·</span> 导航 216–232 <span>·</span> 状态栏 26</div></div>
+      <div class="m"><div class="k">字号</div><div class="v">11 · 12 · 13 · 15 · 20</div></div>
+      <div class="m"><div class="k">毛玻璃</div><div class="v">白 56% <span>+ blur 30 · 仅启动器</span></div></div>
+      <div class="m"><div class="k">图标</div><div class="v">24px <span>线性 1.6 · currentColor</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>交互契约</h2>
+    <table>
+      <tr><th style="width:150px">按键</th><th>行为</th></tr>
+      <tr><td><kbd>⌥Space</kbd></td><td class="d">呼出 / 收起启动器，光标已在输入框</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td class="d">执行选中项（默认最省事的那条路）</td></tr>
+      <tr><td><kbd>⌥Enter</kbd></td><td class="d">以窗口模式打开该插件</td></tr>
+      <tr><td><kbd>⌘K</kbd></td><td class="d">命令面板</td></tr>
+      <tr><td><kbd>/</kbd></td><td class="d">聚焦搜索框</td></tr>
+      <tr><td><kbd>⌘,</kbd></td><td class="d">当前插件设置</td></tr>
+      <tr><td><kbd>⌘R</kbd></td><td class="d">刷新数据</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td class="d">回退一层：内联收起不清空 / 搜索关闭还焦点 / 窗口关闭先确认未保存</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>界面 · 30 张</h2>
+    <div class="grid">
+      <figure><a href="reference/01-design-system.png" target="_blank"><img src="reference/01-design-system.png" alt="设计系统" loading="lazy"></a><figcaption><span class="no">01</span><span class="nm2">设计系统</span><span class="sub">色彩 / 字体 / 度量</span></figcaption></figure>
+      <figure><a href="reference/02-icons.png" target="_blank"><img src="reference/02-icons.png" alt="图标系统" loading="lazy"></a><figcaption><span class="no">02</span><span class="nm2">图标系统</span><span class="sub">16 个 24px 线性</span></figcaption></figure>
+      <figure><a href="reference/03-launcher-search.png" target="_blank"><img src="reference/03-launcher-search.png" alt="启动器搜索" loading="lazy"></a><figcaption><span class="no">03</span><span class="nm2">启动器 · 搜索</span><span class="sub">不分组 · 不预览</span></figcaption></figure>
+      <figure><a href="reference/04-launcher-inline.png" target="_blank"><img src="reference/04-launcher-inline.png" alt="启动器内联工具" loading="lazy"></a><figcaption><span class="no">04</span><span class="nm2">启动器 · 内联工具</span><span class="sub">一步出结果</span></figcaption></figure>
+      <figure><a href="reference/05-api-debugger.png" target="_blank"><img src="reference/05-api-debugger.png" alt="API 调试器" loading="lazy"></a><figcaption><span class="no">05</span><span class="nm2">API 调试器</span><span class="sub">集合 / 请求 / 响应</span></figcaption></figure>
+      <figure><a href="reference/06-http-capture.png" target="_blank"><img src="reference/06-http-capture.png" alt="HTTP 抓包" loading="lazy"></a><figcaption><span class="no">06</span><span class="nm2">HTTP 抓包</span><span class="sub">代理 · 断点 · 重写</span></figcaption></figure>
+      <figure><a href="reference/07-remote-console.png" target="_blank"><img src="reference/07-remote-console.png" alt="远程管理" loading="lazy"></a><figcaption><span class="no">07</span><span class="nm2">远程管理</span><span class="sub">终端 + SFTP</span></figcaption></figure>
+      <figure><a href="reference/08-clipboard.png" target="_blank"><img src="reference/08-clipboard.png" alt="剪贴板" loading="lazy"></a><figcaption><span class="no">08</span><span class="nm2">剪贴板</span><span class="sub">7 类筛选 + 预览</span></figcaption></figure>
+      <figure><a href="reference/08b-clipboard-settings.png" target="_blank"><img src="reference/08b-clipboard-settings.png" alt="剪贴板设置" loading="lazy"></a><figcaption><span class="no">08b</span><span class="nm2">剪贴板 · 设置层</span><span class="sub">收纳层</span></figcaption></figure>
+      <figure><a href="reference/09-download-manager.png" target="_blank"><img src="reference/09-download-manager.png" alt="下载管理" loading="lazy"></a><figcaption><span class="no">09</span><span class="nm2">下载管理</span><span class="sub">四态齐全</span></figcaption></figure>
+      <figure><a href="reference/09b-download-settings.png" target="_blank"><img src="reference/09b-download-settings.png" alt="下载设置" loading="lazy"></a><figcaption><span class="no">09b</span><span class="nm2">下载 · 设置层</span><span class="sub">并发 / 限速</span></figcaption></figure>
+      <figure><a href="reference/10-quick-launch.png" target="_blank"><img src="reference/10-quick-launch.png" alt="快速启动" loading="lazy"></a><figcaption><span class="no">10</span><span class="nm2">快速启动</span><span class="sub">关键词 + 可见开关</span></figcaption></figure>
+      <figure><a href="reference/11-image-compress.png" target="_blank"><img src="reference/11-image-compress.png" alt="图片压缩" loading="lazy"></a><figcaption><span class="no">11</span><span class="nm2">图片压缩</span><span class="sub">批量 + 体积对比</span></figcaption></figure>
+      <figure><a href="reference/12-qr-code.png" target="_blank"><img src="reference/12-qr-code.png" alt="二维码" loading="lazy"></a><figcaption><span class="no">12</span><span class="nm2">二维码</span><span class="sub">生成 / 识别</span></figcaption></figure>
+      <figure><a href="reference/14-system-settings.png" target="_blank"><img src="reference/14-system-settings.png" alt="系统设置" loading="lazy"></a><figcaption><span class="no">14</span><span class="nm2">系统设置</span><span class="sub">8 分区导航</span></figcaption></figure>
+      <figure><a href="reference/14b-system-settings-lower.png" target="_blank"><img src="reference/14b-system-settings-lower.png" alt="系统设置下半部" loading="lazy"></a><figcaption><span class="no">14b</span><span class="nm2">系统设置 · 下半部</span><span class="sub">滚动内容</span></figcaption></figure>
+      <figure><a href="reference/15-light-plugins.png" target="_blank"><img src="reference/15-light-plugins.png" alt="轻量插件五卡" loading="lazy"></a><figcaption><span class="no">15</span><span class="nm2">轻量插件 · 五卡</span><span class="sub">托盘 / 关于 / 防窥 / 外接屏 / GPUI</span></figcaption></figure>
+      <figure><a href="reference/16-keyboard-model.png" target="_blank"><img src="reference/16-keyboard-model.png" alt="键盘模型" loading="lazy"></a><figcaption><span class="no">16</span><span class="nm2">键盘模型</span><span class="sub">效率工具的核心</span></figcaption></figure>
+      <figure><a href="reference/17-display-optimizer.png" target="_blank"><img src="reference/17-display-optimizer.png" alt="外接屏优化" loading="lazy"></a><figcaption><span class="no">17</span><span class="nm2">外接屏优化</span><span class="sub">HiDPI + 自动回滚</span></figcaption></figure>
+      <figure><a href="reference/18-about.png" target="_blank"><img src="reference/18-about.png" alt="关于" loading="lazy"></a><figcaption><span class="no">18</span><span class="nm2">关于</span><span class="sub">技术栈 + 架构</span></figcaption></figure>
+      <figure><a href="reference/19-launcher-states.png" target="_blank"><img src="reference/19-launcher-states.png" alt="启动器三态" loading="lazy"></a><figcaption><span class="no">19</span><span class="nm2">启动器 · 三态</span><span class="sub">初始 / 无结果 / 执行错误</span></figcaption></figure>
+      <figure><a href="reference/20-tray-settings.png" target="_blank"><img src="reference/20-tray-settings.png" alt="托盘设置" loading="lazy"></a><figcaption><span class="no">20</span><span class="nm2">托盘设置层</span><span class="sub">网速 / 明细 / 高级</span></figcaption></figure>
+      <figure><a href="reference/21-ssh-new-connection.png" target="_blank"><img src="reference/21-ssh-new-connection.png" alt="SSH 新建连接" loading="lazy"></a><figcaption><span class="no">21</span><span class="nm2">SSH · 新建连接</span><span class="sub">密码 / 密钥 + 测试连接</span></figcaption></figure>
+      <figure><a href="reference/22-curl-import.png" target="_blank"><img src="reference/22-curl-import.png" alt="cURL 导入" loading="lazy"></a><figcaption><span class="no">22</span><span class="nm2">API · cURL 导入</span><span class="sub">粘贴 + 解析反馈</span></figcaption></figure>
+      <figure><a href="reference/23-qr-scan.png" target="_blank"><img src="reference/23-qr-scan.png" alt="二维码识别" loading="lazy"></a><figcaption><span class="no">23</span><span class="nm2">二维码 · 识别态</span><span class="sub">拖入 + 结果</span></figcaption></figure>
+      <figure><a href="reference/24-capture-tree.png" target="_blank"><img src="reference/24-capture-tree.png" alt="抓包树视图" loading="lazy"></a><figcaption><span class="no">24</span><span class="nm2">抓包 · 树状视图</span><span class="sub">按域名聚合</span></figcaption></figure>
+      <figure><a href="reference/25-confirm-dialogs.png" target="_blank"><img src="reference/25-confirm-dialogs.png" alt="确认对话框" loading="lazy"></a><figcaption><span class="no">25</span><span class="nm2">确认对话框</span><span class="sub">关机 / 删除 / 断点</span></figcaption></figure>
+      <figure><a href="reference/26-shared-states.png" target="_blank"><img src="reference/26-shared-states.png" alt="通用三态" loading="lazy"></a><figcaption><span class="no">26</span><span class="nm2">通用三态</span><span class="sub">空 / 载 / 错</span></figcaption></figure>
+      <figure><a href="reference/27-dark-mode.png" target="_blank"><img src="reference/27-dark-mode.png" alt="深色模式" loading="lazy"></a><figcaption><span class="no">27</span><span class="nm2">深色模式</span><span class="sub">取色与形态</span></figcaption></figure>
+    </div>
+  </section>
+
+  <footer>
+    变量 ↔ <code>token.rs</code> 字段映射、13 个插件的结构与代码落点、自检清单：见 <a href="README.md">README.md</a> ·
+    图标源文件 <code>icons/</code> · 在线原件 <a href="https://ardot.tencent.com/file/743681241929296" target="_blank">Ardot 743681241929296</a>
+  </footer>
+
+</div>
+</body>
+</html>

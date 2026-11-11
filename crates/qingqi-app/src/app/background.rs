@@ -500,7 +500,7 @@ mod tests {
     use super::{BackgroundSupervisor, TrayManagerHandle, WindowControllerHandle};
 
     fn test_handles(
-        cx: &mut TestAppContext,
+        _cx: &mut TestAppContext,
     ) -> (
         WindowControllerHandle,
         TrayManagerHandle,

@@ -11,10 +11,10 @@ pub struct DiffEntry {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiffType {
-    Added,      // Present in right but not left
-    Removed,    // Present in left but not right
-    Changed,    // Different values
-    Same,       // Identical
+    Added,   // Present in right but not left
+    Removed, // Present in left but not right
+    Changed, // Different values
+    Same,    // Identical
 }
 
 impl DiffType {
@@ -52,7 +52,13 @@ pub fn compare_exchanges(
     let mut summary = DiffSummary::default();
 
     // Compare method
-    compare_field(&mut entries, "Method", &left.method, &right.method, &mut summary);
+    compare_field(
+        &mut entries,
+        "Method",
+        &left.method,
+        &right.method,
+        &mut summary,
+    );
 
     // Compare URL
     compare_field(&mut entries, "URL", &left.url, &right.url, &mut summary);
@@ -63,7 +69,7 @@ pub fn compare_exchanges(
         "Status",
         &left.status.to_string(),
         &right.status.to_string(),
-        &mut summary
+        &mut summary,
     );
 
     // Compare duration
@@ -72,7 +78,7 @@ pub fn compare_exchanges(
         "Duration",
         &format!("{}ms", left.duration_ms),
         &format!("{}ms", right.duration_ms),
-        &mut summary
+        &mut summary,
     );
 
     // Compare response size
@@ -81,7 +87,7 @@ pub fn compare_exchanges(
         "Response Size",
         &crate::model::format_bytes(left.response_size),
         &crate::model::format_bytes(right.response_size),
-        &mut summary
+        &mut summary,
     );
 
     // Compare request headers
@@ -106,8 +112,16 @@ pub fn compare_exchanges(
     if left.request_body != right.request_body {
         entries.push(DiffEntry {
             field: "Request Body".to_string(),
-            left: if left.request_body.is_empty() { None } else { Some(left.request_body.clone()) },
-            right: if right.request_body.is_empty() { None } else { Some(right.request_body.clone()) },
+            left: if left.request_body.is_empty() {
+                None
+            } else {
+                Some(left.request_body.clone())
+            },
+            right: if right.request_body.is_empty() {
+                None
+            } else {
+                Some(right.request_body.clone())
+            },
             diff_type: DiffType::Changed,
         });
         summary.changed += 1;
@@ -117,8 +131,16 @@ pub fn compare_exchanges(
     if left.response_body != right.response_body {
         entries.push(DiffEntry {
             field: "Response Body".to_string(),
-            left: if left.response_body.is_empty() { None } else { Some(left.response_body.clone()) },
-            right: if right.response_body.is_empty() { None } else { Some(right.response_body.clone()) },
+            left: if left.response_body.is_empty() {
+                None
+            } else {
+                Some(left.response_body.clone())
+            },
+            right: if right.response_body.is_empty() {
+                None
+            } else {
+                Some(right.response_body.clone())
+            },
             diff_type: DiffType::Changed,
         });
         summary.changed += 1;
@@ -160,10 +182,12 @@ fn compare_headers(
     let left_headers: Vec<(String, String)> = serde_json::from_str(left_json).unwrap_or_default();
     let right_headers: Vec<(String, String)> = serde_json::from_str(right_json).unwrap_or_default();
 
-    let left_map: std::collections::HashMap<&str, &str> = left_headers.iter()
+    let left_map: std::collections::HashMap<&str, &str> = left_headers
+        .iter()
         .filter_map(|(k, v)| Some((k.as_str(), v.as_str())))
         .collect();
-    let right_map: std::collections::HashMap<&str, &str> = right_headers.iter()
+    let right_map: std::collections::HashMap<&str, &str> = right_headers
+        .iter()
         .filter_map(|(k, v)| Some((k.as_str(), v.as_str())))
         .collect();
 
@@ -176,10 +200,22 @@ fn compare_headers(
         let right_val = right_map.get(key).map(|s| s.to_string());
 
         let diff_type = match (&left_val, &right_val) {
-            (None, Some(_)) => { summary.added += 1; DiffType::Added }
-            (Some(_), None) => { summary.removed += 1; DiffType::Removed }
-            (Some(l), Some(r)) if l != r => { summary.changed += 1; DiffType::Changed }
-            _ => { summary.same += 1; DiffType::Same }
+            (None, Some(_)) => {
+                summary.added += 1;
+                DiffType::Added
+            }
+            (Some(_), None) => {
+                summary.removed += 1;
+                DiffType::Removed
+            }
+            (Some(l), Some(r)) if l != r => {
+                summary.changed += 1;
+                DiffType::Changed
+            }
+            _ => {
+                summary.same += 1;
+                DiffType::Same
+            }
         };
 
         if diff_type != DiffType::Same {

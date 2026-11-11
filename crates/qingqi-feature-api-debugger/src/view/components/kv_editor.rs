@@ -62,12 +62,10 @@ pub fn kv_editor_table(
                 .child(div().flex_1().min_w(px(0.0)).child("key"))
                 .child(div().flex_1().min_w(px(0.0)).child("value"))
                 .when(show_value_type || show_schema_columns, |header| {
-                    header
-                        .child(div().w(px(108.0)).flex_none().child("type"))
+                    header.child(div().w(px(108.0)).flex_none().child("type"))
                 })
                 .when(show_schema_columns, |header| {
-                    header
-                        .child(div().flex_1().min_w(px(0.0)).child("desc"))
+                    header.child(div().flex_1().min_w(px(0.0)).child("desc"))
                 })
                 .child(div().w(px(24.0))),
         )
@@ -79,12 +77,8 @@ pub fn kv_editor_table(
             let type_control_input = row.value_type.clone();
             let desc_input = row.description.clone();
             let file_value_input = row.value.clone();
-            let is_file = target
-                == KvEditorTarget::Body(crate::service::BodyMode::FormData)
-                && type_input
-                    .read(cx)
-                    .value()
-                    .eq_ignore_ascii_case("file");
+            let is_file = target == KvEditorTarget::Body(crate::service::BodyMode::FormData)
+                && type_input.read(cx).value().eq_ignore_ascii_case("file");
             let toggle_view = view.clone();
             let delete_view = view.clone();
             let file_view = view.clone();
@@ -211,8 +205,7 @@ pub fn kv_editor_table(
                     row.child(kv_cell_fixed(type_input, enabled, cx, 108.0))
                 })
                 .when(show_schema_columns, |row| {
-                    row
-                        .child(kv_cell(desc_input, enabled, cx))
+                    row.child(kv_cell(desc_input, enabled, cx))
                 })
                 .child(
                     Button::new(("kv-del", i))
@@ -245,7 +238,8 @@ pub fn kv_editor_table(
                         add_view.update(cx, |view, cx| {
                             if let Some(editor) = view.kv_editor_target_mut(target) {
                                 editor.add_row(window, cx);
-                                if target == KvEditorTarget::Body(crate::service::BodyMode::FormData)
+                                if target
+                                    == KvEditorTarget::Body(crate::service::BodyMode::FormData)
                                 {
                                     if let Some(row) = editor.rows.last() {
                                         row.value_type.update(cx, |input, input_cx| {
@@ -286,53 +280,55 @@ fn body_value_type_control(
         .p(px(2.0))
         .flex()
         .gap(px(2.0))
-        .children([("Text", false), ("File", true)].into_iter().map(
-            move |(label, file)| {
-                let selected = is_file == file;
-                let view = view.clone();
-                let input = input.clone();
-                div()
-                    .id(("body-value-type", row_index * 2 + usize::from(file)))
-                    .flex_1()
-                    .rounded(px(4.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(9.0))
-                    .text_color(if selected {
-                        Theme::global(cx).foreground
-                    } else {
-                        ui::text_tertiary(cx)
-                    })
-                    .bg(if selected {
-                        theme::rgba_with_alpha(Theme::global(cx).foreground.into(), 0.08)
-                    } else {
-                        transparent_surface(cx)
-                    })
-                    .when(enabled, |item| {
-                        item.cursor_pointer()
-                            .hover(|style| style.bg(glass::hover_bg(cx)))
-                            .on_click(move |_, _, cx| {
-                                let value = if file { "file" } else { "text" };
-                                input.update(cx, |input, input_cx| {
-                                    input.reset_value(value, input_cx)
-                                });
-                                view.update(cx, |view, cx| {
-                                    if let Some(editor) = view.kv_editor_target_mut(target) {
-                                        if let Some(row) = editor.rows.get_mut(row_index) {
-                                            row.value_type.update(cx, |state, state_cx| {
-                                                state.reset_value(value, state_cx)
-                                            });
+        .children(
+            [("Text", false), ("File", true)]
+                .into_iter()
+                .map(move |(label, file)| {
+                    let selected = is_file == file;
+                    let view = view.clone();
+                    let input = input.clone();
+                    div()
+                        .id(("body-value-type", row_index * 2 + usize::from(file)))
+                        .flex_1()
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(9.0))
+                        .text_color(if selected {
+                            Theme::global(cx).foreground
+                        } else {
+                            ui::text_tertiary(cx)
+                        })
+                        .bg(if selected {
+                            theme::rgba_with_alpha(Theme::global(cx).foreground.into(), 0.08)
+                        } else {
+                            transparent_surface(cx)
+                        })
+                        .when(enabled, |item| {
+                            item.cursor_pointer()
+                                .hover(|style| style.bg(glass::hover_bg(cx)))
+                                .on_click(move |_, _, cx| {
+                                    let value = if file { "file" } else { "text" };
+                                    input.update(cx, |input, input_cx| {
+                                        input.reset_value(value, input_cx)
+                                    });
+                                    view.update(cx, |view, cx| {
+                                        if let Some(editor) = view.kv_editor_target_mut(target) {
+                                            if let Some(row) = editor.rows.get_mut(row_index) {
+                                                row.value_type.update(cx, |state, state_cx| {
+                                                    state.reset_value(value, state_cx)
+                                                });
+                                            }
                                         }
-                                    }
-                                    view.update_kv_target(target, cx);
-                                    view.persist_workspace();
-                                });
-                            })
-                    })
-                    .child(label)
-            },
-        ))
+                                        view.update_kv_target(target, cx);
+                                        view.persist_workspace();
+                                    });
+                                })
+                        })
+                        .child(label)
+                }),
+        )
 }
 
 fn kv_cell(input: Entity<InputState>, enabled: bool, cx: &App) -> gpui::Div {

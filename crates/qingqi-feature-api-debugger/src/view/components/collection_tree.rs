@@ -103,56 +103,92 @@ pub fn build_tree_items(
     global_req_index: &mut usize,
     collapsed: &HashSet<String>,
 ) -> Vec<TreeItem> {
+    build_tree_items_filtered(groups, global_req_index, collapsed, "")
+}
+
+/// 带筛选的树构建：`filter` 非空时只保留名称/路径命中的请求，
+/// 但 `global_req_index` 仍然为每个请求自增，保证选中索引与数据下标一致。
+pub fn build_tree_items_filtered(
+    groups: &[ApiGroup],
+    global_req_index: &mut usize,
+    collapsed: &HashSet<String>,
+    filter: &str,
+) -> Vec<TreeItem> {
+    let needle = filter.trim().to_lowercase();
     groups
         .iter()
         .map(|group| {
             let gid = group.id.clone().unwrap_or_else(|| group.name.clone());
             let start = *global_req_index;
             *global_req_index += group.requests.len();
+            let group_matches = needle.is_empty() || group.name.to_lowercase().contains(&needle);
 
             let mut children = Vec::new();
 
-            children.extend(group.requests.iter().enumerate().map(|(offset, req)| {
-                let req_idx = start + offset;
-                let rid = if !req.node_id.is_empty() {
-                    req.node_id.clone()
-                } else {
-                    format!("_{}", req_idx)
-                };
-                let mut item = TreeItem::new(
-                    format!("r:{}:{}:{}", req_idx, req.method.label(), rid),
-                    format!("{}  {}", req.method.label(), req.title),
-                );
-                if !req.scenarios.is_empty() {
-                    let should_expand = collapsed.contains(&rid);
-                    item = item.expanded(should_expand).children(
-                        req.scenarios.iter().enumerate().map(|(si, scn)| {
-                            let scn_id = if !scn.node_id.is_empty() {
-                                scn.node_id.clone()
-                            } else {
-                                String::new()
-                            };
-                            TreeItem::new(
-                                format!("s:{}:{}:{}", req_idx, si, scn_id),
-                                scn.name.clone(),
-                            )
-                        }),
-                    );
-                }
-                item
-            }));
+            children.extend(
+                group
+                    .requests
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(offset, req)| {
+                        let req_idx = start + offset;
+                        let hit = needle.is_empty()
+                            || group_matches
+                            || req.title.to_lowercase().contains(&needle)
+                            || req.method.label().to_lowercase().contains(&needle)
+                            || req.path.to_lowercase().contains(&needle);
+                        if !hit {
+                            return None;
+                        }
+                        let rid = if !req.node_id.is_empty() {
+                            req.node_id.clone()
+                        } else {
+                            format!("_{}", req_idx)
+                        };
+                        let mut item = TreeItem::new(
+                            format!("r:{}:{}:{}", req_idx, req.method.label(), rid),
+                            format!("{}  {}", req.method.label(), req.title),
+                        );
+                        if !req.scenarios.is_empty() {
+                            let should_expand = collapsed.contains(&rid);
+                            item = item.expanded(should_expand).children(
+                                req.scenarios.iter().enumerate().map(|(si, scn)| {
+                                    let scn_id = if !scn.node_id.is_empty() {
+                                        scn.node_id.clone()
+                                    } else {
+                                        String::new()
+                                    };
+                                    TreeItem::new(
+                                        format!("s:{}:{}:{}", req_idx, si, scn_id),
+                                        scn.name.clone(),
+                                    )
+                                }),
+                            );
+                        }
+                        Some(item)
+                    }),
+            );
 
-            children.extend(build_tree_items(
+            children.extend(build_tree_items_filtered(
                 &group.folders,
                 global_req_index,
                 collapsed,
+                filter,
             ));
 
+            if !needle.is_empty() && children.is_empty() && !group_matches {
+                // 空分组在筛选态下隐藏。
+                return None;
+            }
+
             let folder_expanded = !collapsed.contains(&format!("g:{}", gid));
-            TreeItem::new(format!("g:{}", gid), group.name.clone())
-                .expanded(folder_expanded)
-                .children(children)
+            Some(
+                TreeItem::new(format!("g:{}", gid), group.name.clone())
+                    .expanded(folder_expanded)
+                    .children(children),
+            )
         })
+        .flatten()
         .collect()
 }
 

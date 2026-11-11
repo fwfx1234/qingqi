@@ -32,11 +32,9 @@ use crate::service::{SshEvent, SshService};
 use crate::terminal::{TerminalCell, TerminalLine, TerminalModes};
 use crate::transfer;
 use crate::upload::{self, UploadItem};
-use gpui::prelude::FluentBuilder;
 use gpui::*;
 use qingqi_ui::components::input::InputState;
-use qingqi_ui::components::root::WindowExt;
-use qingqi_ui::layer::notification::Notification;
+use qingqi_ui::layer::{LayerScope, Toast, push_notification};
 use terminal_input::terminal_editing_key;
 use terminal_pane_view::TerminalPaneView;
 
@@ -211,14 +209,24 @@ pub struct SshView {
     last_terminal_grid: Option<(usize, usize)>,
     file_list_scroll: UniformListScrollHandle,
     profile_list_scroll: UniformListScrollHandle,
-    transfer_list_scroll: UniformListScrollHandle,
     session_tab_scroll: ScrollHandle,
-    /// 文件列表右键菜单目标（`None` = 空白区域）
-    file_context_target: Option<FileEntryRow>,
+    /// Profile 右键菜单：(profile_id, 右键时的窗口坐标)
+    profile_context_menu: Option<(i64, Point<Pixels>)>,
+    /// 文件列表右键菜单：(目标, 右键时的窗口坐标)；目标 `None` = 空白区域
+    file_context_menu: Option<(Option<FileEntryRow>, Point<Pixels>)>,
 
     event_task: Option<Task<()>>,
     generation: u64,
     profiles_cache: Vec<crate::model::Profile>,
+    /// 新建连接「测试连接」结果（设计稿 21：表单底部结果条）。
+    connection_test: Option<ConnectionTest>,
+}
+
+/// 「测试连接」三态：进行中 / 成功（耗时 ms）/ 失败（一行原因）。
+pub(crate) enum ConnectionTest {
+    Running,
+    Ok { ms: u128 },
+    Err { reason: String },
 }
 
 impl SshView {
@@ -283,12 +291,13 @@ impl SshView {
             last_terminal_grid: None,
             file_list_scroll: UniformListScrollHandle::new(),
             profile_list_scroll: UniformListScrollHandle::new(),
-            transfer_list_scroll: UniformListScrollHandle::new(),
             session_tab_scroll: ScrollHandle::new(),
-            file_context_target: None,
+            profile_context_menu: None,
+            file_context_menu: None,
             event_task: None,
             generation: 0,
             profiles_cache: Vec::new(),
+            connection_test: None,
         };
         this.rebuild_view_model(cx);
         this.start_event_loop(cx);
@@ -874,12 +883,38 @@ impl SshView {
         cx.notify();
     }
 
-    pub(crate) fn set_file_context_target(&mut self, target: Option<FileEntryRow>) {
-        self.file_context_target = target;
+    // ===== 右键菜单状态（内容与位置都由视图持有，窗口根的 layer_host 负责绘制）=====
+
+    pub(crate) fn open_profile_context_menu(
+        &mut self,
+        profile_id: i64,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.profile_context_menu = Some((profile_id, position));
+        cx.notify();
     }
 
-    pub(crate) fn take_file_context_target(&mut self) -> Option<FileEntryRow> {
-        self.file_context_target.take()
+    pub(crate) fn close_profile_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.profile_context_menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn open_file_context_menu(
+        &mut self,
+        target: Option<FileEntryRow>,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.file_context_menu = Some((target, position));
+        cx.notify();
+    }
+
+    pub(crate) fn close_file_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.file_context_menu.take().is_some() {
+            cx.notify();
+        }
     }
 
     pub(crate) fn create_directory_in_cwd(&mut self, cx: &mut Context<Self>) {
@@ -1207,18 +1242,19 @@ impl SshView {
             } else {
                 format!("已上传 {completed} 个文件")
             };
-            window.push_notification(Notification::success(message), cx);
+            push_notification(window, cx, Toast::success(message));
         } else if failed > 0 && completed == 0 {
             let message = if skipped > 0 {
                 format!("上传失败（{skipped} 个文件未能开始传输）")
             } else {
                 "上传失败".into()
             };
-            window.push_notification(Notification::error(message), cx);
+            push_notification(window, cx, Toast::error(message));
         } else if failed > 0 {
-            window.push_notification(
-                Notification::warning(format!("上传完成：{completed} 成功，{failed} 失败")),
+            push_notification(
+                window,
                 cx,
+                Toast::warning(format!("上传完成：{completed} 成功，{failed} 失败")),
             );
         }
     }
@@ -1501,6 +1537,7 @@ impl SshView {
         self.close_profile_editor(cx);
         self.editing_profile_id = profile_id;
         self.form_advanced_expanded = false;
+        self.connection_test = None;
 
         if let Some(id) = profile_id {
             if let Ok(Some(profile)) = self.service.get_profile(id) {
@@ -1794,67 +1831,8 @@ impl SshView {
 
     pub(crate) fn save_profile_from_form(&mut self, cx: &mut Context<Self>) {
         let editing_id = self.editing_profile_id;
-        let field = |input: &Option<Entity<InputState>>| {
-            input.as_ref().unwrap().read(cx).value().to_string()
-        };
-        let name = field(&self.form_name);
-        let host = field(&self.form_host);
-        let port: u16 = field(&self.form_port).parse().unwrap_or(22);
-        let remote_root = field(&self.form_remote_root);
-        let local_root = field(&self.form_local_root);
-        let note = field(&self.form_note);
-        let connection_timeout_secs = field(&self.form_connection_timeout).parse().unwrap_or(0);
-        let keepalive_interval_secs = field(&self.form_keepalive_interval).parse().unwrap_or(60);
-        let keepalive_max = field(&self.form_keepalive_max).parse().unwrap_or(3);
-        let mut advanced = crate::model::ProfileAdvanced {
-            connection_timeout_secs,
-            keepalive_interval_secs,
-            keepalive_max,
-            tcp_nodelay: self.form_tcp_nodelay,
-            ftp_passive_mode: self.form_ftp_passive_mode,
-            ftp_passive_nat_workaround: self.form_ftp_passive_nat_workaround,
-        };
-        advanced.normalize_keepalive();
-
-        if name.is_empty() || host.is_empty() {
+        let Some(draft) = self.profile_draft_from_form(cx) else {
             return;
-        }
-
-        let auth = match self.form_protocol {
-            ProtocolType::Ftp | ProtocolType::Ftps => {
-                let username = field(&self.form_username);
-                let password = field(&self.form_password);
-                AuthConfig::Ftp { username, password }
-            }
-            ProtocolType::Ssh => {
-                let username = field(&self.form_username);
-                let method = match &self.form_auth_method {
-                    SshAuthMethod::Password { .. } => {
-                        let password = field(&self.form_password);
-                        SshAuthMethod::Password { password }
-                    }
-                    SshAuthMethod::PrivateKey { .. } => SshAuthMethod::PrivateKey {
-                        path: field(&self.form_private_key_path),
-                        passphrase: field(&self.form_private_key_passphrase),
-                    },
-                    SshAuthMethod::Agent => SshAuthMethod::Agent,
-                };
-                AuthConfig::Ssh { username, method }
-            }
-        };
-
-        let draft = crate::model::ProfileDraft {
-            name,
-            protocol: self.form_protocol.clone(),
-            host,
-            port,
-            auth,
-            paths: crate::model::PathConfig {
-                remote_root,
-                local_root,
-            },
-            advanced,
-            note,
         };
 
         let result = if let Some(id) = editing_id {
@@ -1875,6 +1853,153 @@ impl SshView {
                 tracing::error!(target: "qingqi_ssh", error = %e, "保存 Profile 失败");
             }
         }
+    }
+
+    /// 设计稿 21：「保存并连接」= 保存草稿后立即对该 Profile 发起连接。
+    pub(crate) fn save_profile_and_connect(&mut self, cx: &mut Context<Self>) {
+        let editing_id = self.editing_profile_id;
+        let Some(draft) = self.profile_draft_from_form(cx) else {
+            return;
+        };
+
+        let result = if let Some(id) = editing_id {
+            self.service
+                .update_profile(id, draft)
+                .map(|profile| profile.id)
+                .map_err(|e| anyhow::anyhow!("{e}"))
+        } else {
+            self.service
+                .create_profile(draft)
+                .map(|profile| profile.id)
+                .map_err(|e| anyhow::anyhow!("{e}"))
+        };
+
+        match result {
+            Ok(id) => {
+                self.close_profile_editor(cx);
+                self.connect_profile(id, cx);
+            }
+            Err(e) => {
+                tracing::error!(target: "qingqi_ssh", error = %e, "保存并连接 Profile 失败");
+            }
+        }
+    }
+
+    /// 设计稿 21：「测试连接」——对表单里的主机/端口做一次 TCP 连接探测，
+    /// 结果写进 `connection_test`（成功给耗时，失败给一行原因）。
+    pub(crate) fn test_connection_from_form(&mut self, cx: &mut Context<Self>) {
+        let field = |input: &Option<Entity<InputState>>| {
+            input
+                .as_ref()
+                .map(|input| input.read(cx).value().to_string())
+                .unwrap_or_default()
+        };
+        let host = field(&self.form_host).trim().to_string();
+        if host.is_empty() {
+            self.connection_test = Some(ConnectionTest::Err {
+                reason: "请先填写主机地址".to_string(),
+            });
+            cx.notify();
+            return;
+        }
+        let port: u16 = field(&self.form_port).trim().parse().unwrap_or(22);
+        self.connection_test = Some(ConnectionTest::Running);
+        cx.notify();
+
+        cx.spawn(async move |this, async_cx| {
+            let probe = async_cx.background_executor().spawn(async move {
+                let start = std::time::Instant::now();
+                let addr = format!("{host}:{port}");
+                let timeout = std::time::Duration::from_secs(5);
+                let result = match std::net::ToSocketAddrs::to_socket_addrs(&addr) {
+                    Ok(mut addrs) => match addrs.next() {
+                        Some(sock) => std::net::TcpStream::connect_timeout(&sock, timeout)
+                            .map(|_| ())
+                            .map_err(|e| e.to_string()),
+                        None => Err("无法解析主机地址".to_string()),
+                    },
+                    Err(e) => Err(e.to_string()),
+                };
+                (start.elapsed().as_millis(), result)
+            });
+            let (ms, result) = probe.await;
+            let _ = this.update(async_cx, |view, cx| {
+                view.connection_test = Some(match result {
+                    Ok(()) => ConnectionTest::Ok { ms },
+                    Err(reason) => ConnectionTest::Err { reason },
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn profile_draft_from_form(&self, cx: &App) -> Option<crate::model::ProfileDraft> {
+        let read = |input: &Option<Entity<InputState>>| -> String {
+            input
+                .as_ref()
+                .map(|input| input.read(cx).value().to_string())
+                .unwrap_or_default()
+        };
+        let name = read(&self.form_name);
+        let host = read(&self.form_host);
+        let port: u16 = read(&self.form_port).parse().unwrap_or(22);
+        let remote_root = read(&self.form_remote_root);
+        let local_root = read(&self.form_local_root);
+        let note = read(&self.form_note);
+        let connection_timeout_secs = read(&self.form_connection_timeout).parse().unwrap_or(0);
+        let keepalive_interval_secs = read(&self.form_keepalive_interval).parse().unwrap_or(60);
+        let keepalive_max = read(&self.form_keepalive_max).parse().unwrap_or(3);
+        let mut advanced = crate::model::ProfileAdvanced {
+            connection_timeout_secs,
+            keepalive_interval_secs,
+            keepalive_max,
+            tcp_nodelay: self.form_tcp_nodelay,
+            ftp_passive_mode: self.form_ftp_passive_mode,
+            ftp_passive_nat_workaround: self.form_ftp_passive_nat_workaround,
+        };
+        advanced.normalize_keepalive();
+
+        if name.is_empty() || host.is_empty() {
+            return None;
+        }
+
+        let auth = match self.form_protocol {
+            ProtocolType::Ftp | ProtocolType::Ftps => {
+                let username = read(&self.form_username);
+                let password = read(&self.form_password);
+                AuthConfig::Ftp { username, password }
+            }
+            ProtocolType::Ssh => {
+                let username = read(&self.form_username);
+                let method = match &self.form_auth_method {
+                    SshAuthMethod::Password { .. } => {
+                        let password = read(&self.form_password);
+                        SshAuthMethod::Password { password }
+                    }
+                    SshAuthMethod::PrivateKey { .. } => SshAuthMethod::PrivateKey {
+                        path: read(&self.form_private_key_path),
+                        passphrase: read(&self.form_private_key_passphrase),
+                    },
+                    SshAuthMethod::Agent => SshAuthMethod::Agent,
+                };
+                AuthConfig::Ssh { username, method }
+            }
+        };
+
+        Some(crate::model::ProfileDraft {
+            name,
+            protocol: self.form_protocol.clone(),
+            host,
+            port,
+            auth,
+            paths: crate::model::PathConfig {
+                remote_root,
+                local_root,
+            },
+            advanced,
+            note,
+        })
     }
 
     pub(crate) fn delete_profile(&mut self, profile_id: i64, cx: &mut Context<Self>) {
@@ -2178,7 +2303,6 @@ impl Render for SshView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_form_inputs(window, cx);
         self.host_window_handle = Some(window.window_handle());
-        let handle = cx.entity().clone();
         div()
             .size_full()
             .relative()
@@ -2238,69 +2362,120 @@ impl Render for SshView {
                                     .child(transfer_panel::render_transfer_panel(
                                         &self.vm.transfers,
                                         self.transfer_panel_expanded,
-                                        self.transfer_list_scroll.clone(),
                                         cx,
                                     )),
                             ),
                     ),
             )
-            .when(self.show_upload_overwrite_confirm, {
-                let app: &App = cx;
-                let confirm_handle = handle.clone();
-                let (total_items, conflict_count, sample) = self
-                    .pending_upload_batch
-                    .as_ref()
-                    .map(|batch| {
-                        let conflict_count = batch.conflict_remotes.len();
-                        let total_items = batch.items.len();
-                        let sample = batch
-                            .conflict_remotes
-                            .iter()
-                            .next()
-                            .and_then(|path| path.rsplit('/').next())
-                            .unwrap_or("文件")
-                            .to_string();
-                        (total_items, conflict_count, sample)
-                    })
-                    .unwrap_or((0, 0, String::from("文件")));
-                move |root| {
-                    root.child(file_upload_overwrite::render_upload_overwrite_overlay(
-                        confirm_handle.clone(),
-                        total_items,
-                        conflict_count,
-                        &sample,
-                        app,
-                    ))
-                }
-            })
-            .when(self.show_file_upload_confirm, {
-                let app: &App = cx;
-                let confirm_handle = handle.clone();
-                let file_name = self
-                    .pending_external_edit
-                    .as_ref()
-                    .map(|pending| pending.file_name.clone())
-                    .unwrap_or_else(|| "文件".into());
-                move |root| {
-                    root.child(file_edit_confirm::render_file_edit_confirm_overlay(
-                        confirm_handle.clone(),
-                        &file_name,
-                        app,
-                    ))
-                }
-            })
-            .when(self.show_file_rename, {
-                let app: &App = cx;
-                let rename_handle = handle.clone();
-                let rename_input = self.file_rename_input.clone().unwrap();
-                move |root| {
-                    root.child(file_rename::render_file_rename_overlay(
-                        rename_handle.clone(),
-                        rename_input.clone(),
-                        app,
-                    ))
-                }
-            })
+    }
+}
+
+// ===== 弹层声明（由窗口根的 layer_host 统一绘制）=====
+
+impl SshView {
+    /// 声明本帧要画的所有弹层。
+    ///
+    /// **push 顺序 = 从下到上**：先模态、后右键菜单，所以菜单能盖住弹窗。
+    /// 同一时刻只渲染一个模态（互斥优先级：覆盖确认 > 回传确认 > 重命名）。
+    pub fn build_layers(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> LayerScope {
+        let mut scope = LayerScope::new();
+        let handle = cx.entity();
+        let app: &App = cx;
+
+        if self.show_upload_overwrite_confirm {
+            let (total_items, conflict_count, sample) = self
+                .pending_upload_batch
+                .as_ref()
+                .map(|batch| {
+                    let conflict_count = batch.conflict_remotes.len();
+                    let total_items = batch.items.len();
+                    let sample = batch
+                        .conflict_remotes
+                        .iter()
+                        .next()
+                        .and_then(|path| path.rsplit('/').next())
+                        .unwrap_or("文件")
+                        .to_string();
+                    (total_items, conflict_count, sample)
+                })
+                .unwrap_or((0, 0, String::from("文件")));
+            let panel = file_upload_overwrite::upload_overwrite_modal(
+                handle.clone(),
+                total_items,
+                conflict_count,
+                &sample,
+                app,
+            );
+            scope.push(panel.into());
+        } else if self.show_file_upload_confirm {
+            let file_name = self
+                .pending_external_edit
+                .as_ref()
+                .map(|pending| pending.file_name.clone())
+                .unwrap_or_else(|| "文件".into());
+            let panel = file_edit_confirm::file_edit_confirm_modal(handle.clone(), &file_name, app);
+            scope.push(panel.into());
+        } else if self.show_file_rename
+            && let Some(input) = self.file_rename_input.clone()
+        {
+            let panel = file_rename::file_rename_modal(handle.clone(), input, app);
+            scope.push(panel.into());
+        }
+
+        // 右键菜单叠在模态之上：后声明即在上面。
+        if let Some((profile_id, position)) = self.profile_context_menu {
+            scope.push(context_menu::profile_menu(position, profile_id, handle.clone()).into());
+        }
+        if let Some((target, position)) = self.file_context_menu.clone() {
+            scope.push(file_context_menu::build(position, target, handle).into());
+        }
+
+        scope
+    }
+
+    pub fn has_open_layer(&self) -> bool {
+        self.show_file_rename
+            || self.show_file_upload_confirm
+            || self.show_upload_overwrite_confirm
+            || self.profile_context_menu.is_some()
+            || self.file_context_menu.is_some()
+    }
+
+    /// Esc 只回退一层；返回 `false` 表示没有层可关（窗口根可以去关窗）。
+    pub fn close_top_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.file_context_menu.is_some() {
+            self.close_file_context_menu(cx);
+            return true;
+        }
+        if self.profile_context_menu.is_some() {
+            self.close_profile_context_menu(cx);
+            return true;
+        }
+        if self.show_file_rename {
+            self.close_file_rename(cx);
+            return true;
+        }
+        if self.show_file_upload_confirm {
+            self.cancel_external_edit(cx);
+            return true;
+        }
+        if self.show_upload_overwrite_confirm {
+            self.cancel_pending_upload(cx);
+            return true;
+        }
+        false
+    }
+
+    pub fn close_all_layers(&mut self, cx: &mut Context<Self>) {
+        self.profile_context_menu = None;
+        self.file_context_menu = None;
+        self.show_file_rename = false;
+        self.file_rename_target = None;
+        self.show_file_upload_confirm = false;
+        self.pending_external_edit = None;
+        self.show_upload_overwrite_confirm = false;
+        self.pending_upload_batch = None;
+        cx.notify();
     }
 }
 

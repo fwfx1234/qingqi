@@ -182,6 +182,7 @@ impl client::Handler for Handler {
     }
 }
 
+#[cfg(test)]
 fn check_known_hosts_at(
     host: &str,
     port: u16,

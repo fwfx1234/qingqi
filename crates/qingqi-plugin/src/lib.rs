@@ -6,6 +6,7 @@ pub mod events;
 pub mod host;
 pub mod icon;
 pub mod job;
+pub mod layer;
 pub mod log;
 pub mod page;
 pub mod plugin;

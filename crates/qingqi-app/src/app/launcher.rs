@@ -13,7 +13,7 @@ use gpui::{
     App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, size,
-    uniform_list,
+    svg, uniform_list,
 };
 use qingqi_ui::components::input::{Enter, Escape, Input, InputState, MoveDown, MoveUp};
 use qingqi_ui::components::scroll::Scrollbar;
@@ -33,22 +33,32 @@ use qingqi_plugin::command::{
     Activation, Command, CommandKind, MatchScore, build_launcher_context,
 };
 use qingqi_plugin::events::{AppEventBus, AppEventKind};
-use qingqi_plugin::plugin_spec::{PluginStatus, ViewMode, WindowSize};
+use qingqi_plugin::plugin_spec::{PluginStatus, ViewMode};
 
 // ── Design A · Deep Frost (launcher-glass-5.html), default light mode
 
-const INPUT_HEIGHT: f32 = 60.0;
+// 设计依据：docs/design/README.md §6 `03 启动器·搜索`（对设计稿逐像素实测）：
+// 窗口 820×604；输入区 68；结果 8 行等高 60（列表上留白 10 / 下留白 8）；
+// 选中卡片 57 高、左右 10 边距；底部状态栏 36。整窗毛玻璃 + 青瓷光晕。
+const INPUT_HEIGHT: f32 = 68.0;
 const QUERY_INPUT_HEIGHT: f32 = 36.0;
-const ROW_HEIGHT: f32 = 64.0;
-const HEADER_HEIGHT: f32 = INPUT_HEIGHT + 10.0;
-const RESULTS_PADDING_TOP: f32 = 8.0;
-const RESULTS_PADDING_BOTTOM: f32 = 14.0;
-const ROW_GAP: f32 = 6.0;
+const ROW_HEIGHT: f32 = 60.0;
+const HEADER_HEIGHT: f32 = INPUT_HEIGHT;
+// 列表上下留白。注意：gpui 0.2.2 的 uniform_list 会把 padding 双重生效
+// （内容原点偏移一次、item 定位又一次），因此这里取设计值的一半：
+// 视觉上列表顶部留白 = 2×5 = 10，底部留白 = 498-10-480 = 8（设计稿 03 实测）。
+const RESULTS_PADDING_TOP: f32 = 5.0;
+const RESULTS_PADDING_BOTTOM: f32 = 13.0;
+const ROW_GAP: f32 = 0.0;
 const ROW_SLOT: f32 = ROW_HEIGHT + ROW_GAP;
-const VISIBLE_ROWS: usize = 6;
+const VISIBLE_ROWS: usize = 8;
+const LAUNCHER_STATUS_BAR_HEIGHT: f32 = 36.0;
 const RESULTS_MAX_HEIGHT: f32 =
     RESULTS_PADDING_TOP + RESULTS_PADDING_BOTTOM + ROW_SLOT * VISIBLE_ROWS as f32 - ROW_GAP;
-const LAUNCHER_WIDTH: f32 = 800.0;
+const LAUNCHER_WIDTH: f32 = 820.0;
+/// 内联工具展开态（设计稿 `04`）
+const INLINE_WIDTH: f32 = 1000.0;
+const INLINE_HEIGHT: f32 = 600.0;
 const EMPTY_RESULTS_HEIGHT: f32 = 180.0;
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(70);
 const COMMAND_SEARCH_LIMIT: usize = 5_000;
@@ -73,6 +83,18 @@ struct PluginVisual {
     status: PluginStatus,
 }
 
+/// 执行错误条（设计稿 `19` 执行错误态）：保留列表，把刚执行的那一行
+/// 就地展开成错误条。`command` 供 `↵ 重试` 复用。
+struct ExecutionError {
+    /// 显示名：`<插件名> 执行失败`
+    subject: String,
+    /// 一行原因（不贴堆栈）
+    reason: String,
+    command: Command,
+}
+
+const ERROR_BANNER_HEIGHT: f32 = 84.0;
+
 pub struct Launcher {
     plugin_manager: Arc<Mutex<PluginManager>>,
     app_catalog: Arc<AppCatalog>,
@@ -94,6 +116,8 @@ pub struct Launcher {
     search_task: Option<Task<()>>,
     event_task: Option<Task<()>>,
     mode: LauncherMode,
+    /// 执行错误态（设计稿 19）：非空时在结果列表下方渲染错误条，Enter 变为重试。
+    execution_error: Option<ExecutionError>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -103,15 +127,15 @@ impl Launcher {
     }
 
     pub fn min_window_height() -> f32 {
-        HEADER_HEIGHT + Self::results_height_for_count(1)
+        HEADER_HEIGHT + Self::results_height_for_count(1) + LAUNCHER_STATUS_BAR_HEIGHT
     }
 
     pub fn window_height_for_results(results_len: usize) -> f32 {
-        HEADER_HEIGHT + Self::results_height_for_count(results_len)
+        HEADER_HEIGHT + Self::results_height_for_count(results_len) + LAUNCHER_STATUS_BAR_HEIGHT
     }
 
     pub fn default_window_height() -> f32 {
-        HEADER_HEIGHT + RESULTS_MAX_HEIGHT
+        HEADER_HEIGHT + RESULTS_MAX_HEIGHT + LAUNCHER_STATUS_BAR_HEIGHT
     }
 
     pub fn new(
@@ -164,6 +188,7 @@ impl Launcher {
             search_task: None,
             event_task: None,
             mode: LauncherMode::Search,
+            execution_error: None,
             _subscriptions: Vec::new(),
         }
     }
@@ -217,7 +242,7 @@ impl Launcher {
         let commands = self.default_commands_with_clipboard();
         let query = self.query(cx);
         if query.trim().is_empty() {
-            self.results = self.default_results(&commands, &self.plugin_visuals);
+            self.results = self.default_results(&commands, &self.plugin_visuals, cx);
             self.selected = self.selected.min(self.results.len().saturating_sub(1));
         } else {
             self.results = Rc::new(self.query_commands(&query));
@@ -236,7 +261,7 @@ impl Launcher {
             self.last_query = query.clone();
             self.pending_query = query.clone();
             if query.trim().is_empty() {
-                self.results = self.default_results(&commands, &self.plugin_visuals);
+                self.results = self.default_results(&commands, &self.plugin_visuals, cx);
             } else {
                 self.results = Rc::new(self.query_commands(&query));
             }
@@ -311,13 +336,52 @@ impl Launcher {
         &self,
         commands: &[Command],
         visuals: &HashMap<String, PluginVisual>,
+        cx: &App,
     ) -> Rc<Vec<Command>> {
         let usage = self
             .plugin_manager
             .lock()
             .map(|pm| pm.usage_map())
             .unwrap_or_default();
-        Self::build_default_results(commands, visuals, &usage)
+        let results = Self::build_default_results(commands, visuals, &usage);
+        Self::polish_default_results(results, cx)
+    }
+
+    /// 初始态打磨（设计稿 `19` 空输入初始态）：
+    /// 剪贴板条目置顶（副标题写内容摘要），其余条目副标题前缀 `常用 ·`；
+    /// 纪律：不分分组头，剪贴板靠位置与副标题区分。
+    fn polish_default_results(results: Rc<Vec<Command>>, cx: &App) -> Rc<Vec<Command>> {
+        let mut items = (*results).clone();
+        let payload = current_payload(cx);
+        if let Some(idx) = items.iter().position(|item| item.plugin_id == "clipboard") {
+            let mut clip = items.remove(idx);
+            if let Some(payload) = payload.as_ref() {
+                let summary = if let Some(text) = payload.text.as_deref() {
+                    let trimmed = text.trim();
+                    let mut summary: String = trimmed.chars().take(42).collect();
+                    if trimmed.chars().count() > 42 {
+                        summary.push('…');
+                    }
+                    summary
+                } else if payload.image_path.is_some() {
+                    "图片 · 来自剪贴板".to_string()
+                } else if let Some(files) = payload.file_paths.as_ref() {
+                    format!("{} 个文件 · 来自剪贴板", files.len())
+                } else {
+                    clip.subtitle.clone()
+                };
+                if !summary.is_empty() {
+                    clip.subtitle = summary;
+                }
+            }
+            items.insert(0, clip);
+        }
+        for item in items.iter_mut().skip(1) {
+            if !item.subtitle.is_empty() {
+                item.subtitle = format!("常用 · {}", item.subtitle);
+            }
+        }
+        Rc::new(items)
     }
 
     fn build_default_results(
@@ -375,14 +439,14 @@ impl Launcher {
             .unwrap_or_default()
     }
 
-    fn perform_search_for_query(&mut self, query: String, _cx: &App) {
+    fn perform_search_for_query(&mut self, query: String, cx: &App) {
         self.last_query = query.clone();
         self.pending_query = query.clone();
         let query_empty = query.trim().is_empty();
 
         if query_empty {
             let commands = self.default_commands_with_clipboard();
-            self.results = self.default_results(&commands, &self.plugin_visuals);
+            self.results = self.default_results(&commands, &self.plugin_visuals, cx);
             self.selected = self.selected.min(self.results.len().saturating_sub(1));
             self.results_visible_start = visible_start_for_selection(self.selected);
             self.results_scroll
@@ -518,6 +582,8 @@ impl Launcher {
     }
 
     fn schedule_search(&mut self, cx: &mut Context<Self>) {
+        // 查询变化即离开执行错误态（设计稿 19）。
+        self.clear_execution_error();
         let query = self.query(cx);
         self.pending_query = query.clone();
         self.search_generation = self.search_generation.wrapping_add(1);
@@ -567,6 +633,23 @@ impl Launcher {
         let trace = PluginOpenTrace::new(PLUGIN_OPEN_TRACE_ID.fetch_add(1, Ordering::Relaxed));
         match &mut self.mode {
             LauncherMode::Search => {
+                // 执行错误态（设计稿 19）：Enter = 重试刚失败的命令。
+                if let Some(error) = self.execution_error.take() {
+                    log_launcher_enter_started(
+                        error.command.plugin_id.as_str(),
+                        trace,
+                        "retry failed command",
+                        Some(error.command.title.as_str()),
+                    );
+                    self.open_command(error.command, window, cx, trace);
+                    return;
+                }
+                // 无结果态（设计稿 19）：↵ 联网搜索。
+                let query = self.query(cx);
+                if self.results.is_empty() && !query.trim().is_empty() {
+                    self.web_search(&query, window, cx);
+                    return;
+                }
                 let Some(item) = self.selected_item().cloned() else {
                     return;
                 };
@@ -676,14 +759,27 @@ impl Launcher {
         let activation = item.activation.clone();
         let Activation::Open { plugin_id } = &activation else {
             if let Some(window_controller) = self.window_controller.clone() {
-                let _ = crate::app::runtime::run_command_with_trace(
+                match crate::app::runtime::run_command_with_trace(
                     window_controller,
                     activation,
                     cx,
                     Some(trace),
-                );
+                ) {
+                    Ok(_) => self.close_window_app(window, cx),
+                    Err(reason) => {
+                        // 执行错误态（设计稿 19）：不关窗，就地展开错误条。
+                        tracing::warn!(command = %item.title, reason = %reason, "command failed");
+                        self.execution_error = Some(ExecutionError {
+                            subject: item.title.clone(),
+                            reason,
+                            command: item,
+                        });
+                        cx.refresh_windows();
+                    }
+                }
+            } else {
+                tracing::warn!("launcher missing window controller while running command");
             }
-            self.close_window_app(window, cx);
             return;
         };
 
@@ -698,21 +794,36 @@ impl Launcher {
         match visual.map(|visual| visual.mode).unwrap_or(ViewMode::Window) {
             ViewMode::Window => {
                 if let Some(window_controller) = self.window_controller.clone() {
-                    let _ = crate::app::runtime::run_command_with_input_with_trace(
+                    match crate::app::runtime::run_command_with_input_with_trace(
                         window_controller,
                         activation.clone(),
                         cx,
                         Some(trace),
                         Some(launch_input.clone()),
-                    );
+                    ) {
+                        Ok(_) => {
+                            log_launcher_step(
+                                plugin_id,
+                                "launcher schedule window open",
+                                started,
+                                Some(trace),
+                            );
+                            self.close_window_app(window, cx);
+                        }
+                        Err(reason) => {
+                            // 执行错误态（设计稿 19）：不关窗，就地展开错误条。
+                            tracing::warn!(plugin_id, reason = %reason, "open plugin failed");
+                            self.execution_error = Some(ExecutionError {
+                                subject: item.title.clone(),
+                                reason,
+                                command: item,
+                            });
+                            cx.refresh_windows();
+                        }
+                    }
+                } else {
+                    tracing::warn!("launcher missing window controller while opening plugin");
                 }
-                log_launcher_step(
-                    plugin_id,
-                    "launcher schedule window open",
-                    started,
-                    Some(trace),
-                );
-                self.close_window_app(window, cx);
             }
             ViewMode::Inline => {
                 let view_started = Instant::now();
@@ -745,12 +856,22 @@ impl Launcher {
                             error = %error,
                             "open inline plugin failed"
                         );
-                        self.run_command_with_input(
-                            item.activation,
+                        let fallback_activation = item.activation.clone();
+                        match self.run_command_with_input(
+                            fallback_activation,
                             Some(launch_input.clone()),
                             cx,
-                        );
-                        self.close_window_app(window, cx);
+                        ) {
+                            Ok(_) => self.close_window_app(window, cx),
+                            Err(reason) => {
+                                self.execution_error = Some(ExecutionError {
+                                    subject: item.title.clone(),
+                                    reason,
+                                    command: item,
+                                });
+                                cx.refresh_windows();
+                            }
+                        }
                     }
                 }
                 log_launcher_step(plugin_id, "launcher open command", started, Some(trace));
@@ -794,12 +915,22 @@ impl Launcher {
                             error = %error,
                             "open list plugin failed"
                         );
-                        self.run_command_with_input(
-                            item.activation,
+                        let fallback_activation = item.activation.clone();
+                        match self.run_command_with_input(
+                            fallback_activation,
                             Some(launch_input.clone()),
                             cx,
-                        );
-                        self.close_window_app(window, cx);
+                        ) {
+                            Ok(_) => self.close_window_app(window, cx),
+                            Err(reason) => {
+                                self.execution_error = Some(ExecutionError {
+                                    subject: item.title.clone(),
+                                    reason,
+                                    command: item,
+                                });
+                                cx.refresh_windows();
+                            }
+                        }
                     }
                 }
                 log_launcher_step(plugin_id, "launcher open command", started, Some(trace));
@@ -830,22 +961,27 @@ impl Launcher {
         activation: Activation,
         launch_input: Option<String>,
         cx: &mut App,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, String> {
         if let Some(window_controller) = self.window_controller.clone() {
-            crate::app::runtime::run_command_with_input(
+            crate::app::runtime::run_command_with_input_with_trace(
                 window_controller,
                 activation,
                 cx,
+                None,
                 launch_input,
             )
         } else {
             tracing::warn!("launcher missing window controller while running command");
-            None
+            Err("窗口控制器不可用".to_string())
         }
     }
 
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
         let started = Instant::now();
+        if matches!(self.mode, LauncherMode::Search) {
+            // 上下移动即离开执行错误态（设计稿 19）。
+            self.clear_execution_error();
+        }
         let (len, selected, visible_start, scroll_handle) = match &mut self.mode {
             LauncherMode::Search => (
                 self.results.len(),
@@ -928,6 +1064,23 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) {
         let started = Instant::now();
+        let modifiers = event.keystroke.modifiers;
+        // 执行错误态（设计稿 19）：⇧⌘C 复制详情 / ⌘O 打开日志。
+        if self.execution_error.is_some() && modifiers.platform {
+            match event.keystroke.key.as_str() {
+                "c" if modifiers.shift => {
+                    self.copy_error_details(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "o" => {
+                    self.open_logs_dir(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => {}
+            }
+        }
         match event.keystroke.key.as_str() {
             "up" => {
                 self.select_prev(cx);
@@ -951,6 +1104,49 @@ impl Launcher {
             }
             _ => {}
         }
+    }
+
+    /// 无结果态（设计稿 19）：`↵ 联网搜索 "<query>"`。
+    fn web_search(&mut self, query: &str, window: &mut Window, cx: &mut App) {
+        let encoded: String = query
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect();
+        cx.open_url(&format!("https://www.bing.com/search?q={encoded}"));
+        self.close_window_app(window, cx);
+    }
+
+    /// 执行错误态（设计稿 19）：`⇧⌘C 复制详情`。
+    fn copy_error_details(&mut self, cx: &mut App) {
+        let Some(error) = self.execution_error.as_ref() else {
+            return;
+        };
+        let detail = format!(
+            "{} 执行失败\n{}\n详情已写入日志",
+            error.subject, error.reason
+        );
+        qingqi_platform::clipboard::write_text(cx, detail);
+    }
+
+    /// 执行错误态（设计稿 19）：`⌘O 打开日志`。
+    fn open_logs_dir(&mut self, _cx: &mut App) {
+        let Some(logs_dir) = qingqi_plugin::storage::AppPaths::resolve()
+            .ok()
+            .map(|paths| paths.data_dir().join("logs"))
+        else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&logs_dir);
+        let _ = std::process::Command::new("open").arg(&logs_dir).spawn();
+    }
+
+    fn clear_execution_error(&mut self) {
+        self.execution_error = None;
     }
 
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -999,7 +1195,7 @@ impl Launcher {
         let query = self.query(cx);
         if query.trim().is_empty() {
             let commands = self.default_commands_with_clipboard();
-            self.results = self.default_results(&commands, &self.plugin_visuals);
+            self.results = self.default_results(&commands, &self.plugin_visuals, cx);
             self.selected = self.selected.min(self.results.len().saturating_sub(1));
             self.results_visible_start = visible_start_for_selection(self.selected);
         } else {
@@ -1084,27 +1280,58 @@ impl Drop for Launcher {
 impl Render for Launcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let render_started = Instant::now();
-        let desired_height = match &self.mode {
-            LauncherMode::Search => Self::window_height_for_results(self.results.len()),
-            LauncherMode::InlinePlugin { .. } => HEADER_HEIGHT + RESULTS_MAX_HEIGHT,
-            LauncherMode::ListPlugin { items, .. } => Self::window_height_for_results(items.len()),
+        // 设计稿 `04 启动器·内联工具`：展开态 1000×600。
+        let desired_size = match &self.mode {
+            LauncherMode::Search => size(
+                px(LAUNCHER_WIDTH),
+                px(Self::window_height_for_results(self.results.len())
+                    + if self.execution_error.is_some() {
+                        ERROR_BANNER_HEIGHT
+                    } else {
+                        0.0
+                    }),
+            ),
+            LauncherMode::InlinePlugin { .. } => size(px(INLINE_WIDTH), px(INLINE_HEIGHT)),
+            LauncherMode::ListPlugin { items, .. } => size(
+                px(LAUNCHER_WIDTH),
+                px(Self::window_height_for_results(items.len())),
+            ),
         };
-        if (desired_height - self.last_window_height).abs() > 0.5 {
-            window.resize(size(px(LAUNCHER_WIDTH), px(desired_height)));
-            self.last_window_height = desired_height;
+        let current = window.bounds().size;
+        let current_w: f32 = current.width.into();
+        let current_h: f32 = current.height.into();
+        let desired_w: f32 = desired_size.width.into();
+        let desired_h: f32 = desired_size.height.into();
+        if (current_w - desired_w).abs() > 0.5 || (current_h - desired_h).abs() > 0.5 {
+            window.resize(desired_size);
+            self.last_window_height = desired_h;
         }
 
         let t = Theme::global(cx);
         let dark = t.is_dark();
         let title_color = t.foreground;
-        let placeholder_color = t.muted_foreground;
-        // 真正的模糊来自 qingqi-platform 挂的 NSVisualEffectView，这里只叠一层薄玻璃色；
-        // 浅色模式过去是 0.98，等于把模糊整片盖死成实色。
+        let placeholder_color = t.foreground_placeholder;
+        // 设计稿 §4：启动器是唯一使用毛玻璃的层之一。
+        // 玻璃 = 系统 vibrancy 之上叠：高不透明表面（浅 0.88 / 深 0.85）。
+        // 实测 UnderWindowBackground/Menu/ContentBackground 在深色壁纸上都会把桌面
+        // 暗色混进来（材质间差异肉眼不可辨），0.52 薄纱会整体发灰——这正是
+        // §4 预料的场景，降级方案：surface 92% 上下的高不透明底 + 保留真实模糊，
+        // 观感即「暖白纸感」；壁纸只以 ~12% 的幅度透出，提供深度。
         let launcher_glass =
-            theme::rgba_with_alpha(t.background.into(), if dark { 0.28 } else { 0.62 });
-        let soft_line = theme::rgba_with_alpha(t.border.into(), if dark { 0.04 } else { 0.9 });
-        let keycap_bg = t.muted;
-        let muted_fg = t.muted_foreground;
+            theme::rgba_with_alpha(t.surface.into(), if dark { 0.88 } else { 0.93 });
+        // §4 描边：SOLID #FFFFFF 0.85（深色档按 §5b 降到 12%）。
+        let glass_stroke = if dark {
+            gpui::hsla(0.0, 0.0, 1.0, 0.12)
+        } else {
+            gpui::hsla(0.0, 0.0, 1.0, 0.85)
+        };
+        // 光晕颜色（svg 遮罩决定形状，这里只给颜色与整体强度）。
+        let glow_tint = theme::rgba_with_alpha(t.accent.into(), if dark { 0.14 } else { 0.11 });
+        let top_light = gpui::linear_gradient(
+            180.0,
+            gpui::linear_color_stop(theme::rgba_with_alpha(t.surface.into(), 0.35), 0.0),
+            gpui::linear_color_stop(theme::rgba_with_alpha(t.surface.into(), 0.0), 0.5),
+        );
         let handle = Some(cx.entity());
         let query_input = self.query_input.clone();
         let query = self.query(cx);
@@ -1112,6 +1339,13 @@ impl Render for Launcher {
         let selected = self.selected;
         let search_mode = matches!(self.mode, LauncherMode::Search);
         let inline_mode = matches!(self.mode, LauncherMode::InlinePlugin { .. });
+        let execution_error = self.execution_error.as_ref();
+        // 内联态顶栏（设计稿 04）：「← 返回 + 工具标题 + 内联 · 展开画布」，
+        // 右侧「在独立窗口打开」+ esc。替代搜索框形态。
+        let inline_title: Option<Arc<str>> = match &self.mode {
+            LauncherMode::InlinePlugin { view, .. } => Some(view.title()),
+            _ => None,
+        };
         let list_items = match &self.mode {
             LauncherMode::ListPlugin { items, .. } => items.clone(),
             _ => Rc::new(Vec::new()),
@@ -1120,6 +1354,19 @@ impl Render for Launcher {
             LauncherMode::ListPlugin { selected, .. } => *selected,
             _ => 0,
         };
+        // 每行右侧的类型标签：窗口 / 内联（设计稿 §6 `03`）。
+        let mode_labels: Rc<HashMap<String, &'static str>> = Rc::new(
+            self.plugin_visuals
+                .iter()
+                .map(|(id, visual)| {
+                    let label = match visual.mode {
+                        ViewMode::Inline => "内联",
+                        ViewMode::Window | ViewMode::List => "窗口",
+                    };
+                    (id.clone(), label)
+                })
+                .collect(),
+        );
         log_slow_launcher_interaction(
             "render prepare",
             render_started,
@@ -1132,12 +1379,28 @@ impl Render for Launcher {
         div()
             .size_full()
             .bg(launcher_glass)
+            .border_1()
+            .border_color(glass_stroke)
             .font_family(ui::font_ui())
             .text_color(title_color)
             .relative()
             .flex()
             .flex_col()
             .overflow_hidden()
+            // ── 玻璃叠层（仅绘制，不参与布局、不挡交互）──────────────────
+            .child(div().absolute().inset_0().bg(top_light))
+            // 光晕：径向渐变 SVG（gpui 只取其 alpha 遮罩再以青瓷色填充），
+            // 中心 ≈(240, 320)，平滑无台阶。
+            .child(
+                svg()
+                    .path("fx/glow.svg")
+                    .absolute()
+                    .left(px(-70.0))
+                    .top(px(90.0))
+                    .w(px(620.0))
+                    .h(px(460.0))
+                    .text_color(glow_tint),
+            )
             // Input registers Escape/Enter/MoveUp/MoveDown as actions, which
             // stops normal key bubbling. Capture these actions here so they
             // still work while the query field has focus.
@@ -1154,7 +1417,10 @@ impl Render for Launcher {
                 this.select_next(cx);
             }))
             .capture_key_down(cx.listener(Self::handle_launcher_key))
-            .child(
+            .child(if let Some(plugin_title) = inline_title.clone() {
+                // ── 内联态顶栏（设计稿 04）─────────────────────────────
+                let back_handle = handle.clone();
+                let popout_color = t.accent;
                 div()
                     .relative()
                     .h(px(HEADER_HEIGHT))
@@ -1162,22 +1428,70 @@ impl Render for Launcher {
                     .w_full()
                     .px(px(20.0))
                     .border_b_1()
-                    .border_color(soft_line)
+                    .border_color(t.border)
                     .flex()
                     .items_center()
                     .gap(px(10.0))
                     .child(
                         div()
-                            .size(px(24.0))
+                            .id("inline-back")
+                            .size(px(30.0))
                             .rounded(px(8.0))
-                            .bg(keycap_bg)
+                            .bg(t.surface_hover)
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(13.0))
-                            .text_color(muted_fg)
-                            .child("⌥"),
+                            .text_size(px(14.0))
+                            .text_color(title_color)
+                            .hover(|style| style.cursor_pointer().bg(t.border))
+                            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                                if let Some(h) = back_handle.clone() {
+                                    h.update(cx, |launcher, cx| launcher.dismiss(window, cx));
+                                }
+                            })
+                            .child("‹"),
                     )
+                    .child(
+                        div()
+                            .text_size(px(15.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(title_color)
+                            .child(plugin_title.to_string()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(placeholder_color)
+                            .child("内联 · 展开画布"),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(popout_color)
+                            .hover(|style| style.cursor_pointer().opacity(0.75))
+                            .child("在独立窗口打开"),
+                    )
+                    .child(keycap("esc", &t))
+                    .into_any_element()
+            } else {
+                // ── 搜索态顶栏 ─────────────────────────────────────────
+                div()
+                    .relative()
+                    .h(px(HEADER_HEIGHT))
+                    .flex_none()
+                    .w_full()
+                    .px(px(20.0))
+                    .border_b_1()
+                    .border_color(t.border)
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(ui::icon_element(
+                        "search.svg",
+                        placeholder_color.into(),
+                        18.0,
+                    ))
                     .child(
                         query_input
                             .map(|input| {
@@ -1186,7 +1500,11 @@ impl Render for Launcher {
                                     .h(px(QUERY_INPUT_HEIGHT))
                                     .flex()
                                     .items_center()
-                                    .child(Input::new(&input).appearance(false))
+                                    // Input 继承 window 文本样式，这里显式给 16px（设计稿实测字号），
+                                    // 否则会落到 gpui 默认字号（远大于设计稿）。
+                                    .text_size(px(16.0))
+                                    .text_color(title_color)
+                                    .child(Input::new(&input).appearance(false).text_size(px(16.0)))
                                     .into_any_element()
                             })
                             .unwrap_or_else(|| {
@@ -1195,14 +1513,32 @@ impl Render for Launcher {
                                     .h(px(QUERY_INPUT_HEIGHT))
                                     .flex()
                                     .items_center()
-                                    .text_size(px(14.0))
+                                    .text_size(px(16.0))
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(placeholder_color)
-                                    .child("搜索工具、命令、文件...")
+                                    .child("输入命令或搜索")
                                     .into_any_element()
                             }),
-                    ),
-            )
+                    )
+                    .children(search_mode.then(|| {
+                        // 设计稿 19：右上角随状态变化——
+                        // 初始态「常用 · 共 N 项」/ 无结果态「0 个结果」/ 错误态「执行失败」。
+                        let (text, color) = if execution_error.is_some() {
+                            ("执行失败".to_string(), t.danger)
+                        } else if query.is_empty() {
+                            (format!("常用 · 共 {} 项", results.len()), placeholder_color)
+                        } else {
+                            (format!("{} 个结果", results.len()), placeholder_color)
+                        };
+                        div()
+                            .flex_none()
+                            .text_size(px(12.0))
+                            .text_color(color)
+                            .child(text)
+                    }))
+                    .child(keycap("esc", &t))
+                    .into_any_element()
+            })
             .when(search_mode, |launcher| {
                 let results_clone = results.clone();
                 let sel = selected;
@@ -1213,17 +1549,84 @@ impl Render for Launcher {
                     if query.is_empty() {
                         launcher
                     } else {
+                        // 无结果态（设计稿 19）：结构固定——图标 32 → 主文案 15 →
+                        // 副文案 12 → 动作行（键盘可完成，优先级递减 ↵ 联网搜索 → esc 关闭）。
+                        let web_handle = handle.clone();
+                        let web_query = query.clone();
+                        let web_query_click = query.clone();
                         launcher.child(
                             div()
                                 .id("launcher-results-empty")
                                 .w_full()
                                 .h(px(Self::results_height_for_count(0)))
                                 .flex()
+                                .flex_col()
                                 .items_center()
                                 .justify_center()
-                                .text_size(px(13.0))
-                                .text_color(muted_fg)
-                                .child("未找到匹配的功能"),
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .size(px(32.0))
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(t.border)
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .text_size(px(14.0))
+                                        .text_color(placeholder_color)
+                                        .child("—"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(15.0))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(title_color)
+                                        .child("没有匹配结果"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(placeholder_color)
+                                        .child(format!("“{query}” 没有对应的命令")),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(14.0))
+                                        .mt(px(4.0))
+                                        .child(
+                                            div()
+                                                .id("launcher-web-search")
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(6.0))
+                                                .text_size(px(12.0))
+                                                .text_color(t.accent)
+                                                .hover(|style| style.cursor_pointer().opacity(0.75))
+                                                .on_click(move |_, window, cx| {
+                                                    if let Some(h) = web_handle.clone() {
+                                                        let q = web_query_click.clone();
+                                                        let _ = h.update(cx, |launcher, cx| {
+                                                            launcher.web_search(&q, window, cx);
+                                                        });
+                                                    }
+                                                })
+                                                .child("↵")
+                                                .child(format!("联网搜索 “{web_query}”")),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(6.0))
+                                                .text_size(px(12.0))
+                                                .text_color(placeholder_color)
+                                                .child("esc")
+                                                .child("关闭"),
+                                        ),
+                                ),
                         )
                     }
                 } else {
@@ -1251,6 +1654,7 @@ impl Render for Launcher {
                                                         idx == sel,
                                                         idx,
                                                         &t_results,
+                                                        &mode_labels,
                                                     ))
                                             })
                                             .collect::<Vec<_>>()
@@ -1258,7 +1662,7 @@ impl Render for Launcher {
                                 )
                                 .track_scroll(self.results_scroll.clone())
                                 .size_full()
-                                .px(px(12.0))
+                                .px(px(10.0))
                                 .pt(px(RESULTS_PADDING_TOP))
                                 .pb(px(RESULTS_PADDING_BOTTOM)),
                             )
@@ -1266,26 +1670,84 @@ impl Render for Launcher {
                     )
                 }
             })
+            .when(search_mode && execution_error.is_some(), |launcher| {
+                // 执行错误态（设计稿 19）：不整页替换——保留列表，
+                // 在列表下方就地展开错误条（danger 8% 底 + 左 2px 显色条）。
+                let error = execution_error.unwrap();
+                let danger = t.danger;
+                let danger_bg = theme::rgba_with_alpha(gpui::Rgba::from(danger), 0.08);
+                let actions: &[(&str, &str)] =
+                    &[("↵", "重试"), ("⇧⌘C", "复制详情"), ("⌘O", "打开日志")];
+                let mut action_col = div().flex().flex_col().items_end().gap(px(4.0));
+                for (key, label) in actions {
+                    action_col = action_col.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_size(px(11.0))
+                            .text_color(placeholder_color)
+                            .child(div().child(*key))
+                            .child(div().child(*label)),
+                    );
+                }
+                launcher.child(
+                    div()
+                        .mx(px(10.0))
+                        .mb(px(8.0))
+                        .h(px(ERROR_BANNER_HEIGHT - 8.0))
+                        .flex_none()
+                        .rounded(px(8.0))
+                        .bg(danger_bg)
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .pl(px(16.0))
+                        .pr(px(16.0))
+                        .gap(px(12.0))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(0.0))
+                                .top(px(8.0))
+                                .bottom(px(8.0))
+                                .w(px(2.0))
+                                .rounded(px(1.0))
+                                .bg(danger),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(
+                                    div()
+                                        .text_size(px(13.0))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(danger)
+                                        .child(format!("{} 执行失败", error.subject)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(title_color)
+                                        .truncate()
+                                        .child(error.reason.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(placeholder_color)
+                                        .child("详情已写入日志"),
+                                ),
+                        )
+                        .child(action_col),
+                )
+            })
             .when(inline_mode, |launcher| {
-                // Resolve auto-height preference from the plugin manifest
-                // before rendering, so we can size the container accordingly.
-                let use_auto_height = match &self.mode {
-                    LauncherMode::InlinePlugin { view, .. } => self
-                        .plugin_manager
-                        .lock()
-                        .unwrap_or_else(|e| {
-                            tracing::error!("plugin manager poisoned, recovering");
-                            e.into_inner()
-                        })
-                        .manifests()
-                        .into_iter()
-                        .any(|m| {
-                            m.id.as_ref() == view.plugin_id().as_ref()
-                                && matches!(m.window.size, WindowSize::Auto)
-                        }),
-                    _ => false,
-                };
-
                 let content = match &mut self.mode {
                     LauncherMode::InlinePlugin { view, .. } => {
                         let plugin_id = view.plugin_id().as_ref().to_string();
@@ -1303,7 +1765,7 @@ impl Render for Launcher {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .text_color(muted_fg)
+                                    .text_color(placeholder_color)
                                     .child("插件渲染出错")
                                     .into_any_element()
                             }
@@ -1315,16 +1777,13 @@ impl Render for Launcher {
                 let container = div()
                     .id("launcher-inline-plugin")
                     .w_full()
+                    // 内联态窗口固定 1000×600，内容区必须吃掉标题栏与状态栏之外的全部高度，
+                    // 否则插件内容按自身高度渲染，下方会留出一大片空窗。
+                    .flex_1()
+                    .min_h(px(0.0))
                     .overflow_hidden();
 
-                launcher.child(if use_auto_height {
-                    container
-                        .min_h(px(EMPTY_RESULTS_HEIGHT))
-                        .max_h(px(RESULTS_MAX_HEIGHT))
-                        .child(content)
-                } else {
-                    container.h(px(RESULTS_MAX_HEIGHT)).child(content)
-                })
+                launcher.child(container.child(div().size_full().child(content)))
             })
             .when(!search_mode && !inline_mode, |launcher| {
                 launcher.child(plugin_list(
@@ -1333,10 +1792,76 @@ impl Render for Launcher {
                     list_items,
                     list_selected,
                     query,
-                    muted_fg,
+                    placeholder_color,
                 ))
             })
+            // 设计稿 04：内联工具自带状态栏，启动器的不再叠加（避免双底栏）。
+            .when(!inline_mode, |launcher| {
+                launcher.child(launcher_status_bar(&t, search_mode, inline_mode))
+            })
     }
+}
+
+/// 底部状态栏（36 高）：左可用快捷键，右版本号。
+/// 设计稿 `03`：纯文字提示（无键帽底），三级墨色 #8E8A83，上下 1px 分隔线只有上边线。
+fn launcher_status_bar(t: &Theme, search_mode: bool, inline_mode: bool) -> impl IntoElement {
+    let hints: &[(&str, &str)] = if inline_mode {
+        &[("esc", "返回启动器")]
+    } else if search_mode {
+        &[("↑↓", "选择"), ("↵", "打开"), ("⌥↵", "独立窗口")]
+    } else {
+        &[("↑↓", "选择"), ("↵", "确认"), ("esc", "返回")]
+    };
+
+    let hint_color = t.foreground_placeholder;
+    let mut left = div().flex().items_center().gap(px(18.0));
+    for (key, label) in hints {
+        left = left.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .text_size(px(11.0))
+                .text_color(hint_color)
+                .child(div().child(*key))
+                .child(div().child(*label)),
+        );
+    }
+
+    div()
+        .h(px(LAUNCHER_STATUS_BAR_HEIGHT))
+        .flex_none()
+        .w_full()
+        .px(px(20.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .border_t_1()
+        .border_color(t.border)
+        .child(left)
+        .child(
+            div()
+                .text_size(px(10.0))
+                .text_color(t.foreground_placeholder)
+                .child(concat!("QINGQI ", env!("CARGO_PKG_VERSION"))),
+        )
+}
+
+/// 键帽：20 高、6px 圆角、hover 底 #EFEBE4（设计稿 esc 徽章实测）。
+fn keycap(label: &str, t: &Theme) -> gpui::Div {
+    div()
+        .h(px(20.0))
+        .min_w(px(20.0))
+        .px(px(8.0))
+        .rounded(px(6.0))
+        .bg(t.surface_hover)
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(11.0))
+        .text_color(t.foreground_placeholder)
+        .child(label.to_string())
 }
 
 fn plugin_list(
@@ -1455,22 +1980,10 @@ fn plugin_list_row(
     index: usize,
     t: &Theme,
 ) -> impl IntoElement {
-    let dark = t.is_dark();
     let item_for_click = item.clone();
-    let hover_bg = t.list_hover;
-    let row_bg = if selected {
-        hover_bg
-    } else {
-        gpui::hsla(0., 0., 0., 0.)
-    };
+    let row_bg = if selected { t.surface } else { t.transparent };
     let title_color = t.foreground;
-    let subtitle_color = t.muted_foreground;
-    let icon_surface = if dark {
-        theme::rgba_with_alpha(t.muted.into(), 0.03)
-    } else {
-        theme::rgba_with_alpha(t.list.into(), 0.78)
-    };
-    let icon_border = theme::rgba_with_alpha(t.border.into(), if dark { 0.04 } else { 0.72 });
+    let subtitle_color = t.foreground_placeholder;
 
     let hover_handle = handle.clone();
     let click_handle = handle;
@@ -1480,9 +1993,11 @@ fn plugin_list_row(
         .h(px(ROW_HEIGHT))
         .flex_none()
         .w_full()
-        .px(px(14.0))
-        .rounded(px(12.0))
+        .pl(px(16.0))
+        .pr(px(10.0))
+        .rounded(px(8.0))
         .bg(row_bg)
+        .relative()
         .cursor_pointer()
         .on_hover(move |is_hovered, _window, cx| {
             if *is_hovered {
@@ -1531,28 +2046,36 @@ fn plugin_list_row(
         })
         .flex()
         .items_center()
-        .gap(px(12.0))
+        .gap(px(10.0))
+        .when(selected, |row| {
+            row.child(
+                div()
+                    .absolute()
+                    .left(px(8.0))
+                    .top(px(19.0))
+                    .bottom(px(19.0))
+                    .w(px(2.5))
+                    .rounded(px(1.25))
+                    .bg(t.accent),
+            )
+        })
         .child({
             let icon = item.icon.clone();
             div()
-                .size(px(36.0))
+                .size(px(24.0))
                 .flex_none()
-                .rounded(px(10.0))
-                .bg(icon_surface)
-                .border_1()
-                .border_color(icon_border)
                 .flex()
                 .items_center()
                 .justify_center()
                 .child(if icon.is_empty() {
                     div()
-                        .text_size(px(15.0))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(t.foreground)
+                        .text_size(px(12.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(t.muted_foreground)
                         .child("↗")
                         .into_any_element()
                 } else {
-                    ui::icon_element(icon.as_str(), t.foreground.into(), 28.0).into_any_element()
+                    ui::icon_element(icon.as_str(), t.foreground.into(), 18.0).into_any_element()
                 })
                 .into_any_element()
         })
@@ -1562,7 +2085,7 @@ fn plugin_list_row(
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(px(1.0))
                 .child(
                     div()
                         .text_size(px(14.0))
@@ -1576,6 +2099,7 @@ fn plugin_list_row(
                         .text_size(px(12.0))
                         .line_height(px(17.0))
                         .text_color(subtitle_color)
+                        .truncate()
                         .child(item.subtitle.clone()),
                 ),
         )
@@ -1615,29 +2139,28 @@ fn result_row(
     selected: bool,
     index: usize,
     t: &Theme,
+    mode_labels: &HashMap<String, &'static str>,
 ) -> impl IntoElement {
-    let dark = t.is_dark();
     let item_for_click = item.clone();
-    let hover_bg = t.list_hover;
 
-    // 选中时轻量效果 = 当前 hover 的灰底
-    let row_bg = if selected {
-        hover_bg
-    } else {
-        gpui::hsla(0., 0., 0., 0.)
-    };
-    // 图标表面/边框在选中时不变
-    let icon_surface = if dark {
-        theme::rgba_with_alpha(t.muted.into(), 0.03)
-    } else {
-        theme::rgba_with_alpha(t.list.into(), 0.78)
-    };
-    let icon_border = theme::rgba_with_alpha(t.border.into(), if dark { 0.04 } else { 0.72 });
+    // 选中 = 卡片底 + 1px 细描边 + 左侧 2.5px 青瓷竖线（设计稿 `03` 实测：
+    // 条宽 2.5、高 22、距卡片左缘 10，垂直居中）。
+    let row_bg = if selected { t.surface } else { t.transparent };
+    let row_border = if selected { t.border } else { t.transparent };
+    let accent_bar = t.accent;
 
-    let (badge_label, badge_bg, badge_fg) = result_badge(&item, t);
+    let badge_label = match item.kind {
+        CommandKind::App => "应用",
+        CommandKind::DynamicAction => "动作",
+        CommandKind::Plugin => mode_labels
+            .get(item.plugin_id.as_str())
+            .copied()
+            .unwrap_or("窗口"),
+    };
 
     let title_color = t.foreground;
-    let subtitle_color = t.muted_foreground;
+    // 设计稿副标题用 ink-tertiary #8E8A83（暖灰），不是 ink-secondary。
+    let subtitle_color = t.foreground_placeholder;
 
     let hover_handle = handle.clone();
     let click_handle = handle;
@@ -1647,10 +2170,14 @@ fn result_row(
         .h(px(ROW_HEIGHT))
         .flex_none()
         .w_full()
-        .px(px(14.0))
-        .rounded(px(12.0))
+        .pl(px(16.0))
+        .pr(px(10.0))
+        .rounded(px(8.0))
         .bg(row_bg)
+        .border_1()
+        .border_color(row_border)
         .cursor_pointer()
+        .relative()
         .on_hover(move |is_hovered, _window, cx| {
             if *is_hovered {
                 if let Some(ref handle) = hover_handle {
@@ -1681,20 +2208,27 @@ fn result_row(
         })
         .flex()
         .items_center()
-        .gap(px(12.0))
-        .child(launcher_icon(
-            &item,
-            icon_surface,
-            icon_border,
-            launcher_icon_tint(&item.plugin_id, t),
-        ))
+        .gap(px(10.0))
+        .when(selected, |row| {
+            row.child(
+                div()
+                    .absolute()
+                    .left(px(8.0))
+                    .top(px(19.0))
+                    .bottom(px(19.0))
+                    .w(px(2.5))
+                    .rounded(px(1.25))
+                    .bg(accent_bar),
+            )
+        })
+        .child(launcher_icon(&item, t))
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(px(1.0))
                 .child(
                     div()
                         .text_size(px(14.0))
@@ -1708,85 +2242,51 @@ fn result_row(
                         .text_size(px(12.0))
                         .line_height(px(17.0))
                         .text_color(subtitle_color)
+                        .truncate()
                         .child(item.subtitle.clone()),
                 ),
         )
-        .when(!badge_label.is_empty(), |row| {
-            row.child(
-                div()
-                    .h(px(22.0))
-                    .px(px(12.0))
-                    .rounded(px(20.0))
-                    .bg(badge_bg)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(11.0))
-                    .text_color(badge_fg)
-                    .child(badge_label),
-            )
-        })
+        .child(
+            // 徽章：设计稿选中/未选中同款 —— hover 底 #EFEBE4 + 三级墨色文字。
+            div()
+                .h(px(20.0))
+                .px(px(8.0))
+                .flex_none()
+                .rounded(px(6.0))
+                .bg(t.surface_hover)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(11.0))
+                .text_color(t.foreground_placeholder)
+                .child(badge_label),
+        )
 }
 
-fn launcher_icon(
-    item: &Command,
-    surface: gpui::Hsla,
-    border: gpui::Hsla,
-    tint: gpui::Rgba,
-) -> impl IntoElement {
+fn launcher_icon(item: &Command, t: &Theme) -> impl IntoElement {
     let icon = item.icon.clone();
     let label = launcher_icon_label(item);
+    // 设计稿实测：行图标用主墨色 #1A1A1A，不允许插件专属色（设计稿 §7）。
+    let tint = t.foreground;
 
     div()
-        .size(px(36.0))
+        .size(px(24.0))
         .flex_none()
-        .rounded(px(10.0))
-        .bg(surface)
-        .border_1()
-        .border_color(border)
         .flex()
         .items_center()
         .justify_center()
         .child({
             if icon.is_empty() {
                 div()
-                    .text_size(px(10.0))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_size(px(11.0))
+                    .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(tint)
                     .child(label)
                     .into_any_element()
             } else {
-                qingqi_ui::ui::icon_element(&icon, tint, 28.0)
-                    .into_any_element()
+                qingqi_ui::ui::icon_element(&icon, tint.into(), 18.0).into_any_element()
             }
         })
-}
-
-fn launcher_icon_tint(plugin_id: &str, t: &Theme) -> gpui::Rgba {
-    let dark = t.is_dark();
-    if dark {
-        match plugin_id {
-            "api-debugger" => gpui::rgb(0xc8b8ff),
-            "clipboard" => gpui::rgb(0x88dd88),
-            "http-capture" => gpui::rgb(0xff8888),
-            "image-compress" => gpui::rgb(0xffcc44),
-            "json-parser" => gpui::rgb(0xaaccff),
-            "ftp-sftp-ssh-client" => gpui::rgb(0x88ddff),
-            "system-settings" => gpui::rgb(0xaaccff),
-            _ => t.blue.into(),
-        }
-    } else {
-        match plugin_id {
-            "api-debugger" => gpui::rgb(0x6b4fcf),
-            "clipboard" => gpui::rgb(0x55aa55),
-            "http-capture" => gpui::rgb(0xcc6666),
-            "image-compress" => gpui::rgb(0xccaa33),
-            "json-parser" => gpui::rgb(0x6688cc),
-            "ftp-sftp-ssh-client" => gpui::rgb(0x5599cc),
-            "system-settings" => gpui::rgb(0x6688cc),
-            _ => t.blue.into(),
-        }
-    }
 }
 
 fn launcher_icon_label(item: &Command) -> &'static str {
@@ -1872,25 +2372,5 @@ fn log_slow_launcher_interaction(step: &'static str, started: Instant, fields: &
     let duration_ms = started.elapsed().as_millis() as u64;
     if duration_ms >= 16 {
         tracing::warn!(step, duration_ms, ?fields, "slow launcher interaction");
-    }
-}
-
-fn result_badge(item: &Command, t: &Theme) -> (String, gpui::Hsla, gpui::Hsla) {
-    let dark = t.is_dark();
-    let tag_bg = t.muted;
-    let tag_fg = t.muted_foreground;
-
-    match item.kind {
-        CommandKind::App => (String::from("应用"), tag_bg, tag_fg),
-        CommandKind::DynamicAction => (
-            String::from("动作"),
-            theme::rgba_with_alpha(t.blue.into(), if dark { 0.12 } else { 0.08 }),
-            t.blue,
-        ),
-        CommandKind::Plugin => match item.plugin_id.as_str() {
-            "system-settings" => (String::from("系统"), tag_bg, tag_fg),
-            "about" => (String::from("关于"), tag_bg, tag_fg),
-            _ => (String::from("工具"), tag_bg, tag_fg),
-        },
     }
 }

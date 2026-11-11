@@ -2,8 +2,6 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
-const AUTOSTART_KEY: &str = "Qingqi";
-
 /// Get the current executable path.
 fn exe_path() -> Result<PathBuf> {
     std::env::current_exe().context("cannot locate current executable")
@@ -14,16 +12,17 @@ fn exe_path() -> Result<PathBuf> {
 #[cfg(target_os = "windows")]
 mod win {
     use super::*;
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStrExt;
     use ::windows::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
-        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
-        RegSetValueExW, REG_SAM_FLAGS,
+        HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS,
+        REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
+        RegSetValueExW,
     };
     use ::windows::core::PCWSTR;
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStrExt;
 
     const RUN_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const AUTOSTART_KEY: &str = "Qingqi";
 
     fn to_wstr(s: &str) -> Vec<u16> {
         OsString::from(s)

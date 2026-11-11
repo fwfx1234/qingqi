@@ -27,6 +27,7 @@ pub struct Input {
     disabled: Option<bool>,
     bordered: bool,
     focus_bordered: bool,
+    shell: bool,
     size: Size,
     on_submit: Option<Arc<dyn Fn(&str, &mut Window, &mut Context<InputState>)>>,
     on_blur: Option<Arc<dyn Fn(&mut Window, &mut Context<InputState>)>>,
@@ -46,6 +47,7 @@ impl Input {
             disabled: None,
             bordered: true,
             focus_bordered: true,
+            shell: false,
             size: Size::Medium,
             on_submit: None,
             on_blur: None,
@@ -97,6 +99,18 @@ impl Input {
 
     pub fn focus_bordered(mut self, bordered: bool) -> Self {
         self.focus_bordered = bordered;
+        self
+    }
+
+    /// 套一层「品牌底 + 细边框 + 固定高度」的外壳，内部输入本身无边框。
+    ///
+    /// 收敛各插件手写的 `div().h(..).rounded(..).bg(..).border_1()` + `Input.appearance(false)`：
+    /// 外壳、内边距、圆角、底色都由 `ui::input_shell` 统一。
+    pub fn shell(mut self) -> Self {
+        self.shell = true;
+        self.appearance = false;
+        self.bordered = false;
+        self.focus_bordered = false;
         self
     }
 
@@ -213,7 +227,7 @@ impl RenderOnce for Input {
             size_height
         };
 
-        div()
+        let base = div()
             .id(("input", self.state.entity_id()))
             .key_context(super::CONTEXT)
             .track_focus(&focus_handle)
@@ -327,7 +341,14 @@ impl RenderOnce for Input {
             })
             .when_some(self.suffix, |this, suffix| this.child(suffix))
             .when_some(search_panel, |this, panel| this.child(panel))
-            .refine_style(&self.style)
+            .refine_style(&self.style);
+
+        if !self.shell {
+            return base.into_any_element();
+        }
+        crate::ui::input_shell(size_height, cx)
+            .child(base)
+            .into_any_element()
     }
 }
 

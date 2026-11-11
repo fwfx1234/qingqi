@@ -3,12 +3,11 @@
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use qingqi_ui::icon;
-use qingqi_ui::layer::context_menu::ContextMenuExt;
 
-use super::file_context_menu;
 use super::virtual_list;
 use qingqi_plugin::plugin_spec::PluginAccent;
 use qingqi_ui::components::input::{Input, InputState};
+use qingqi_ui::ui::patterns::FilePanel;
 use qingqi_ui::{theme, ui};
 
 use crate::model::SessionId;
@@ -55,18 +54,24 @@ pub fn render_file_tree(
         .on_drop(cx.listener(|view, paths: &ExternalPaths, _, cx| {
             view.upload_local_paths(paths.paths(), cx);
         }))
-        .child(render_toolbar(
-            path_input,
-            follow_terminal,
-            can_follow_terminal,
-            cx,
-        ))
-        .child(render_list_header(&*cx))
-        .child(render_entry_list(tree, tree_id, list_scroll, handle, &*cx))
+        // 骨架（路径栏 / 列头 / 列表区）由 `FilePanel` 提供，
+        // 拖放与固定宽度这类"这个面板特有"的行为留在外层。
+        .child(
+            FilePanel::new(("ssh-file-panel", tree_id))
+                .path(path_slot(path_input))
+                .toolbar(render_toolbar_actions(
+                    follow_terminal,
+                    can_follow_terminal,
+                    cx,
+                ))
+                .header(render_list_header(&*cx))
+                .body(render_entry_list(tree, tree_id, list_scroll, handle, &*cx))
+                .render(cx),
+        )
 }
 
-fn render_toolbar(
-    path_input: Entity<InputState>,
+/// 路径栏右侧的两个动作（"跟随终端" / "跳转"）。
+fn render_toolbar_actions(
     follow_terminal: bool,
     can_follow_terminal: bool,
     cx: &mut Context<super::SshView>,
@@ -77,15 +82,9 @@ fn render_toolbar(
     let hover_text = ui::text_primary(cx);
 
     div()
-        .h(px(36.0))
         .flex()
         .items_center()
-        .px_3()
         .gap(px(6.0))
-        .border_b_1()
-        .border_color(ui::border_light(cx))
-        .bg(ui::bg_surface(cx))
-        .child(path_slot(path_input))
         .when(can_follow_terminal, |el| {
             el.child(
                 div()
@@ -247,21 +246,22 @@ fn render_entry_list(
 }
 
 /// 文件列表唯一右键菜单入口，避免父子元素重复挂载导致菜单叠影。
+///
+/// 菜单内容与位置都写进视图状态，由 `SshView::build_layers` 统一声明；
+/// 行内的右键处理器会 `stop_propagation`，所以点中行时这里不会触发。
 fn file_list_shell(handle: Entity<super::SshView>, child: impl IntoElement) -> impl IntoElement {
-    let menu_handle = handle.clone();
     div()
         .id("ssh-file-list-area")
         .flex_1()
         .min_h(px(0.0))
         .on_mouse_down(MouseButton::Right, {
             let h = handle.clone();
-            move |_, _, cx| {
-                h.update(cx, |view, _| view.set_file_context_target(None));
+            move |event: &MouseDownEvent, _, cx| {
+                let position = event.position;
+                h.update(cx, |view, cx| {
+                    view.open_file_context_menu(None, position, cx);
+                });
             }
-        })
-        .context_menu(move |menu, _window, cx| {
-            let target = menu_handle.update(cx, |view, _| view.take_file_context_target());
-            file_context_menu::build(menu, target, menu_handle.clone())
         })
         .child(child)
 }
@@ -302,9 +302,10 @@ fn file_row(
         .on_mouse_down(MouseButton::Right, {
             let entry = entry_for_menu.clone();
             let h = handle.clone();
-            move |_, _, cx| {
-                h.update(cx, |view, _| {
-                    view.set_file_context_target(Some(entry.clone()));
+            move |event: &MouseDownEvent, _, cx| {
+                let position = event.position;
+                h.update(cx, |view, cx| {
+                    view.open_file_context_menu(Some(entry.clone()), position, cx);
                 });
                 cx.stop_propagation();
             }

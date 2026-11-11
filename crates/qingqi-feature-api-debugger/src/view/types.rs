@@ -119,12 +119,7 @@ impl KvEditor {
         }
     }
 
-    pub fn adjust_row_count(
-        &mut self,
-        window: &mut Window,
-        cx: &mut App,
-        rows: &[KeyValueRow],
-    ) {
+    pub fn adjust_row_count(&mut self, window: &mut Window, cx: &mut App, rows: &[KeyValueRow]) {
         while self.rows.len() > rows.len() {
             self.rows.pop();
         }

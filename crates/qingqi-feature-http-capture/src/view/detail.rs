@@ -1,8 +1,6 @@
 //! 详情面板分区渲染：时序、头部、正文、概览。
 
-use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
-};
+use gpui::{App, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 use qingqi_ui::{theme, ui};
 
 use super::*;
@@ -256,9 +254,11 @@ pub(super) fn render_composer_response(
                                 .text_size(px(10.0))
                                 .font_family(ui::font_mono())
                                 .text_color(ui::text_secondary(cx))
-                                .children(resp_headers.iter().map(|(k, v)| {
-                                    div().child(format!("{k}: {v}"))
-                                })),
+                                .children(
+                                    resp_headers
+                                        .iter()
+                                        .map(|(k, v)| div().child(format!("{k}: {v}"))),
+                                ),
                         ),
                 )
                 .child(
@@ -275,9 +275,9 @@ pub(super) fn render_composer_response(
                                 .text_size(px(11.0))
                                 .font_family(ui::font_mono())
                                 .text_color(ui::text_primary(cx))
-                                .children(resp_body.lines().map(|line| {
-                                    div().child(line.to_string())
-                                })),
+                                .children(
+                                    resp_body.lines().map(|line| div().child(line.to_string())),
+                                ),
                         ),
                 )
                 .into_any_element()

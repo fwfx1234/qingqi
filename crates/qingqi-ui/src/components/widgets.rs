@@ -2,9 +2,8 @@
 //! — migrated APIs from vendor/qingqi-ui with local minimal implementations.
 
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
-    Styled, Window, div, prelude::*, px,
-    relative,
+    AnyElement, App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window,
+    div, prelude::*, px, relative,
 };
 
 use super::styled::Size;
@@ -17,6 +16,8 @@ pub struct Tag {
     label: Option<SharedString>,
     variant: TagVariant,
     size: Size,
+    height: Option<Pixels>,
+    dot: Option<gpui::Hsla>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -36,6 +37,8 @@ impl Tag {
             label: None,
             variant: TagVariant::Primary,
             size: Size::Medium,
+            height: None,
+            dot: None,
         }
     }
     pub fn primary() -> Self {
@@ -64,6 +67,18 @@ impl Tag {
         self.size = Size::Small;
         self
     }
+
+    /// 自定义高度（默认 24，`small()` 是 20）。状态 pill 常需要 18–22。
+    pub fn size(mut self, height: Pixels) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// 标签左侧的状态圆点（运行中 / 失败 / 已连接）。
+    pub fn dot(mut self, color: gpui::Hsla) -> Self {
+        self.dot = Some(color);
+        self
+    }
     pub fn child(mut self, s: impl Into<SharedString>) -> Self {
         self.label = Some(s.into());
         self
@@ -80,11 +95,11 @@ impl RenderOnce for Tag {
             TagVariant::Danger => (cx.theme().danger(), cx.theme().danger_foreground()),
             TagVariant::Secondary => (cx.theme().secondary(), cx.theme().secondary_foreground()),
         };
-        let h = if self.size == Size::Small {
+        let h = self.height.unwrap_or(if self.size == Size::Small {
             px(20.)
         } else {
             px(24.)
-        };
+        });
         div()
             .flex()
             .items_center()
@@ -95,6 +110,9 @@ impl RenderOnce for Tag {
             .bg(bg)
             .text_color(fg)
             .text_size(px(11.))
+            .when_some(self.dot, |this, dot| {
+                this.child(div().size(px(6.)).flex_none().rounded_full().bg(dot))
+            })
             .children(self.label)
     }
 }
@@ -207,37 +225,6 @@ impl RenderOnce for Progress {
             .bg(track_bg)
             .overflow_hidden()
             .child(div().h_full().w(relative(self.value / 100.0)).bg(bar_bg))
-    }
-}
-
-// ── DropdownMenu ───────────────────────────────────────────────────────
-
-#[derive(IntoElement)]
-pub struct DropdownMenu {
-    items: Vec<gpui::AnyElement>,
-}
-
-impl DropdownMenu {
-    pub fn new() -> Self {
-        Self { items: Vec::new() }
-    }
-    pub fn item(mut self, item: impl IntoElement) -> Self {
-        self.items.push(item.into_any_element());
-        self
-    }
-    pub fn popup_item(
-        mut self,
-        item: impl Into<crate::layer::context_menu::PopupMenuItem>,
-    ) -> Self {
-        // Store raw AnyElement for simplicity
-        self.items.push(item.into().into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for DropdownMenu {
-    fn render(self, _: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div().flex().flex_col().children(self.items)
     }
 }
 

@@ -18,22 +18,22 @@ pub fn manifest() -> Manifest {
             .into_iter()
             .map(Into::into)
             .collect(),
-        icon: IconRef::asset("icons/shield-eye.svg"),
+        icon: IconRef::asset("icons/shield.svg"),
         prefixes: vec!["privacy".into(), "peeping".into()],
         mode: PluginWindowMode::Window,
-        window: WindowSpec::fixed_topmost(420.0, 320.0),
+        window: WindowSpec::fixed_topmost(420.0, 352.0),
         category: PluginCategory::Tool,
         status: PluginStatus::Ready,
         background: false,
         dynamic_commands: false,
         has_settings: false,
         visual: Some(PluginVisualSpec {
-            icon: IconRef::asset("icons/shield-eye.svg"),
+            icon: IconRef::asset("icons/shield.svg"),
             accent: PluginAccent::Slate,
             category: PluginCategory::Tool,
             status: PluginStatus::Ready,
             mode: PluginWindowMode::Window,
-            window: WindowSpec::fixed_topmost(420.0, 320.0),
+            window: WindowSpec::fixed_topmost(420.0, 352.0),
         }),
         stats: Some(PluginStats {
             primary: "全屏遮盖".into(),

@@ -23,7 +23,12 @@ impl ComposedRequest {
     }
 
     /// Create a ComposedRequest from a captured exchange
-    pub fn from_captured(req_headers: &[(String, String)], method: &str, url: &str, body: &str) -> Self {
+    pub fn from_captured(
+        req_headers: &[(String, String)],
+        method: &str,
+        url: &str,
+        body: &str,
+    ) -> Self {
         Self {
             method: method.to_string(),
             url: url.to_string(),
@@ -80,7 +85,8 @@ impl RequestComposer {
 
         let resp = req.send()?;
         let status = resp.status().as_u16();
-        let headers: Vec<(String, String)> = resp.headers()
+        let headers: Vec<(String, String)> = resp
+            .headers()
             .iter()
             .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string()))
             .collect();

@@ -5,9 +5,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::model::{
-    ApiEnvironment, BodyMode, HttpMethod,
-};
+use crate::model::{ApiEnvironment, BodyMode, HttpMethod};
 use crate::variable_service;
 
 use super::*;

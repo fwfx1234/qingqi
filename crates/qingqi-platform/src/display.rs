@@ -173,13 +173,13 @@ mod macos {
 
     type CGDisplayModeRef = *const c_void;
     type CFStringRef = *const c_void;
-    type io_object_t = u32;
-    type io_service_t = u32;
+    type IoObjectT = u32;
+    type IoServiceT = u32;
     type CFTypeRef = *const c_void;
 
     const K_CG_NULL_DISPLAY_ID: CGDirectDisplayID = 0;
-    const kCFStringEncodingUTF8: u32 = 0x08000100;
-    const kCFAllocatorDefault: *const c_void = std::ptr::null();
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x08000100;
+    const K_CF_ALLOCATOR_DEFAULT: *const c_void = std::ptr::null();
 
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
@@ -210,7 +210,7 @@ mod macos {
         fn CGDisplayModeGetWidth(mode: CGDisplayModeRef) -> isize;
         fn CGDisplayModeGetHeight(mode: CGDisplayModeRef) -> isize;
         fn CGDisplayModeGetRefreshRate(mode: CGDisplayModeRef) -> f64;
-        fn CGDisplayIOServicePort(display: CGDirectDisplayID) -> io_service_t;
+        fn CGDisplayIOServicePort(display: CGDirectDisplayID) -> IoServiceT;
         fn CGDisplayVendorNumber(display: CGDirectDisplayID) -> u32;
         fn CGDisplayModelNumber(display: CGDirectDisplayID) -> u32;
         fn CGDisplaySerialNumber(display: CGDirectDisplayID) -> u32;
@@ -230,7 +230,7 @@ mod macos {
         ) -> bool;
         fn CFSTR(theString: *const i8) -> CFStringRef;
         fn IORegistryEntryCreateCFProperty(
-            entry: io_service_t,
+            entry: IoServiceT,
             key: CFStringRef,
             allocator: *const c_void,
             options: u32,
@@ -239,7 +239,7 @@ mod macos {
 
     #[link(name = "IOKit", kind = "framework")]
     unsafe extern "C" {
-        fn IOObjectRelease(object: io_object_t) -> i32;
+        fn IOObjectRelease(object: IoObjectT) -> i32;
     }
 
     pub fn display_id_containing_mouse() -> Option<CGDirectDisplayID> {
@@ -346,7 +346,7 @@ mod macos {
                 let cf_name = IORegistryEntryCreateCFProperty(
                     service,
                     CFSTR(key.as_ptr()),
-                    kCFAllocatorDefault,
+                    K_CF_ALLOCATOR_DEFAULT,
                     0,
                 );
                 if !cf_name.is_null() {
@@ -357,7 +357,7 @@ mod macos {
                             cf_name as CFStringRef,
                             buf.as_mut_ptr() as *mut i8,
                             buf.len() as isize,
-                            kCFStringEncodingUTF8,
+                            K_CF_STRING_ENCODING_UTF8,
                         );
                         if let Ok(s) = std::str::from_utf8(&buf) {
                             name = s.trim_end_matches('\0').to_string();

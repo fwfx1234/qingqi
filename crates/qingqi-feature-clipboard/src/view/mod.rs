@@ -10,12 +10,8 @@ use gpui::{
     Window, div, img, px,
 };
 
-use qingqi_ui::components::button::{Button, ButtonCustomVariant, ButtonVariants};
 use qingqi_ui::components::input::{Input, InputState};
-use qingqi_ui::components::styled::Sizable;
-use qingqi_ui::components::styled::Size as ComponentSize;
 use qingqi_ui::components::theme::Theme;
-use qingqi_ui::icon;
 
 use crate::{
     history_store::{self, ClipboardConfig, ClipboardRecord},
@@ -27,9 +23,8 @@ use qingqi_ui::{theme, ui};
 mod aux_windows;
 mod history;
 mod settings;
-mod shared;
 
-use history::{history_page, keyboard_filters, preview_panel, search_field};
+use history::{history_filter_row, history_page, keyboard_filters, preview_panel};
 use settings::format_ignore_patterns;
 
 const HISTORY_PAGE_SIZE: usize = 120;
@@ -1008,47 +1003,20 @@ impl Render for ClipboardView {
         };
         let selected_record = self.items.get(self.selected).cloned();
 
-        let gear_handle = handle.clone();
-        let gear_button = Button::new("clipboard-open-settings")
-            .icon(icon!(settings).color(t.muted_foreground))
-            .tooltip("设置")
-            .with_size(ComponentSize::Size(px(28.0)))
-            .custom(
-                ButtonCustomVariant::new(cx)
-                    .color(t.transparent)
-                    .foreground(t.muted_foreground)
-                    .hover(t.list_hover)
-                    .active(t.secondary_active),
-            )
-            .on_click(move |_, _, cx| {
-                cx.update_entity(&gear_handle, |panel, cx| {
-                    panel.open_app_settings(cx);
-                });
-            });
+        // 设计稿 08：外壳提供标题栏（图标+标题+设置）与状态栏；
+        // 内容区 = 全宽筛选行（文字 Tab + 右侧搜索）/ 左列表 / 右预览。
+        let filter_row =
+            history_filter_row(handle.clone(), current_filter, query_input.clone(), app);
 
-        // Left panel header row
-        let left_header = div()
-            .h(px(38.0))
-            .pl(px(12.0))
-            .pr(px(8.0))
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .bg(ui::glass::bar(app))
-            .border_b_1()
-            .border_color(ui::glass::divider(app))
-            .child(qingqi_ui::ui::traffic_light::macos_traffic_lights())
-            .child(search_field(query_input, app).flex_1())
-            .child(gear_button);
-
-        // Left panel
+        // Left panel（列表）
         let left_panel = div()
             .w(px(410.0))
             .min_w(px(410.0))
-            .h_full()
+            .flex_none()
+            .min_h(px(0.0))
             .flex()
             .flex_col()
-            .bg(ui::glass::sidebar(app))
+            .bg(t.background)
             .border_r_1()
             .border_color(ui::glass::border(app));
 
@@ -1058,7 +1026,7 @@ impl Render for ClipboardView {
             left_panel
         };
 
-        let left_panel = left_panel.child(left_header).child(history_page(
+        let left_panel = left_panel.child(history_page(
             handle.clone(),
             items,
             selected,
@@ -1068,14 +1036,14 @@ impl Render for ClipboardView {
             app,
         ));
 
-        // Right panel — 玻璃色而不是不透明的 t.list，否则右半边会把窗口模糊盖死。
+        // Right panel — 预览（实底，窗口内不套玻璃，见设计 §4）。
         let right_panel = div()
             .flex_1()
             .min_w(px(0.0))
-            .h_full()
+            .min_h(px(0.0))
             .flex()
             .flex_col()
-            .bg(ui::glass::panel(app))
+            .bg(t.background)
             .child(preview_panel(
                 selected_record,
                 preview_input,
@@ -1087,17 +1055,34 @@ impl Render for ClipboardView {
         div()
             .size_full()
             .flex()
-            .bg(gpui::Hsla {
-                h: 0.0,
-                s: 0.0,
-                l: 0.0,
-                a: 0.0,
-            })
+            .flex_col()
+            .bg(t.background)
             .text_color(t.foreground)
             .font_family(ui::font_ui())
             .capture_key_down(cx.listener(Self::handle_panel_key))
-            .child(left_panel)
-            .child(right_panel)
+            .child(filter_row)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .child(left_panel)
+                    .child(right_panel),
+            )
+            // 底部状态栏（26）：左状态文本（与原状态栏一致）。
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(26.0))
+                    .px(px(16.0))
+                    .flex()
+                    .items_center()
+                    .border_t_1()
+                    .border_color(ui::glass::border(app))
+                    .text_size(px(11.0))
+                    .text_color(t.foreground_placeholder)
+                    .child(self.status_text()),
+            )
             .into_any_element()
     }
 }

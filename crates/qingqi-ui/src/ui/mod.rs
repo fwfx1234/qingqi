@@ -1,16 +1,25 @@
 pub mod components;
 pub mod glass;
+pub mod interaction;
+pub mod motion;
+pub mod patterns;
+pub mod plugin_shell;
 pub mod traffic_light;
 mod window_chrome;
 
+pub use plugin_shell::{
+    PluginShellConfig, TRAFFIC_LIGHT_WIDTH, plugin_shell, plugin_status_bar, plugin_title_bar,
+    title_action, title_action_icon,
+};
 pub use window_chrome::{
     WindowChromeConfig, WindowChromeMetrics, WindowChromeMode, WindowChromeStyle,
     WindowChromeTitlebarSlotAlignment, popup_window_chrome, popup_window_chrome_with_titlebar_slot,
+    window_control_buttons,
 };
 
 use gpui::{
-    App, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, hsla, img, px, rgb, svg,
+    App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, hsla, img, px, svg,
 };
 
 use crate::{assets, theme};
@@ -96,12 +105,9 @@ pub fn accent_soft(accent: PluginAccent) -> gpui::Rgba {
     theme::accent_soft(accent)
 }
 
-pub fn category_tint(category: PluginCategory) -> gpui::Rgba {
-    match category {
-        PluginCategory::Tool => rgb(0xe0f2fe),
-        PluginCategory::System => rgb(0xf3e8ff),
-        PluginCategory::About => rgb(0xfef3c7),
-    }
+pub fn category_tint(_category: PluginCategory) -> gpui::Rgba {
+    // 设计稿 §2：不为插件分类配专属色，统一用强调色底纹。
+    crate::token::Token::light().accent_tint.into()
 }
 
 pub fn status_color(status: PluginStatus, cx: &App) -> gpui::Hsla {
@@ -259,6 +265,22 @@ pub fn icon_tile(icon: &str, accent: PluginAccent, size_px: f32) -> impl IntoEle
         .child(icon_element(icon, accent_rgba, size_px * 0.52))
 }
 
+/// 输入框外壳：品牌底 + 细边框 + 固定高度，内部放一个无边框的 `Input`。
+///
+/// 与 [`text_input_shell`] 的区别：这个是**真输入框的容器**（`Input::shell()` 内部用它），
+/// `text_input_shell` 是只读展示用的假壳。
+pub fn input_shell(height: Pixels, cx: &App) -> Div {
+    div()
+        .h(height)
+        .rounded(theme::radius_md())
+        .bg(bg_subtle(cx))
+        .border_1()
+        .border_color(border_light(cx))
+        .px_2()
+        .flex()
+        .items_center()
+}
+
 pub fn text_input_shell(
     value: impl Into<SharedString>,
     placeholder: impl Into<SharedString>,
@@ -372,20 +394,12 @@ pub fn category_pill(
 }
 
 pub fn row_card(selected: bool, cx: &App) -> gpui::Div {
-    let selected_border: gpui::Hsla = rgb(0xbfdbfe).into();
+    let t = crate::token::tokens(cx);
     div()
-        .rounded(theme::radius_md())
-        .bg(if selected {
-            rgb(0xeff6ff).into()
-        } else {
-            bg_surface(cx)
-        })
+        .rounded(theme::radius_lg())
+        .bg(if selected { t.accent_tint } else { t.surface })
         .border_1()
-        .border_color(if selected {
-            selected_border
-        } else {
-            border_light(cx)
-        })
+        .border_color(if selected { t.accent } else { t.border })
 }
 
 /// 内联插件（渲染在启动器玻璃面板里的整页视图）的底色。

@@ -15,6 +15,10 @@ const ASSETS_DIR: &str = "assets";
 
 const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
     (
+        "fx/glow.svg",
+        include_bytes!("../../qingqi/assets/fx/glow.svg"),
+    ),
+    (
         "app-icon.svg",
         include_bytes!("../../qingqi/assets/app-icon.svg"),
     ),
@@ -91,12 +95,16 @@ const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../qingqi/assets/icons/json.svg"),
     ),
     (
-        "icons/qr.svg",
-        include_bytes!("../../qingqi/assets/icons/qr.svg"),
+        "icons/link.svg",
+        include_bytes!("../../qingqi/assets/icons/link.svg"),
     ),
     (
-        "icons/remote.svg",
-        include_bytes!("../../qingqi/assets/icons/remote.svg"),
+        "icons/text.svg",
+        include_bytes!("../../qingqi/assets/icons/text.svg"),
+    ),
+    (
+        "icons/qr.svg",
+        include_bytes!("../../qingqi/assets/icons/qr.svg"),
     ),
     (
         "icons/school.svg",
@@ -107,8 +115,36 @@ const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../qingqi/assets/icons/settings.svg"),
     ),
     (
+        "icons/search.svg",
+        include_bytes!("../../qingqi/assets/icons/search.svg"),
+    ),
+    (
         "icons/shield-eye.svg",
         include_bytes!("../../qingqi/assets/icons/shield-eye.svg"),
+    ),
+    (
+        "icons/shield.svg",
+        include_bytes!("../../qingqi/assets/icons/shield.svg"),
+    ),
+    (
+        "icons/display.svg",
+        include_bytes!("../../qingqi/assets/icons/display.svg"),
+    ),
+    (
+        "icons/launcher.svg",
+        include_bytes!("../../qingqi/assets/icons/launcher.svg"),
+    ),
+    (
+        "icons/terminal.svg",
+        include_bytes!("../../qingqi/assets/icons/terminal.svg"),
+    ),
+    (
+        "icons/tray.svg",
+        include_bytes!("../../qingqi/assets/icons/tray.svg"),
+    ),
+    (
+        "icons/zap.svg",
+        include_bytes!("../../qingqi/assets/icons/zap.svg"),
     ),
     (
         "tray-icon.svg",

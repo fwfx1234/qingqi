@@ -28,15 +28,11 @@ impl HttpMethod {
         }
     }
 
+    /// 方法徽章色。设计稿 §7 单强调色：读方法用墨灰，写方法用青瓷。
     pub fn color(&self) -> u32 {
         match self {
-            Self::Get => 0x338855,
-            Self::Post => 0x336699,
-            Self::Put => 0x7b5fff,
-            Self::Patch => 0x997733,
-            Self::Delete => 0x994444,
-            Self::Head => 0x557788,
-            Self::Options => 0x6b5b95,
+            Self::Get | Self::Head | Self::Options => 0x5A6B66,
+            Self::Post | Self::Put | Self::Patch | Self::Delete => 0x3E7C74,
         }
     }
 
@@ -416,7 +412,11 @@ fn format_body_rows(rows: &[KeyValueRow], file_marker: bool) -> String {
                 row.value.clone()
             };
             let pair = format!("{}={value}", row.key);
-            if row.enabled { pair } else { format!("# {pair}") }
+            if row.enabled {
+                pair
+            } else {
+                format!("# {pair}")
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -705,7 +705,7 @@ mod tests {
         let payloads = RequestBody {
             json: String::from("{\"ok\":true}"),
             text: String::from("plain"),
-            xml: String::from("<ok/>") ,
+            xml: String::from("<ok/>"),
             urlencoded: vec![KeyValueRow::new("a", "1")],
             form_data: vec![KeyValueRow::new("file", "/tmp/a")],
             binary_path: String::from("/tmp/raw.bin"),

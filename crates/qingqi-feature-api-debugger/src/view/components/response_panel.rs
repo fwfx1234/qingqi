@@ -1,8 +1,8 @@
 use super::shared::{response_metric, status_badge, transparent_surface};
 use crate::code_gen::CodeLanguage;
 use crate::service::{ApiResponse, HttpHistory, ResponseTab};
-use crate::view::types::content_type_extension;
 use crate::view::ApiDebuggerView;
+use crate::view::types::content_type_extension;
 use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement,
     StatefulInteractiveElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
@@ -11,7 +11,7 @@ use qingqi_ui::components::button::{Button, ButtonVariants};
 use qingqi_ui::components::styled::Sizable;
 use qingqi_ui::components::styled::Size;
 use qingqi_ui::components::theme::Theme;
-use qingqi_ui::{icon, theme, ui, ui::glass, ui::font_mono};
+use qingqi_ui::{icon, theme, ui, ui::font_mono, ui::glass};
 
 pub fn response_panel(
     view: Entity<ApiDebuggerView>,
@@ -36,6 +36,8 @@ pub fn response_panel(
             view.clone(),
             response.content_type.clone(),
             response_text,
+            response.body_bytes.clone(),
+            response.size_bytes,
             cx,
         )
         .into_any_element(),
@@ -146,14 +148,12 @@ fn response_body_view(
     view: Entity<ApiDebuggerView>,
     content_type: String,
     text: String,
+    body_bytes: Option<Vec<u8>>,
+    size_bytes: usize,
     cx: &App,
 ) -> impl IntoElement {
     let binary = is_binary_content_type(&content_type);
-    let is_image = content_type
-        .to_ascii_lowercase()
-        .starts_with("image/");
-    let body_bytes = view.read(cx).response.body_bytes.clone();
-    let size_bytes = view.read(cx).response.size_bytes;
+    let is_image = content_type.to_ascii_lowercase().starts_with("image/");
 
     // Determine which body view to render based on content type
     let body_content: AnyElement = if is_image && body_bytes.is_some() {
@@ -215,11 +215,7 @@ fn response_body_view(
 
 /// Render an inline image preview from raw response bytes.
 /// Writes bytes to a temp file and displays using gpui's img element.
-fn response_image_preview(
-    bytes: Vec<u8>,
-    content_type: String,
-    cx: &App,
-) -> AnyElement {
+fn response_image_preview(bytes: Vec<u8>, content_type: String, cx: &App) -> AnyElement {
     // Write to a temp file for gpui img rendering
     let ext = content_type_extension(&content_type);
     let temp_dir = std::env::temp_dir();
@@ -246,24 +242,21 @@ fn response_image_preview(
         .flex()
         .justify_center()
         .child(
-            div()
-                .max_w(px(800.0))
-                .max_h(px(600.0))
-                .child(
-                    img(temp_path.clone())
-                        .object_fit(ObjectFit::Contain)
-                        .max_w(px(800.0))
-                        .max_h(px(600.0))
-                        .with_fallback(move || {
-                            div()
-                                .p(px(12.0))
-                                .text_size(px(11.0))
-                                .text_color(danger_color)
-                                .child("无法加载图片预览")
-                                .into_any_element()
-                        })
-                        .into_any_element(),
-                ),
+            div().max_w(px(800.0)).max_h(px(600.0)).child(
+                img(temp_path.clone())
+                    .object_fit(ObjectFit::Contain)
+                    .max_w(px(800.0))
+                    .max_h(px(600.0))
+                    .with_fallback(move || {
+                        div()
+                            .p(px(12.0))
+                            .text_size(px(11.0))
+                            .text_color(danger_color)
+                            .child("无法加载图片预览")
+                            .into_any_element()
+                    })
+                    .into_any_element(),
+            ),
         )
         .into_any_element()
 }

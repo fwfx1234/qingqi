@@ -1,7 +1,11 @@
-//! Root view — local replacement for qingqi-ui::Root.
+//! Root view — 窗口根容器。
+//!
+//! 弹层不再通过 Root 的全局状态渲染（旧实现全是空函数体），
+//! 而是由各窗口在自己的 `render` 里挂 [`crate::layer::layer_host`]。
+//! 这个类型只负责背景色、字体与 key context。
 
 use super::theme::ActiveTheme;
-use gpui::{AnyView, App, Context, Hsla, IntoElement, Render, Window, div, prelude::*};
+use gpui::{AnyView, Context, Hsla, IntoElement, Render, Window, div, prelude::*};
 
 /// Root view that wraps the application content.
 pub struct Root {
@@ -29,45 +33,6 @@ impl Root {
     /// window's native blur shows through.
     pub fn set_background(&mut self, color: impl Into<Option<Hsla>>) {
         self.background = color.into();
-    }
-
-    /// Stub: render notification layer (no-op in local implementation).
-    pub fn render_notification_layer(
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> Option<gpui::AnyElement> {
-        None
-    }
-}
-
-/// Extension trait for Window (dialog/sheet/notification stubs).
-pub trait WindowExt: Sized {
-    fn open_dialog<F>(&mut self, cx: &mut App, _build: F)
-    where
-        F: Fn(crate::layer::Dialog, &mut Window, &mut App) -> crate::layer::Dialog + 'static;
-    fn has_active_dialog(&mut self, _cx: &mut App) -> bool {
-        false
-    }
-    fn close_dialog(&mut self, _cx: &mut App) {}
-    fn close_all_dialogs(&mut self, _cx: &mut App) {}
-    fn open_sheet<F>(&mut self, cx: &mut App, _build: F)
-    where
-        F: Fn(crate::layer::Sheet, &mut Window, &mut App) -> crate::layer::Sheet + 'static;
-    fn push_notification(&mut self, _note: impl Into<crate::layer::Notification>, _cx: &mut App) {}
-    fn clear_notifications(&mut self, _cx: &mut App) {}
-    fn remove_notification<T: Sized + 'static>(&mut self, _cx: &mut App) {}
-}
-
-impl WindowExt for Window {
-    fn open_dialog<F>(&mut self, _cx: &mut App, _build: F)
-    where
-        F: Fn(crate::layer::Dialog, &mut Window, &mut App) -> crate::layer::Dialog + 'static,
-    {
-    }
-    fn open_sheet<F>(&mut self, _cx: &mut App, _build: F)
-    where
-        F: Fn(crate::layer::Sheet, &mut Window, &mut App) -> crate::layer::Sheet + 'static,
-    {
     }
 }
 

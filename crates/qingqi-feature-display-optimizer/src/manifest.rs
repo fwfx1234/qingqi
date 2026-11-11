@@ -8,7 +8,7 @@ use qingqi_plugin::{
 };
 
 pub const PLUGIN_ID: &str = "display-optimizer";
-const ICON: &str = "lucide/monitor-up.svg";
+const ICON: &str = "icons/display.svg";
 
 pub fn manifest() -> Manifest {
     Manifest {

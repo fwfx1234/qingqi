@@ -15,6 +15,20 @@ use crate::storage::AppPaths;
 pub type SqlitePool = Pool<SqliteConnectionManager>;
 pub type PooledConnection = r2d2::PooledConnection<SqliteConnectionManager>;
 
+/// 获取连接的最长等待时间。
+///
+/// r2d2 默认 30s，且是**线程阻塞**等待：插件在首帧渲染里同步读库时，一旦
+/// 连接池被占满（并发任务/另一个实例持锁），主线程会静默卡住半分钟以上，
+/// 表现为「点了没反应、窗口不弹」。这里收紧到 3s，让它快速失败并把错误
+/// 交给上层提示，而不是让 UI 假死。
+const CONNECTION_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// SQLite busy 超时：并发写锁冲突时在库内重试，而不是立刻返回 SQLITE_BUSY。
+const SQLITE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// 获取连接超过该阈值就记一条 warn，便于排查「打开插件卡住」。
+const SLOW_CONNECTION_THRESHOLD: std::time::Duration = std::time::Duration::from_millis(200);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DatabaseLocation {
     App { filename: String },
@@ -144,7 +158,23 @@ impl DatabaseService {
 
     pub fn connection(&self, key: &str) -> Result<PooledConnection> {
         let pool = self.pool(key)?;
-        pool.get().context("cannot get sqlite pooled connection")
+        Self::acquire(&pool, key)
+    }
+
+    fn acquire(pool: &SqlitePool, label: &str) -> Result<PooledConnection> {
+        let started = std::time::Instant::now();
+        let conn = pool
+            .get()
+            .with_context(|| format!("cannot get sqlite pooled connection ({label})"))?;
+        let waited = started.elapsed();
+        if waited >= SLOW_CONNECTION_THRESHOLD {
+            tracing::warn!(
+                database = label,
+                waited_ms = waited.as_millis() as u64,
+                "slow sqlite pooled connection acquisition"
+            );
+        }
+        Ok(conn)
     }
 
     pub fn pool_for_database(&self, name: &str) -> Result<SqlitePool> {
@@ -177,6 +207,7 @@ impl DatabaseService {
         let manager = SqliteConnectionManager::file(&path);
         let pool = Pool::builder()
             .max_size(2)
+            .connection_timeout(CONNECTION_WAIT_TIMEOUT)
             .idle_timeout(Some(std::time::Duration::from_secs(60)))
             .connection_customizer(Box::new(ConnectionCustomizer))
             .build(manager)
@@ -191,8 +222,10 @@ impl DatabaseService {
     }
 
     pub fn connection_for_path(&self, path: impl Into<PathBuf>) -> Result<PooledConnection> {
+        let path = path.into();
+        let label = path.display().to_string();
         let pool = self.pool_for_path(path)?;
-        pool.get().context("cannot get sqlite pooled connection")
+        Self::acquire(&pool, &label)
     }
 
     pub fn with_connection<T, F>(&self, path: impl Into<PathBuf>, f: F) -> Result<T>
@@ -235,6 +268,10 @@ impl r2d2::CustomizeConnection<Connection, rusqlite::Error> for ConnectionCustom
 }
 
 pub fn configure_connection(conn: &Connection) -> std::result::Result<(), rusqlite::Error> {
+    // 先设置 busy 超时：多实例/多连接同时写入时（例如插件里并发保存、
+    // 或同一数据库被另一个 qingqi 实例打开），`journal_mode` 与写事务会
+    // 立刻返回 SQLITE_BUSY；没有超时会让上层把「忙」当成「坏库」。
+    conn.busy_timeout(SQLITE_BUSY_TIMEOUT)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", 1)?;

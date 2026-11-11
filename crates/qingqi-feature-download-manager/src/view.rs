@@ -11,6 +11,7 @@ use qingqi_ui::components::button::{Button, ButtonCustomVariant, ButtonVariants}
 use qingqi_ui::components::input::{Input, InputState};
 use qingqi_ui::components::styled::Selectable;
 use qingqi_ui::components::styled::Sizable;
+use qingqi_ui::components::theme::Theme;
 use qingqi_ui::components::widgets::Tag;
 
 use qingqi_plugin::{
@@ -18,6 +19,9 @@ use qingqi_plugin::{
     lock_or_recover,
     plugin_spec::PluginAccent,
 };
+use qingqi_ui::layer::{Layer, LayerScope, Toast, push_notification};
+use qingqi_ui::ui::components::{form_row, form_row_hint};
+use qingqi_ui::ui::patterns::{SettingsSheet, ViewState, settings_sheet, state_view};
 use qingqi_ui::{
     theme,
     ui::{self, components, font_mono},
@@ -518,7 +522,9 @@ impl DownloadManagerView {
         }
     }
 
-    pub fn save_settings(&mut self, cx: &Context<Self>) {
+    /// 保存设置。返回 `false` 表示至少一项写失败（文案已经写进 `message`）。
+    pub fn save_settings(&mut self, cx: &Context<Self>) -> bool {
+        let mut ok = true;
         let save_root = self
             .save_root_input
             .as_ref()
@@ -581,6 +587,7 @@ impl DownloadManagerView {
             {
                 tracing::error!(error = %e, "保存目录设置失败");
                 self.message = format!("保存目录设置失败: {e}");
+                ok = false;
             }
         }
         if let Err(e) =
@@ -588,6 +595,7 @@ impl DownloadManagerView {
         {
             tracing::error!(error = %e, "并发设置失败");
             self.message = format!("并发设置失败: {e}");
+            ok = false;
         }
         if let Err(e) = self
             .service
@@ -597,14 +605,18 @@ impl DownloadManagerView {
         {
             tracing::error!(error = %e, "限速设置失败");
             self.message = format!("限速设置失败: {e}");
+            ok = false;
         }
         {
-            let mut settings = lock_or_recover(&self.service, "download-service").settings_snapshot();
+            let mut settings =
+                lock_or_recover(&self.service, "download-service").settings_snapshot();
             settings.segment_count = segment_count;
-            if let Err(e) = lock_or_recover(&self.service, "download-service").update_settings(settings)
+            if let Err(e) =
+                lock_or_recover(&self.service, "download-service").update_settings(settings)
             {
                 tracing::error!(error = %e, "分片数设置失败");
                 self.message = format!("分片数设置失败: {e}");
+                ok = false;
             }
         }
         if let Err(e) = lock_or_recover(&self.service, "download-service").set_network_options(
@@ -618,11 +630,15 @@ impl DownloadManagerView {
         ) {
             tracing::error!(error = %e, "网络设置失败");
             self.message = format!("网络设置失败: {e}");
+            ok = false;
         }
 
         self.show_settings = false;
-        self.message = String::from("设置已保存");
+        if ok {
+            self.message = String::from("设置已保存");
+        }
         self.refresh();
+        ok
     }
 
     pub fn pause_task(&mut self, id: &str) {
@@ -815,9 +831,11 @@ impl DownloadManagerView {
         let mut added = Vec::new();
         let mut errors = Vec::new();
         for url in urls {
-            match lock_or_recover(&self.service, "download-service")
-                .add_task_scheduled(&url, &scheduled_at, priority)
-            {
+            match lock_or_recover(&self.service, "download-service").add_task_scheduled(
+                &url,
+                &scheduled_at,
+                priority,
+            ) {
                 Ok(task) => added.push(task.file_name),
                 Err(e) => errors.push(format!("{url}: {e}")),
             }
@@ -841,7 +859,6 @@ impl Render for DownloadManagerView {
 
         let tasks = self.tasks.clone();
         let filter = self.filter;
-        let show_settings = self.show_settings;
         let url_input = self.url_input_entity.clone().expect("url input missing");
         let message = self.message.clone();
         let job_summary = self.job_summary.clone();
@@ -849,19 +866,6 @@ impl Render for DownloadManagerView {
         let settings = self.settings_snapshot.clone();
         let save_dir = self.save_dir_snapshot.clone();
         let stats = self.stats_snapshot.clone();
-        // Clone settings input entities for overlay
-        let save_root_input = self.save_root_input.clone();
-        let concurrent_input = self.concurrent_input.clone();
-        let speed_limit_input = self.speed_limit_input.clone();
-        let segment_count_input = self.segment_count_input.clone();
-        let timeout_input = self.timeout_input.clone();
-        let retry_input = self.retry_input.clone();
-        let proxy_input = self.proxy_input.clone();
-        let user_agent_input = self.user_agent_input.clone();
-        let referer_input = self.referer_input.clone();
-        let cookie_input = self.cookie_input.clone();
-        let headers_input = self.headers_input.clone();
-
         ui::plugin_surface(cx).child(
             ui::plugin_content().child(
                 div()
@@ -869,14 +873,14 @@ impl Render for DownloadManagerView {
                     .flex()
                     .flex_col()
                     .gap_1p5()
-                     .child(header_bar(job_summary.active_count, cx))
-                     .child(url_input_bar(
-                         cx,
-                         url_input,
-                         self.scheduled_time_input.clone(),
-                         self.selected_priority,
-                         handle.clone(),
-                     ))
+                    .child(header_bar(job_summary.active_count, cx))
+                    .child(url_input_bar(
+                        cx,
+                        url_input,
+                        self.scheduled_time_input.clone(),
+                        self.selected_priority,
+                        handle.clone(),
+                    ))
                     .child(filter_bar(cx, filter, &task_counts, handle.clone()))
                     .child(task_list(
                         cx,
@@ -891,29 +895,42 @@ impl Render for DownloadManagerView {
                         &settings,
                         &stats,
                         handle.clone(),
-                    ))
-                    .child(if show_settings {
-                        settings_overlay(
-                            cx,
-                            save_root_input,
-                            concurrent_input,
-                            speed_limit_input,
-                            segment_count_input,
-                            timeout_input,
-                            retry_input,
-                            proxy_input,
-                            user_agent_input,
-                            referer_input,
-                            cookie_input,
-                            headers_input,
-                            handle.clone(),
-                        )
-                        .into_any_element()
-                    } else {
-                        div().into_any_element()
-                    }),
+                    )),
             ),
         )
+    }
+}
+
+impl DownloadManagerView {
+    /// 本帧的弹层。设置抽屉是唯一一层。
+    pub fn build_layers(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> LayerScope {
+        let mut scope = LayerScope::new();
+        if self.show_settings {
+            scope.push(settings_layer(self, cx));
+        }
+        scope
+    }
+
+    pub fn has_open_layer(&self) -> bool {
+        self.show_settings
+    }
+
+    /// Esc 只回退一层：关掉设置抽屉。
+    pub fn close_top_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.show_settings {
+            self.show_settings = false;
+            self.settings_need_reload = true;
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    pub fn close_all_layers(&mut self, cx: &mut Context<Self>) {
+        if self.show_settings {
+            self.show_settings = false;
+            cx.notify();
+        }
     }
 }
 
@@ -946,46 +963,36 @@ impl DownloadJobSummary {
 }
 
 fn header_bar(active_count: usize, cx: &App) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
+    // 设计稿 09：外壳标题栏已含标题，这里只留右侧统计 chip。
+    div().flex().items_center().justify_end().child(
+        div().flex().items_center().gap_1().child(
             div()
-                .text_size(px(14.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(ui::text_primary(cx))
-                .child("下载管理器"),
-        )
-        .child(
-            div().flex().items_center().gap_1().child(
-                div()
-                    .h(px(26.0))
-                    .px_2()
-                    .rounded(px(6.0))
-                    .bg(if active_count > 0 {
-                        theme::rgba_with_alpha(ui::accent_color(PluginAccent::Green), 0.12)
-                    } else {
-                        ui::bg_surface(cx)
-                    })
-                    .border_1()
-                    .border_color(if active_count > 0 {
-                        theme::rgba_with_alpha(ui::accent_color(PluginAccent::Green), 0.25)
-                    } else {
-                        ui::border_light(cx)
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(10.0))
-                    .text_color(if active_count > 0 {
-                        ui::accent_color(PluginAccent::Green).into()
-                    } else {
-                        ui::text_secondary(cx)
-                    })
-                    .child(format!("{} 进行中", active_count)),
-            ),
-        )
+                .h(px(26.0))
+                .px_2()
+                .rounded(px(6.0))
+                .bg(if active_count > 0 {
+                    theme::rgba_with_alpha(ui::accent_color(PluginAccent::Green), 0.12)
+                } else {
+                    ui::bg_surface(cx)
+                })
+                .border_1()
+                .border_color(if active_count > 0 {
+                    theme::rgba_with_alpha(ui::accent_color(PluginAccent::Green), 0.25)
+                } else {
+                    ui::border_light(cx)
+                })
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(10.0))
+                .text_color(if active_count > 0 {
+                    ui::accent_color(PluginAccent::Green).into()
+                } else {
+                    ui::text_secondary(cx)
+                })
+                .child(format!("{} 进行中", active_count)),
+        ),
+    )
 }
 
 fn url_input_bar(
@@ -996,17 +1003,13 @@ fn url_input_bar(
     handle: Entity<DownloadManagerView>,
 ) -> impl IntoElement {
     let priority_options = [TaskPriority::Low, TaskPriority::Normal, TaskPriority::High];
+    // 设计稿 09：URL 输入行是普通白底描边卡，不带强调色底。
+    let t = Theme::global(cx);
     div()
         .rounded(px(8.0))
-        .bg(theme::rgba_with_alpha(
-            ui::accent_color(PluginAccent::Green),
-            0.05,
-        ))
+        .bg(t.surface)
         .border_1()
-        .border_color(theme::rgba_with_alpha(
-            ui::accent_color(PluginAccent::Green),
-            0.18,
-        ))
+        .border_color(t.border)
         .p_1p5()
         .flex()
         .flex_col()
@@ -1117,15 +1120,17 @@ fn url_input_bar(
                         })
                 }))
                 .child(
-                    primary_btn("download-schedule", "定时添加", PluginAccent::Green, cx).on_click({
-                        let h = handle.clone();
-                        move |_, _window, cx| {
-                            cx.update_entity(&h, |panel, cx| {
-                                panel.add_download_scheduled(cx);
-                                cx.notify();
-                            });
-                        }
-                    }),
+                    primary_btn("download-schedule", "定时添加", PluginAccent::Green, cx).on_click(
+                        {
+                            let h = handle.clone();
+                            move |_, _window, cx| {
+                                cx.update_entity(&h, |panel, cx| {
+                                    panel.add_download_scheduled(cx);
+                                    cx.notify();
+                                });
+                            }
+                        },
+                    ),
                 ),
         )
 }
@@ -1225,28 +1230,24 @@ fn filter_bar(
                         }
                     }),
                 )
-                .child(
-                    action_button("download-export", "导出历史", cx).on_click({
-                        let h = handle.clone();
-                        move |_, _window, cx| {
-                            cx.update_entity(&h, |panel, cx| {
-                                panel.export_history(cx);
-                                cx.notify();
-                            });
-                        }
-                    }),
-                )
-                .child(
-                    action_button("download-import", "导入URL", cx).on_click({
-                        let h = handle.clone();
-                        move |_, _window, cx| {
-                            cx.update_entity(&h, |panel, cx| {
-                                panel.import_urls(cx);
-                                cx.notify();
-                            });
-                        }
-                    }),
-                ),
+                .child(action_button("download-export", "导出历史", cx).on_click({
+                    let h = handle.clone();
+                    move |_, _window, cx| {
+                        cx.update_entity(&h, |panel, cx| {
+                            panel.export_history(cx);
+                            cx.notify();
+                        });
+                    }
+                }))
+                .child(action_button("download-import", "导入URL", cx).on_click({
+                    let h = handle.clone();
+                    move |_, _window, cx| {
+                        cx.update_entity(&h, |panel, cx| {
+                            panel.import_urls(cx);
+                            cx.notify();
+                        });
+                    }
+                })),
         )
         .child(
             div()
@@ -1305,10 +1306,8 @@ fn task_list(
             .bg(ui::bg_surface(cx))
             .border_1()
             .border_color(ui::border_light(cx))
-            .child(components::empty_state(
-                "icons/download.svg",
-                "暂无下载任务",
-                "还没有下载任务",
+            .child(state_view(
+                ViewState::empty("icons/download.svg", "暂无下载任务", "还没有下载任务"),
                 cx,
             ))
             .into_any_element();
@@ -1666,139 +1665,114 @@ fn bottom_bar(
         )
 }
 
-fn settings_overlay(
-    cx: &App,
-    save_root_input: Option<Entity<InputState>>,
-    concurrent_input: Option<Entity<InputState>>,
-    speed_limit_input: Option<Entity<InputState>>,
-    segment_count_input: Option<Entity<InputState>>,
-    timeout_input: Option<Entity<InputState>>,
-    retry_input: Option<Entity<InputState>>,
-    proxy_input: Option<Entity<InputState>>,
-    user_agent_input: Option<Entity<InputState>>,
-    referer_input: Option<Entity<InputState>>,
-    cookie_input: Option<Entity<InputState>>,
-    headers_input: Option<Entity<InputState>>,
-    handle: Entity<DownloadManagerView>,
-) -> impl IntoElement {
-    div()
-        .absolute()
-        .inset_0()
-        .bg(ui::bg_surface(cx))
-        .rounded(px(8.0))
-        .flex()
-        .flex_col()
-        .child(
+/// 设置层：右侧抽屉（`Sheet`），保存 / 取消在页脚。
+///
+/// 原来的实现是 `.absolute().inset_0()` 的伪层：没有遮罩、不接 `Esc`、
+/// 面板空白处点击会穿透到下面的任务行。改成真正的层之后，定位 / 遮罩 /
+/// 焦点陷阱 / 点外部关闭全部由 `Popover` 负责。
+fn settings_layer(view: &DownloadManagerView, cx: &mut Context<DownloadManagerView>) -> Layer {
+    let app: &App = cx;
+    let handle = cx.entity();
+    let field = |label: &'static str, input: Option<Entity<InputState>>| {
+        form_row(label, settings_control(input, app), app)
+    };
+
+    let sheet = SettingsSheet::new("download-settings", "下载设置")
+        .width(px(480.0))
+        .subtitle("保存后立即生效，进行中的任务沿用启动时的参数")
+        .section(
+            "基础",
             div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .p_2()
-                .border_b_1()
-                .border_color(ui::border_light(cx))
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(ui::text_primary(cx))
-                        .child("下载设置"),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(secondary_btn("settings-save", "保存", cx).on_click({
-                            let h = handle.clone();
-                            move |_, _window, cx| {
-                                cx.update_entity(&h, |panel, cx| {
-                                    panel.save_settings(cx);
-                                    cx.notify();
-                                });
-                            }
-                        }))
-                        .child(secondary_btn("settings-cancel", "取消", cx).on_click({
-                            let h = handle.clone();
-                            move |_, _window, cx| {
-                                cx.update_entity(&h, |panel, cx| {
-                                    panel.show_settings = false;
-                                    cx.notify();
-                                });
-                            }
-                        })),
-                ),
-        )
-        .child(
-            div()
-                .id("settings-scroll")
-                .flex_1()
-                .overflow_y_scroll()
-                .p_2()
                 .flex()
                 .flex_col()
-                .gap_1p5()
-                .child(settings_field("保存目录", save_root_input, cx))
-                .child(
-                    div()
-                        .flex()
-                        .gap_1p5()
-                        .child(settings_field("并发数 (1-16)", concurrent_input, cx))
-                        .child(settings_field("限速 KB/s (0=不限)", speed_limit_input, cx)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_1p5()
-                        .child(settings_field("分片数 (0-16)", segment_count_input, cx))
-                        .child(settings_field("超时 (秒)", timeout_input, cx)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_1p5()
-                        .child(settings_field("重试次数", retry_input, cx))
-                        .child(div().flex_1()),
-                )
-                .child(settings_field("代理 URL", proxy_input, cx))
-                .child(settings_field("User-Agent", user_agent_input, cx))
-                .child(
-                    div()
-                        .flex()
-                        .gap_1p5()
-                        .child(settings_field("Referer", referer_input, cx))
-                        .child(settings_field("Cookie", cookie_input, cx)),
-                )
-                .child(settings_field(
-                    "自定义请求头 (每行 Key: Value)",
-                    headers_input,
-                    cx,
-                )),
+                .gap(theme::space_2())
+                .child(field("保存目录", view.save_root_input.clone()))
+                .child(field("并发数", view.concurrent_input.clone()))
+                .child(field("限速 KB/s", view.speed_limit_input.clone())),
         )
+        .section(
+            "分片与重试",
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::space_2())
+                .child(field("分片数", view.segment_count_input.clone()))
+                .child(field("超时 (秒)", view.timeout_input.clone()))
+                .child(field("重试次数", view.retry_input.clone())),
+        )
+        .section(
+            "网络",
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::space_2())
+                .child(field("代理 URL", view.proxy_input.clone()))
+                .child(field("User-Agent", view.user_agent_input.clone()))
+                .child(field("Referer", view.referer_input.clone()))
+                .child(field("Cookie", view.cookie_input.clone())),
+        )
+        .section(
+            "请求头",
+            form_row_hint(
+                "自定义",
+                "每行一条 `Key: Value`，会附加到该插件发起的所有请求",
+                settings_control(view.headers_input.clone(), app),
+                app,
+            ),
+        )
+        .save_cancel(
+            {
+                let handle = handle.clone();
+                move |window, cx| {
+                    let ok = handle.update(cx, |panel, cx| {
+                        let ok = panel.save_settings(cx);
+                        cx.notify();
+                        ok
+                    });
+                    // 抽屉关掉的瞬间下面的状态栏（`message`）也被挡住，
+                    // 所以结果走通知层，别让用户去猜。
+                    let toast = if ok {
+                        Toast::success("设置已保存")
+                    } else {
+                        Toast::warning("部分设置未保存").message("详情见下载页状态栏")
+                    };
+                    push_notification(window, cx, toast);
+                }
+            },
+            {
+                let handle = handle.clone();
+                move |_window, cx| {
+                    handle.update(cx, |panel, cx| {
+                        panel.show_settings = false;
+                        cx.notify();
+                    });
+                }
+            },
+        );
+
+    settings_sheet(sheet, app)
 }
 
-fn settings_field(label: &str, input: Option<Entity<InputState>>, cx: &App) -> gpui::Div {
-    div()
-        .flex_1()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
+/// 抽屉里的单个输入控件：外壳统一走 `ui::input_shell`。
+fn settings_control(input: Option<Entity<InputState>>, cx: &App) -> impl IntoElement {
+    let shell = ui::input_shell(px(28.0), cx);
+    match input {
+        Some(state) => shell.child(
+            Input::new(&state)
+                .appearance(false)
+                .bordered(false)
+                .focus_bordered(false)
+                .h(px(28.0))
+                .text_size(px(12.0)),
+        ),
+        None => shell.child(
             div()
-                .text_size(px(9.0))
+                .px_2()
+                .text_size(px(11.0))
                 .text_color(ui::text_tertiary(cx))
-                .child(label.to_string()),
-        )
-        .child(
-            div()
-                .h(px(26.0))
-                .rounded(px(6.0))
-                .bg(ui::bg_subtle(cx))
-                .border_1()
-                .border_color(ui::border_light(cx))
-                .flex()
-                .items_center()
-                .children(input.map(settings_input)),
-        )
+                .child("加载中…"),
+        ),
+    }
 }
 
 // ── Helper Components ──
@@ -1810,15 +1784,6 @@ fn download_input(state: Entity<InputState>) -> Input {
         .focus_bordered(false)
         .h(px(28.0))
         .text_size(px(11.0))
-}
-
-fn settings_input(state: Entity<InputState>) -> Input {
-    Input::new(&state)
-        .appearance(false)
-        .bordered(false)
-        .focus_bordered(false)
-        .h(px(26.0))
-        .text_size(px(10.0))
 }
 
 fn primary_btn(

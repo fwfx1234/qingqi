@@ -6,16 +6,14 @@ use std::{
 use anyhow::Result;
 use gpui::{
     App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
-    ObjectFit, ParentElement, Render, Styled, StyledImage, Subscription, Window, div, hsla, img,
-    px,
+    ObjectFit, ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage,
+    Subscription, Window, div, hsla, img, prelude::FluentBuilder, px,
 };
 
 use crate::service::QrCodeService;
 use qingqi_plugin::storage::AppPaths;
 use qingqi_ui::components::button::{Button, ButtonVariant, ButtonVariants};
 use qingqi_ui::components::input::{Input, InputState};
-use qingqi_ui::components::styled::Sizable;
-use qingqi_ui::components::styled::Size;
 use qingqi_ui::components::theme::Theme;
 use qingqi_ui::ui;
 
@@ -24,6 +22,25 @@ enum StatusTone {
     Neutral,
     Success,
     Error,
+}
+
+/// 设计稿 23：生成 / 识别 双 Tab。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum QrMode {
+    Generate,
+    Scan,
+}
+
+/// 识别成功结果（结构化展示：类型徽章 + 内容 + 元信息）。
+#[derive(Clone)]
+pub struct ScanSuccess {
+    pub content: String,
+    /// 类型徽章文案：「网址」/「文本」
+    pub kind: &'static str,
+    /// 识别耗时（秒，展示 0.18 s 风格）
+    pub seconds: f64,
+    pub width: u32,
+    pub height: u32,
 }
 
 pub struct QrView {
@@ -38,6 +55,9 @@ pub struct QrView {
     input_snapshot: String,
     preview_generation: u64,
     subscriptions: Vec<Subscription>,
+    mode: QrMode,
+    scan_running: bool,
+    scan_result: Option<std::result::Result<ScanSuccess, String>>,
 }
 
 enum QrBackgroundResult {
@@ -48,7 +68,7 @@ enum QrBackgroundResult {
     Save {
         result: std::result::Result<PathBuf, String>,
     },
-    Scan(std::result::Result<(String, PathBuf), String>),
+    Scan(std::result::Result<ScanSuccess, String>),
     RecordCopy {
         success_message: String,
         result: std::result::Result<(), String>,
@@ -70,6 +90,9 @@ impl QrView {
             input_snapshot: String::new(),
             preview_generation: 0,
             subscriptions: Vec::new(),
+            mode: QrMode::Generate,
+            scan_running: false,
+            scan_result: None,
         })
     }
 
@@ -260,7 +283,10 @@ impl QrView {
         let pending = Arc::clone(&self.pending_action);
         self.message = "正在识别...".into();
         self.tone = StatusTone::Neutral;
+        self.scan_running = true;
+        self.scan_result = None;
         cx.spawn(async move |this, cx| {
+            let started = std::time::Instant::now();
             let r = cx
                 .background_executor()
                 .spawn(async move {
@@ -272,7 +298,13 @@ impl QrView {
                     ));
                     std::fs::write(&tmp, &image.bytes).map_err(|e| format!("{e}"))?;
                     let text = service.scan_image(&tmp).map_err(|e| format!("{e}"))?;
-                    Ok((text, tmp))
+                    let (width, height) = image::image_dimensions(&tmp).unwrap_or((0, 0));
+                    Ok(build_scan_success(
+                        text,
+                        started.elapsed().as_secs_f64(),
+                        width,
+                        height,
+                    ))
                 })
                 .await;
             if let Ok(mut s) = pending.lock() {
@@ -324,15 +356,25 @@ impl QrView {
         let pending = Arc::clone(&self.pending_action);
         self.message = "正在识别...".into();
         self.tone = StatusTone::Neutral;
+        self.scan_running = true;
+        self.scan_result = None;
         cx.spawn(async move |this, cx| {
             let scan_path = path.clone();
+            let started = std::time::Instant::now();
             let r = cx
                 .background_executor()
                 .spawn(async move {
                     let text = service
                         .scan_image(&scan_path)
                         .map_err(|error| format!("{error}"))?;
-                    Ok((text, scan_path))
+                    // 读取图片尺寸用于元信息行（读取失败不影响识别结果）。
+                    let (width, height) = image::image_dimensions(&scan_path).unwrap_or((0, 0));
+                    Ok(build_scan_success(
+                        text,
+                        started.elapsed().as_secs_f64(),
+                        width,
+                        height,
+                    ))
                 })
                 .await;
             if let Ok(mut s) = pending.lock() {
@@ -380,7 +422,7 @@ impl QrView {
         .detach();
     }
 
-    fn collect_pending(&mut self, cx: &mut Context<Self>) {
+    fn collect_pending(&mut self) {
         let actions = self
             .pending_action
             .lock()
@@ -418,20 +460,21 @@ impl QrView {
                         self.tone = StatusTone::Error;
                     }
                 },
-                QrBackgroundResult::Scan(r) => match r {
-                    Ok((text, path)) => {
-                        self.set_input_text(text, cx);
-                        self.scanned_image_path = Some(path);
-                        self.qr_matrix.clear();
-                        self.qr_size = 0;
-                        self.message = "已识别".into();
-                        self.tone = StatusTone::Success;
+                QrBackgroundResult::Scan(r) => {
+                    self.scan_running = false;
+                    match r {
+                        Ok(success) => {
+                            self.scan_result = Some(Ok(success));
+                            self.message = "识别完成".into();
+                            self.tone = StatusTone::Success;
+                        }
+                        Err(e) => {
+                            self.scan_result = Some(Err(e.clone()));
+                            self.message = e;
+                            self.tone = StatusTone::Error;
+                        }
                     }
-                    Err(e) => {
-                        self.message = e;
-                        self.tone = StatusTone::Error;
-                    }
-                },
+                }
                 QrBackgroundResult::RecordCopy {
                     success_message,
                     result,
@@ -466,13 +509,82 @@ impl QrView {
     ) {
         let modifiers = event.keystroke.modifiers;
         let primary = modifiers.platform || modifiers.control;
-        if !primary || !event.keystroke.key.eq_ignore_ascii_case("v") {
+        let key = event.keystroke.key.to_ascii_lowercase();
+        // 识别态快捷键（设计稿 23）：⌘C 复制 / ⌘O 打开 / ⌘S 另存图片。
+        if self.mode == QrMode::Scan && primary {
+            match key.as_str() {
+                "c" => {
+                    self.copy_scan_content(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "o" => {
+                    self.open_scan_content(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "s" => {
+                    self.save_current(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if !primary || !key.eq_ignore_ascii_case("v") {
             return;
         }
 
         if let Some(image) = qingqi_platform::clipboard::read_image(cx) {
+            self.mode = QrMode::Scan;
             self.scan_clipboard_image(image, cx);
             cx.stop_propagation();
+        }
+    }
+
+    /// 设计稿 23：切换 生成 / 识别 Tab。
+    pub fn set_mode(&mut self, mode: QrMode, cx: &mut Context<Self>) {
+        if self.mode == mode {
+            return;
+        }
+        self.mode = mode;
+        cx.notify();
+    }
+
+    fn scan_content(&self) -> Option<&str> {
+        self.scan_result
+            .as_ref()
+            .and_then(|r| r.as_ref().ok())
+            .map(|s| s.content.as_str())
+    }
+
+    /// 识别结果复制：写回剪贴板 + 记录历史。
+    pub fn copy_scan_content(&mut self, cx: &mut Context<Self>) {
+        let Some(content) = self.scan_content().map(str::to_string) else {
+            return;
+        };
+        qingqi_platform::clipboard::write_text(cx, content.clone());
+        self.message = "已复制".into();
+        self.tone = StatusTone::Success;
+        self.record_copy(content, cx);
+        cx.notify();
+    }
+
+    /// 识别结果是网址时打开链接。
+    pub fn open_scan_content(&mut self, cx: &mut Context<Self>) {
+        let Some(content) = self.scan_content() else {
+            return;
+        };
+        if content.starts_with("http://") || content.starts_with("https://") {
+            let url = content.to_string();
+            cx.open_url(&url);
+            self.message = "已打开链接".into();
+            self.tone = StatusTone::Success;
+            cx.notify();
+        } else {
+            self.message = "不是可打开的链接".into();
+            self.tone = StatusTone::Neutral;
+            cx.notify();
         }
     }
 
@@ -482,14 +594,33 @@ impl QrView {
         self.qr_matrix.clear();
         self.qr_size = 0;
         self.scanned_image_path = None;
+        self.scan_running = false;
+        self.scan_result = None;
         self.message = "输入文本后点击生成".into();
         self.tone = StatusTone::Neutral;
     }
 }
 
+/// 类型徽章：http(s) → 网址，其余 → 文本。
+fn build_scan_success(content: String, seconds: f64, width: u32, height: u32) -> ScanSuccess {
+    let lower = content.trim_start().to_ascii_lowercase();
+    let kind = if lower.starts_with("http://") || lower.starts_with("https://") {
+        "网址"
+    } else {
+        "文本"
+    };
+    ScanSuccess {
+        content,
+        kind,
+        seconds,
+        width,
+        height,
+    }
+}
+
 impl Render for QrView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.collect_pending(cx);
+        self.collect_pending();
         self.ensure_inputs(window, cx);
 
         let entity = cx.entity();
@@ -498,156 +629,615 @@ impl Render for QrView {
         let qr_matrix = self.qr_matrix.clone();
         let qr_size = self.qr_size;
         let message = self.message.clone();
-        let tone = self.tone;
         let scanned = self.scanned_image_path.clone();
+        let generated = !qr_matrix.is_empty() && qr_size > 0;
+        let mode = self.mode;
+        let scan_result = self.scan_result.clone();
+        let scan_running = self.scan_running;
 
+        // 设计稿 23：顶部「生成 / 识别」双 Tab；生成态沿用 12 的左右分栏，
+        // 识别态 = 左拖入区 + 右识别结果卡；底部状态栏随形态切换。
         ui::plugin_surface(cx).child(
-            ui::plugin_scroll_content()
+            div()
+                .size_full()
                 .capture_key_down(cx.listener(Self::handle_key_down))
                 .flex()
                 .flex_col()
-                .gap_2()
-                // Header
-                .child(
+                // ── Tab 栏：生成 / 识别 ─────────────────────────────
+                .child({
+                    let e_tab = entity.clone();
                     div()
+                        .h(px(40.0))
+                        .flex_none()
+                        .w_full()
+                        .px(px(20.0))
+                        .border_b_1()
+                        .border_color(t.border)
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(14.0))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(t.foreground)
-                                .child("二维码"),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    Button::new("qr-choose-img")
-                                        .label("选择图片")
-                                        .with_size(Size::Small)
-                                        .on_click({
-                                            let e = entity.clone();
-                                            move |_, _, cx| {
-                                                e.update(cx, |t, cx| {
-                                                    t.choose_scan_image(cx);
-                                                    cx.notify();
-                                                });
+                        .gap(px(24.0))
+                        .child(mode_tab("qr-tab-generate", "生成", QrMode::Generate, mode, cx, {
+                            let e = e_tab.clone();
+                            move |m, cx| {
+                                e.update(cx, |t, cx| t.set_mode(m, cx));
+                            }
+                        }))
+                        .child(mode_tab("qr-tab-scan", "识别", QrMode::Scan, mode, cx, {
+                            let e = e_tab.clone();
+                            move |m, cx| {
+                                e.update(cx, |t, cx| t.set_mode(m, cx));
+                            }
+                        }))
+                })
+                .when(mode == QrMode::Generate, |page| {
+                    page
+                    // ── 内容区：左右分栏 ────────────────────────────
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .flex()
+                            .min_w(px(0.0))
+                            // 左栏：输入
+                            .child(
+                                div()
+                                    .w(px(420.0))
+                                    .flex_none()
+                                    .h_full()
+                                    .flex()
+                                    .flex_col()
+                                    .px(px(20.0))
+                                    .pt(px(14.0))
+                                    .pb(px(10.0))
+                                    .border_r_1()
+                                    .border_color(t.border)
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .text_color(t.foreground)
+                                            .child("内容"),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(8.0))
+                                            .flex_1()
+                                            .min_h(px(80.0))
+                                            .rounded(px(8.0))
+                                            .bg(t.surface)
+                                            .border_1()
+                                            .border_color(t.border)
+                                            .overflow_hidden()
+                                            .child(qr_input(input)),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(8.0))
+                                            .text_size(px(11.0))
+                                            .text_color(t.accent)
+                                            .child("支持文本 · URL · WiFi · 名片，粘贴图片可自动识别"),
+                                    )
+                                    .child(
+                                        // 参数行：纠错 / 尺寸 / 边距（展示默认值）
+                                        div()
+                                            .mt(px(10.0))
+                                            .flex()
+                                            .gap(px(8.0))
+                                            .child(param_box("纠错", "M", cx))
+                                            .child(param_box("尺寸", "320", cx))
+                                            .child(param_box("边距", "4", cx)),
+                                    ),
+                            )
+                            // 右栏：预览
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .h_full()
+                                    .flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(10.0))
+                                    .child(preview_panel(qr_matrix, qr_size, scanned, cx))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(ui::text_secondary(cx))
+                                            .child(if generated {
+                                                format!("已生成 · {} × {} · 纠错 M", qr_size, qr_size)
+                                            } else {
+                                                message.clone()
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(14.0))
+                                            .text_size(px(12.0))
+                                            .child(
+                                                div()
+                                                    .text_color(t.accent)
+                                                    .hover(|s| s.cursor_pointer().opacity(0.75))
+                                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                                        let e = entity.clone();
+                                                        move |_, _, cx| {
+                                                            e.update(cx, |t, cx| {
+                                                                t.copy_current(cx);
+                                                                cx.notify();
+                                                            });
+                                                        }
+                                                    })
+                                                    .child("复制"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_color(t.accent)
+                                                    .hover(|s| s.cursor_pointer().opacity(0.75))
+                                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                                        let e = entity.clone();
+                                                        move |_, _, cx| {
+                                                            e.update(cx, |t, cx| {
+                                                                t.save_current(cx);
+                                                                cx.notify();
+                                                            });
+                                                        }
+                                                    })
+                                                    .child("另存为"),
+                                            ),
+                                    ),
+                            ),
+                    )
+                    // ── 底部操作行 ──────────────────────────────────
+                    .child(
+                        div()
+                            .h(px(56.0))
+                            .flex_none()
+                            .w_full()
+                            .px(px(20.0))
+                            .border_t_1()
+                            .border_color(t.border)
+                            .flex()
+                            .items_center()
+                            .gap(px(14.0))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(t.accent)
+                                    .hover(|s| s.cursor_pointer().opacity(0.75))
+                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                        let e = entity.clone();
+                                        move |_, _, cx| {
+                                            e.update(cx, |t, cx| {
+                                                t.fill_from_clipboard(cx);
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("粘贴"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(t.foreground)
+                                    .hover(|s| s.cursor_pointer().opacity(0.75))
+                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                        let e = entity.clone();
+                                        move |_, _, cx| {
+                                            e.update(cx, |t, cx| {
+                                                t.choose_scan_image(cx);
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("选择图片"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(ui::text_tertiary(cx))
+                                    .hover(|s| s.cursor_pointer().opacity(0.75))
+                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                        let e = entity.clone();
+                                        move |_, _, cx| {
+                                            e.update(cx, |t, cx| {
+                                                t.clear_input(cx);
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("清空"),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("qr-generate")
+                                    .label("生成")
+                                    .with_variant(ButtonVariant::Primary)
+                                    .on_click({
+                                        let e = entity.clone();
+                                        move |_, _, cx| {
+                                            e.update(cx, |t, cx| {
+                                                let text = t.input_text(cx);
+                                                t.generate_from_text(&text, cx);
+                                                cx.notify();
+                                            });
+                                        }
+                                    }),
+                            ),
+                    )
+                })
+                .when(mode == QrMode::Scan, |page| {
+                    page
+                    // ── 识别态：左拖入区 + 右结果卡 ─────────────────
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .flex()
+                            .min_w(px(0.0))
+                            .gap(px(16.0))
+                            .px(px(20.0))
+                            .py(px(16.0))
+                            // 左：拖入区（点击选图 / ⌘V 粘截图）
+                            .child(
+                                div()
+                                    .id("qr-scan-dropzone")
+                                    .w(px(420.0))
+                                    .flex_none()
+                                    .h_full()
+                                    .rounded(px(10.0))
+                                    .bg(t.sidebar)
+                                    .border_1()
+                                    .border_color(t.border)
+                                    .flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(8.0))
+                                    .cursor_pointer()
+                                    .hover(|s| s.border_color(t.border_strong))
+                                    .on_mouse_down(gpui::MouseButton::Left, {
+                                        let e = entity.clone();
+                                        move |_, _, cx| {
+                                            e.update(cx, |t, cx| {
+                                                t.choose_scan_image(cx);
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child(
+                                        div()
+                                            .size(px(40.0))
+                                            .rounded(px(10.0))
+                                            .border_1()
+                                            .border_color(t.border_strong)
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_size(px(14.0))
+                                            .text_color(t.foreground_placeholder)
+                                            .child("—"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(13.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .text_color(t.foreground)
+                                            .child("拖入图片，或 ⌘V 粘截图"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(t.foreground_placeholder)
+                                            .child("PNG / JPG / 截图均可"),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(18.0))
+                                            .text_size(px(11.0))
+                                            .text_color(t.foreground_placeholder)
+                                            .child("识别在本机完成，不上传"),
+                                    ),
+                            )
+                            // 右：识别结果卡
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .h_full()
+                                    .rounded(px(10.0))
+                                    .bg(t.surface)
+                                    .border_1()
+                                    .border_color(t.border)
+                                    .p(px(16.0))
+                                    .flex()
+                                    .flex_col()
+                                    .child(match &scan_result {
+                                        Some(Ok(success)) => {
+                                            let content = success.content.clone();
+                                            let kind = success.kind;
+                                            let is_url = kind == "网址";
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap(px(10.0))
+                                                .child(
+                                                    // 类型徽章：accent_tint 底 + accent 字
+                                                    div()
+                                                        .px(px(10.0))
+                                                        .h(px(24.0))
+                                                        .rounded(px(6.0))
+                                                        .bg(t.accent_tint)
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .text_size(px(12.0))
+                                                        .text_color(t.accent)
+                                                        .child(kind),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(14.0))
+                                                        .font_family(ui::font_mono())
+                                                        .text_color(t.foreground)
+                                                        .line_height(px(20.0))
+                                                        .child(content.clone()),
+                                                )
+                                                .child(div().h(px(1.0)).w_full().bg(t.border))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.0))
+                                                        .text_color(t.foreground_placeholder)
+                                                        .child(format!(
+                                                            "识别于 {} · {} × {} px",
+                                                            format_seconds(success.seconds),
+                                                            success.width,
+                                                            success.height
+                                                        )),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .gap(px(8.0))
+                                                        .child(
+                                                            div()
+                                                                .id("qr-copy-content")
+                                                                .h(px(32.0))
+                                                                .px(px(14.0))
+                                                                .rounded(px(6.0))
+                                                                .border_1()
+                                                                .border_color(t.border)
+                                                                .bg(t.surface)
+                                                                .flex()
+                                                                .items_center()
+                                                                .text_size(px(12.0))
+                                                                .text_color(t.foreground)
+                                                                .cursor_pointer()
+                                                                .hover(|s| s.bg(t.surface_hover))
+                                                                .on_click({
+                                                                    let e = entity.clone();
+                                                                    move |_, _, cx| {
+                                                                        e.update(cx, |t, cx| {
+                                                                            t.copy_scan_content(cx);
+                                                                        });
+                                                                    }
+                                                                })
+                                                                .child("复制内容"),
+                                                        )
+                                                        .when(is_url, |row| {
+                                                            row.child(
+                                                                div()
+                                                                    .id("qr-open-link")
+                                                                    .h(px(32.0))
+                                                                    .px(px(14.0))
+                                                                    .rounded(px(6.0))
+                                                                    .bg(t.accent)
+                                                                    .flex()
+                                                                    .items_center()
+                                                                    .text_size(px(12.0))
+                                                                    .text_color(gpui::white())
+                                                                    .cursor_pointer()
+                                                                    .hover(|s| s.opacity(0.9))
+                                                                    .on_click({
+                                                                        let e = entity.clone();
+                                                                        move |_, _, cx| {
+                                                                            e.update(cx, |t, cx| {
+                                                                                t.open_scan_content(cx);
+                                                                            });
+                                                                        }
+                                                                    })
+                                                                    .child("打开链接"),
+                                                            )
+                                                        }),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .mt(px(6.0))
+                                                        .text_size(px(11.0))
+                                                        .text_color(t.foreground_placeholder)
+                                                        .child("⌘C 复制   ⌘O 打开   ⌘S 另存图片"),
+                                                )
+                                                .into_any_element()
+                                        }
+                                        Some(Err(reason)) => div()
+                                            .flex_1()
+                                            .flex()
+                                            .flex_col()
+                                            .items_center()
+                                            .justify_center()
+                                            .gap(px(6.0))
+                                            .child(
+                                                div()
+                                                    .text_size(px(13.0))
+                                                    .text_color(t.danger)
+                                                    .child("识别失败"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.0))
+                                                    .text_color(t.foreground_placeholder)
+                                                    .child(reason.clone()),
+                                            )
+                                            .into_any_element(),
+                                        None => div()
+                                            .flex_1()
+                                            .flex()
+                                            .flex_col()
+                                            .items_center()
+                                            .justify_center()
+                                            .gap(px(6.0))
+                                            .child(
+                                                div()
+                                                    .text_size(px(13.0))
+                                                    .text_color(if scan_running {
+                                                        t.foreground
+                                                    } else {
+                                                        t.foreground_placeholder
+                                                    })
+                                                    .child(if scan_running {
+                                                        "正在识别…"
+                                                    } else {
+                                                        "还没有识别结果"
+                                                    }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.0))
+                                                    .text_color(t.foreground_placeholder)
+                                                    .child("拖入图片或 ⌘V 粘贴截图开始"),
+                                            )
+                                            .into_any_element(),
+                                    }),
+                            ),
+                    )
+                    // ── 底部状态栏（设计稿 23）：左耗时 / 右「本机识别，不联网」──
+                    .child(
+                        div()
+                            .h(px(56.0))
+                            .flex_none()
+                            .w_full()
+                            .px(px(20.0))
+                            .border_t_1()
+                            .border_color(t.border)
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(match &scan_result {
+                                        Some(Ok(_)) => t.accent,
+                                        Some(Err(_)) => t.danger,
+                                        None => t.foreground_placeholder,
+                                    })
+                                    .child(match &scan_result {
+                                        Some(Ok(success)) => {
+                                            format!("识别完成 · {} s", format_seconds(success.seconds))
+                                        }
+                                        Some(Err(_)) => "识别失败".to_string(),
+                                        None => {
+                                            if scan_running {
+                                                "正在识别…".to_string()
+                                            } else {
+                                                String::new()
                                             }
-                                        }),
-                                )
-                                .child(
-                                    Button::new("qr-clear")
-                                        .label("清空")
-                                        .with_size(Size::Small)
-                                        .with_variant(ButtonVariant::Ghost)
-                                        .on_click({
-                                            let e = entity.clone();
-                                            move |_, _, cx| {
-                                                e.update(cx, |t, cx| {
-                                                    t.clear_input(cx);
-                                                    cx.notify();
-                                                });
-                                            }
-                                        }),
-                                ),
-                        ),
-                )
-                // Content: input (left) | preview (right)
-                .child(
-                    div()
-                        .flex()
-                        .gap_4()
-                        .child(
-                            div()
-                                .flex_1()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .rounded(px(10.0))
-                                        .bg(t.list)
-                                        .border_1()
-                                        .border_color(ui::border_light(cx))
-                                        .overflow_hidden()
-                                        .child(qr_input(input)),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(
-                                            Button::new("qr-save")
-                                                .label("另存为")
-                                                .with_size(Size::Small)
-                                                .with_variant(ButtonVariant::Primary)
-                                                .on_click({
-                                                    let e = entity.clone();
-                                                    move |_, _, cx| {
-                                                        e.update(cx, |t, cx| {
-                                                            t.save_current(cx);
-                                                            cx.notify();
-                                                        });
-                                                    }
-                                                }),
-                                        )
-                                        .child(
-                                            Button::new("qr-copy")
-                                                .label("复制")
-                                                .with_size(Size::Small)
-                                                .on_click({
-                                                    let e = entity.clone();
-                                                    move |_, _, cx| {
-                                                        e.update(cx, |t, cx| {
-                                                            t.copy_current(cx);
-                                                            cx.notify();
-                                                        });
-                                                    }
-                                                }),
-                                        )
-                                        .child(
-                                            Button::new("qr-paste")
-                                                .label("粘贴")
-                                                .with_size(Size::Small)
-                                                .on_click({
-                                                    let e = entity.clone();
-                                                    move |_, _, cx| {
-                                                        e.update(cx, |t, cx| {
-                                                            t.fill_from_clipboard(cx);
-                                                            cx.notify();
-                                                        });
-                                                    }
-                                                }),
-                                        )
-                                        .child(div().flex_1())
-                                        .child(
-                                            Button::new("qr-gen")
-                                                .label("生成")
-                                                .with_size(Size::Small)
-                                                .with_variant(ButtonVariant::Ghost)
-                                                .on_click({
-                                                    let e = entity.clone();
-                                                    move |_, _, cx| {
-                                                        e.update(cx, |t, cx| {
-                                                            let text = t.input_text(cx);
-                                                            t.generate_from_text(&text, cx);
-                                                            cx.notify();
-                                                        });
-                                                    }
-                                                }),
-                                        ),
-                                )
-                                .child(status_bar(message, tone, cx)),
-                        )
-                        .child(preview_panel(qr_matrix, qr_size, scanned, cx)),
-                ),
+                                        }
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(t.foreground_placeholder)
+                                    .child("本机识别，不联网"),
+                            ),
+                    )
+                }),
         )
     }
+}
+
+/// Tab 文字：激活 = 墨色 MEDIUM，未激活 = 三级灰；底部 2px 青瓷指示条。
+#[allow(clippy::too_many_arguments)]
+fn mode_tab(
+    id: &'static str,
+    label: &'static str,
+    this_mode: QrMode,
+    current: QrMode,
+    cx: &App,
+    on_click: impl Fn(QrMode, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    let t = Theme::global(cx);
+    let active = this_mode == current;
+    div()
+        .id(id)
+        .h_full()
+        .flex()
+        .items_center()
+        .px(px(2.0))
+        .relative()
+        .cursor_pointer()
+        .text_size(px(13.0))
+        .font_weight(if active {
+            gpui::FontWeight::MEDIUM
+        } else {
+            gpui::FontWeight::NORMAL
+        })
+        .text_color(if active {
+            t.foreground
+        } else {
+            t.foreground_placeholder
+        })
+        .hover(|s| s.text_color(t.foreground))
+        .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+            on_click(this_mode, cx);
+        })
+        .child(label)
+        .when(active, |tab| {
+            tab.child(
+                div()
+                    .absolute()
+                    .left(px(0.0))
+                    .right(px(0.0))
+                    .bottom(px(0.0))
+                    .h(px(2.0))
+                    .rounded(px(1.0))
+                    .bg(t.accent),
+            )
+        })
+}
+
+fn format_seconds(seconds: f64) -> String {
+    format!("{:.2}", seconds)
+}
+
+/// 参数小框（设计稿 12）：灰 label + 墨色值。
+fn param_box(label: &str, value: &str, cx: &App) -> impl IntoElement {
+    let t = Theme::global(cx);
+    div()
+        .h(px(34.0))
+        .px(px(10.0))
+        .flex_1()
+        .max_w(px(120.0))
+        .rounded(px(8.0))
+        .bg(t.surface)
+        .border_1()
+        .border_color(t.border)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .child(
+            div()
+                .text_size(px(11.0))
+                .text_color(ui::text_tertiary(cx))
+                .child(label.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(12.0))
+                .text_color(t.foreground)
+                .child(value.to_string()),
+        )
 }
 
 fn preview_panel(
@@ -658,7 +1248,7 @@ fn preview_panel(
 ) -> impl IntoElement {
     let t = Theme::global(cx);
     let dark = t.mode.is_dark();
-    let preview_size = 200.0;
+    let preview_size = 240.0;
     div().w(px(preview_size)).flex_none().child(
         div()
             .size(px(preview_size))
@@ -722,30 +1312,6 @@ fn preview_panel(
                 }
             }),
     )
-}
-
-fn status_bar(message: String, tone: StatusTone, cx: &App) -> impl IntoElement {
-    let t = Theme::global(cx);
-    div()
-        .h(px(28.0))
-        .rounded(px(8.0))
-        .bg(t.list)
-        .border_1()
-        .border_color(ui::border_light(cx))
-        .px_3()
-        .flex()
-        .items_center()
-        .child(
-            div()
-                .flex_1()
-                .text_size(px(11.0))
-                .text_color(match tone {
-                    StatusTone::Neutral => ui::text_secondary(cx),
-                    StatusTone::Success => t.success,
-                    StatusTone::Error => t.danger,
-                })
-                .child(message),
-        )
 }
 
 fn qr_input(state: Entity<InputState>) -> Input {

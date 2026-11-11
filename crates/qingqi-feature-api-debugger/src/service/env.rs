@@ -1,11 +1,6 @@
 //! 环境模型与 UI 模型之间的转换。
 
-
-
-use crate::model::{
-    ApiEnvironment, EnvironmentFull,
-    KeyValueRow,
-};
+use crate::model::{ApiEnvironment, EnvironmentFull, KeyValueRow};
 
 use super::*;
 
@@ -21,7 +16,7 @@ pub(crate) fn env_full_to_ui(full: &EnvironmentFull) -> ApiEnvironment {
             .next()
             .map(|c| c.to_string())
             .unwrap_or_default(),
-        color: 0x338855,
+        color: 0x3E7C74,
         base_url: full.env.base_url.clone(),
         variables: full
             .variables
@@ -91,7 +86,7 @@ pub(crate) fn default_environments() -> Vec<ApiEnvironment> {
     vec![ApiEnvironment {
         name: String::from("默认环境"),
         badge: String::from("默"),
-        color: 0x338855,
+        color: 0x3E7C74,
         base_url: String::from("http://127.0.0.1:8000"),
         variables: vec![
             KeyValueRow::new("BASE_URL", "http://127.0.0.1:8000"),

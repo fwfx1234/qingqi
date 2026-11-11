@@ -48,6 +48,7 @@ pub fn render_profile_editor_panel(
     advanced_flags: &ProfileAdvancedFlags,
     advanced_expanded: bool,
     is_edit: bool,
+    connection_test: Option<&super::ConnectionTest>,
     cx: &App,
 ) -> impl IntoElement {
     let name = inputs.name.clone();
@@ -167,7 +168,62 @@ pub fn render_profile_editor_panel(
                     )),
             ),
         )
+        // 设计稿 21：测试连接结果条（绿点 + 已连接 · N ms）或失败条。
+        .children(connection_test.map(|test| render_connection_test(test, cx)))
         .child(render_footer(&handle, is_edit, cx))
+}
+
+/// 设计稿 21：连接结果条 —— 成功：success 8% 底 + 圆点 + 「已连接 · 12 ms」；
+/// 失败：danger 8% 底 + 一行原因；进行中：中性提示。
+fn render_connection_test(test: &super::ConnectionTest, cx: &App) -> impl IntoElement {
+    let t = Theme::global(cx);
+    let (bg, text_color, dot, message) = match test {
+        super::ConnectionTest::Running => (
+            gpui::Hsla {
+                a: 0.06,
+                ..t.accent_tint
+            },
+            t.muted_foreground,
+            t.muted_foreground,
+            "正在测试连接…".to_string(),
+        ),
+        super::ConnectionTest::Ok { ms } => (
+            gpui::Hsla {
+                a: 0.10,
+                ..t.success
+            },
+            t.success,
+            t.success,
+            format!("已连接 · {ms} ms"),
+        ),
+        super::ConnectionTest::Err { reason } => (
+            gpui::Hsla {
+                a: 0.08,
+                ..t.danger
+            },
+            t.danger,
+            t.danger,
+            reason.clone(),
+        ),
+    };
+    div()
+        .mx(theme::space_4())
+        .mb(theme::space_2())
+        .flex_shrink_0()
+        .h(px(44.0))
+        .rounded(theme::radius_md())
+        .bg(bg)
+        .flex()
+        .items_center()
+        .px(px(14.0))
+        .gap(px(10.0))
+        .child(div().size(px(8.0)).rounded_full().bg(dot))
+        .child(
+            div()
+                .text_size(px(13.0))
+                .text_color(text_color)
+                .child(message),
+        )
 }
 
 fn render_advanced_section(
@@ -749,9 +805,11 @@ fn auth_segment(
 }
 
 fn render_footer(handle: &Entity<super::SshView>, is_edit: bool, cx: &App) -> impl IntoElement {
+    let h_test = handle.clone();
+    let h_delete = handle.clone();
     div()
         .flex_shrink_0()
-        .h(px(44.0))
+        .h(px(52.0))
         .flex()
         .items_center()
         .justify_between()
@@ -759,25 +817,41 @@ fn render_footer(handle: &Entity<super::SshView>, is_edit: bool, cx: &App) -> im
         .border_t_1()
         .border_color(glass::divider(cx))
         .bg(Theme::global(cx).popover)
-        .child(if is_edit {
-            let h = handle.clone();
-            Button::new("btn-delete-profile")
-                .label("删除连接")
-                .small()
-                .ghost()
-                .text_color(ui::danger(cx))
-                .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                    h.update(cx, |v, cx| {
-                        if let Some(pid) = v.editing_profile_id {
-                            v.delete_profile(pid, cx);
-                            v.close_profile_editor(cx);
-                        }
-                    });
-                })
-                .into_any_element()
-        } else {
-            div().into_any_element()
-        })
+        // 设计稿 21：左侧「测试连接」文字按钮（青瓷）。
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::space_3())
+                .children(is_edit.then(|| {
+                    Button::new("btn-delete-profile")
+                        .label("删除连接")
+                        .small()
+                        .ghost()
+                        .text_color(ui::danger(cx))
+                        .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                            h_delete.update(cx, |v, cx| {
+                                if let Some(pid) = v.editing_profile_id {
+                                    v.delete_profile(pid, cx);
+                                    v.close_profile_editor(cx);
+                                }
+                            });
+                        })
+                        .into_any_element()
+                }))
+                .child(
+                    Button::new("btn-test-connection")
+                        .label("测试连接")
+                        .small()
+                        .ghost()
+                        .text_color(ui::accent_color(
+                            qingqi_plugin::plugin_spec::PluginAccent::Cyan,
+                        ))
+                        .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                            h_test.update(cx, |v, cx| v.test_connection_from_form(cx));
+                        }),
+                ),
+        )
         .child({
             let h_save = handle.clone();
             let h_cancel = handle.clone();
@@ -790,12 +864,19 @@ fn render_footer(handle: &Entity<super::SshView>, is_edit: bool, cx: &App) -> im
                     },
                 ))
                 .child(
+                    // 设计稿 21：新建态主按钮是「保存并连接」；编辑态保持「保存」。
                     Button::new("btn-save-profile")
-                        .label("保存")
+                        .label(if is_edit { "保存" } else { "保存并连接" })
                         .small()
                         .primary()
                         .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                            h_save.update(cx, |v, cx| v.save_profile_from_form(cx));
+                            h_save.update(cx, |v, cx| {
+                                if v.editing_profile_id.is_some() {
+                                    v.save_profile_from_form(cx);
+                                } else {
+                                    v.save_profile_and_connect(cx);
+                                }
+                            });
                         }),
                 )
         })

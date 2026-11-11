@@ -30,22 +30,24 @@ pub fn manifest() -> Manifest {
         .into_iter()
         .map(Into::into)
         .collect(),
-        icon: IconRef::asset("icons/folder-network.svg"),
+        icon: IconRef::asset("icons/terminal.svg"),
         prefixes: vec!["ssh".into(), "sftp".into(), "ftp".into()],
         mode: PluginWindowMode::Window,
-        window: WindowSpec::ratio_blurred(0.86, 0.82).with_dock_icon(),
+        // 设计稿 §4：玻璃只用于启动器与内联工具，插件窗口一律实底。
+        window: WindowSpec::ratio(0.86, 0.82).with_dock_icon(),
         category: PluginCategory::Tool,
         status: PluginStatus::Ready,
         background: false,
         dynamic_commands: false,
         has_settings: false,
         visual: Some(PluginVisualSpec {
-            icon: IconRef::asset("icons/folder-network.svg"),
+            icon: IconRef::asset("icons/terminal.svg"),
             accent: PluginAccent::Cyan,
             category: PluginCategory::Tool,
             status: PluginStatus::Ready,
             mode: PluginWindowMode::Window,
-            window: WindowSpec::ratio_blurred(0.86, 0.82).with_dock_icon(),
+            // 设计稿 §4：玻璃只用于启动器与内联工具，插件窗口一律实底。
+            window: WindowSpec::ratio(0.86, 0.82).with_dock_icon(),
         }),
         stats: Some(PluginStats {
             primary: "多会话标签页".into(),

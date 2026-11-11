@@ -262,13 +262,11 @@ UI 由三层组成，**交互控件优先 qingqi-ui，布局容器才用原生 `
 - `div()` 只负责布局、容器、一次性简单元素；不为“用上库”把纯布局换成组件，也不为省事手写库已提供的复杂控件。
 
 ### 7.2 Root 规则（错用会 panic）
-- overlay 类 API——`open_sheet` / `open_dialog` / 通知 / `InputState` 焦点管理——**要求窗口根是
-  `qingqi_ui::components::root::Root`**。当前窗口根仍是 `Launcher`/`PluginWindow`，**未 Root 化**。
-- **未 Root 化窗口禁止调用上述 overlay API**（`Root::read/update` 会 panic）。
-- 未 Root 化时可安全使用：`button`/`tab`/`badge`/`tag`/`checkbox`/`switch`/`slider`/`progress`/
-  布局助手 / 本地状态的虚拟 list·table。
-- Root 化**按窗口单独做**，会改变 `downcast::<Launcher>()`/`downcast::<PluginWindow>()` 的句柄语义
-  （见 workspace 拆分主导文档中的窗口生命周期边界）；**禁止在迁移别的插件时顺手 Root 化**。
+- 窗口根**已经全部 Root 化**：`window_controller.rs` 的启动窗、插件窗、内联插件窗三处
+  都是 `Root::new(...)`（`:230` / `:325` / `:631`）。所以 `Root::read/update` 可以安全调用。
+- **弹层不要走 `Root` 的 overlay API**：层级由 `LayerScope` + `layer_host` 统一管理（§7.5），
+  再叠一层 `Root` overlay 会造出第二套 z-order 语义。
+- 新增窗口必须同样包 `Root`，否则该窗口里的 `InputState` 焦点管理会 panic。
 
 ### 7.3 内存/状态
 - 编辑器/输入实体**构造时建一次**、复用，关闭时清大 buffer（呼应 §4 铁律 5、§5.4）。
@@ -284,7 +282,69 @@ qingqi-ui 组件必须服从项目主题 token（§8）。组件默认配色/圆
 
 禁止因为默认效果不完全满足目标，就在 feature view 中长期保留第三套手写控件。
 
-> 操作细节（Root 迁移步骤、内存 RSS 测量、组件选型表）见 qingqi-ui crate 文档。
+### 7.5 弹层铁律（Popover / Menu / Sheet / Modal / Coachmark / Toast）
+
+**所有浮层只有一个出口**：视图在 `layers()` 里返回 `LayerScope`，窗口根的
+`qingqi_ui::layer::layer_host` 用 `deferred()` 统一绘制。GPUI 没有 z-index，
+普通子元素会被祖先的 `overflow_hidden` 裁掉——这就是"弹出后被遮挡、定位不对"的根因。
+
+| 铁律 | 说明 |
+| --- | --- |
+| **唯一出口** | 插件里**禁止**自建 `absolute()+occlude()` 假遮罩、禁止自己算 `top/left`、禁止 `transparent_black()` 铺满全窗。 |
+| **唯一 `deferred`** | 全仓只有 `qingqi_ui::layer::host` 调用 `deferred()`。 |
+| **层不能嵌套** | `deferred` 内再 `defer_draw` 会 panic（gpui `window.rs:2182`）。层里要再开菜单 → 回到同一个 `LayerScope` **平铺**。 |
+| **push 顺序 = 从下到上** | 优先级 = `index * 10 + kind.band()`，**后声明的在上面**。弹窗里开下拉：先 push `Modal`、再 push `Menu`。 |
+| **遮罩三选一** | `Catcher`（透明接点击）/ `Scrim`（抽屉）/ `Dim`（模态）。禁止自定义遮罩色。 |
+| **定位靠锚点** | `Anchor::Point`（鼠标）/ `Below`·`BelowEnd`·`Above`（元素）/ `Frame`（整窗）。元素锚点用 `MeasuredTarget::attach()` 量上一帧的 bounds，禁止手算坐标。 |
+| **Esc 只回退一层** | 视图实现 `on_escape()` → `close_top_layer()`；返回 `false` 表示没有层，**窗口根不消费按键**（终端 Esc 要发给远端）。 |
+| **通知走全局中心** | 异步回调里没有视图可依附，用 `push_notification(window, cx, Toast::…)`；`ToastCenter` 按窗口分桶，恒在最顶。 |
+
+弹层选型：
+
+| 场景 | 用 |
+| --- | --- |
+| 右键菜单 / 下拉菜单 | `Menu`（`MenuItem` 纯文本 + 图标/快捷键；`MenuOption` 自定义内容行） |
+| 触发器下方的小面板（筛选、参数提示） | `Popover` + `MeasuredTarget` |
+| 「确认 / 危险操作」对话框 | `Modal`（或 `confirm()`；需要三个按钮时加 `tertiary()`） |
+| 版式自定义的对话框（长表单、编辑器） | `modal_panel(id, build)` |
+| 侧边设置 / 请求构造器 | `Sheet` |
+| 新手引导 | `Coachmark` |
+| 操作结果提示 | `Toast`（**不要**用 `Modal` 报成败） |
+| 按钮 hover 说明 | `Button::tooltip()` → 原生 `Div::tooltip`（500ms 延迟，无需层级管理） |
+
+### 7.6 组件选型表（手写之前先查这里）
+
+**现状**（2026-02 核对）：`qingqi-ui` 已有 17 个组件模块 + `ui::` 一批卡片原语；
+下表左列**必须**走已有实现，右列是"待补"——遇到就先在 `qingqi-ui` 补组件，
+**不要**在插件里再抄第三套。
+
+| 要的东西 | 已有实现 | 遇到"待补"怎么办 |
+| --- | --- | --- |
+| 按钮 | `components::button::{Button, ButtonVariant}` | — |
+| 图标 | `components::Icon`、`icon!`、`ui::icon_element` | — |
+| 单行/多行/代码输入 | `components::input::{Input, InputState}` | — |
+| 数字 / 验证码输入 | `components::input::{NumberInput, OtpInput}` | — |
+| 树 / 大列表 | `components::tree::TreeState`、`gpui::uniform_list` | — |
+| 滚动条 | `components::scrollbar` | — |
+| 开关 / 勾选 / 单选 | `components::switch`、`checkbox`、`radio` | — |
+| Tab / 分段 | `components::tab` | 分段控件（segmented）待补 |
+| 分隔线 / 侧栏 | `components::divider`、`sidebar` | — |
+| 卡片 / 分区 / 统计块 | `ui::ui_card`、`section_card`、`row_card`、`stat_card`、`panel` | — |
+| 空态 | `ui::ui_empty_state` | — |
+| 页面标题 / 区块标题 | `ui::page_title`、`section_card` | — |
+| 摘要标签（只读小胶囊） | `ui::metric_pill`、`category_pill` | 可交互 chip（带 × / 选中态）待补 |
+| 图标块 | `ui::icon_tile` | — |
+| 行内代码块 | `ui::mono_block` | — |
+| 焦点环 | `ui::focus_ring` | — |
+| 按钮 hover 说明 | `Button::tooltip()`（原生 `Div::tooltip`） | 富内容 tooltip 用 `tooltip_view` |
+| 键位提示 | — | **待补** `components/kbd.rs` |
+| 加载指示 | — | **待补** `components/spinner.rs` |
+| 表单行（label + 控件 + 说明） | — | **待补** `ui/components/form_row.rs` |
+| 提示条（info/warn/error 横幅） | — | **待补** `ui/components/banner.rs` |
+| 工具栏（分段 + 分隔 + 图标组） | — | **待补** `ui/components/toolbar.rs` |
+| 两种状态之间的过渡动效 | `gpui::AnimationExt::with_animation` | **待补** `ui/motion.rs`（统一时长/缓动） |
+
+> 操作细节（Root 迁移步骤、内存 RSS 测量）见 qingqi-ui crate 文档。
 > 本节是规范（rules），该指南是操作手册（how-to）。
 
 ---

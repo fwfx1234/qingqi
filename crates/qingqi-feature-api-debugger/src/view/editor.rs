@@ -171,11 +171,7 @@ impl ApiDebuggerView {
     pub fn set_body_mode(&mut self, mode: BodyMode, cx: &mut App) {
         self.sync_models(cx);
         self.body_mode = mode;
-        let value = self
-            .selected_request()
-            .body_payloads
-            .raw(mode)
-            .to_string();
+        let value = self.selected_request().body_payloads.raw(mode).to_string();
         self.body_input
             .update(cx, |input, input_cx| input.reset_value(value, input_cx));
         self.sync_models(cx);

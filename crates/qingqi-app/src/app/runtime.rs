@@ -553,8 +553,14 @@ pub fn run_command_with_trace(
     activation: qingqi_plugin::command::Activation,
     cx: &mut App,
     trace: Option<PluginOpenTrace>,
-) -> Option<String> {
-    WindowController::run_command_with_trace(window_controller, activation, cx, trace)
+) -> Result<Option<String>, String> {
+    WindowController::run_command_with_input_with_trace(
+        window_controller,
+        activation,
+        cx,
+        trace,
+        None,
+    )
 }
 
 pub fn run_command_with_input(
@@ -572,7 +578,7 @@ pub fn run_command_with_input_with_trace(
     cx: &mut App,
     trace: Option<PluginOpenTrace>,
     launch_input: Option<String>,
-) -> Option<String> {
+) -> Result<Option<String>, String> {
     WindowController::run_command_with_input_with_trace(
         window_controller,
         activation,
@@ -586,9 +592,7 @@ pub fn run_command_with_input_with_trace(
 /// setting. If the user enabled auto-start but the registration is missing
 /// (e.g. the executable was moved), re-register it.
 fn sync_auto_start_setting() {
-    let settings_path = AppPaths::resolve()
-        .ok()
-        .map(|p| p.config("settings.json"));
+    let settings_path = AppPaths::resolve().ok().map(|p| p.config("settings.json"));
 
     let Some(path) = settings_path else {
         return;
@@ -607,7 +611,9 @@ fn sync_auto_start_setting() {
     match qingqi_platform::autostart::is_auto_start_enabled() {
         Ok(true) => {}
         Ok(false) => {
-            tracing::info!("auto-start setting enabled but system registration missing, re-registering");
+            tracing::info!(
+                "auto-start setting enabled but system registration missing, re-registering"
+            );
             if let Err(e) = qingqi_platform::autostart::enable_auto_start() {
                 tracing::warn!(error = %e, "failed to re-enable auto-start on launch");
             }

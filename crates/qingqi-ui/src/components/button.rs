@@ -517,15 +517,6 @@ pub struct Button {
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
     on_hover: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
     loading: bool,
-    dropdown_menu_fn: Option<
-        Rc<
-            dyn Fn(
-                super::widgets::DropdownMenu,
-                &mut Window,
-                &mut App,
-            ) -> super::widgets::DropdownMenu,
-        >,
-    >,
 }
 
 impl From<Button> for AnyElement {
@@ -556,7 +547,6 @@ impl Button {
             compact: false,
             outline: false,
             children: Vec::new(),
-            dropdown_menu_fn: None,
         }
     }
 
@@ -595,15 +585,6 @@ impl Button {
         self.loading = loading;
         self
     }
-    pub fn dropdown_menu<F>(mut self, f: F) -> Self
-    where
-        F: Fn(super::widgets::DropdownMenu, &mut Window, &mut App) -> super::widgets::DropdownMenu
-            + 'static,
-    {
-        self.dropdown_menu_fn = Some(Rc::new(f));
-        self
-    }
-
     fn clickable(&self) -> bool {
         !(self.disabled || self.loading) && self.on_click.is_some()
     }
@@ -774,7 +755,12 @@ impl RenderOnce for Button {
                     })
                     .children(self.children),
             )
-            .when_some(self.tooltip.clone(), |this, _tooltip| this)
+            .when_some(self.tooltip.clone(), |this, tooltip| {
+                // 接 GPUI 原生 tooltip（div.rs:1161 fluent API）：500ms 延迟、
+                // 绘制在 deferred 之后。此前这里是 `|this, _tooltip| this`，
+                // 等于把字符串丢掉，全项目 tooltip 都不可见。
+                this.tooltip(move |_, cx| crate::layer::tooltip_view(tooltip.clone(), cx))
+            })
             .when(is_focused, |this| {
                 focus_ring(this, is_focused, px(2.0), window, cx)
             })

@@ -1,7 +1,7 @@
 use crate::view::ApiDebuggerView;
 use gpui::{
     App, Entity, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, hsla, px,
+    Styled, div, px,
 };
 use qingqi_ui::components::input::{Input, InputState};
 use qingqi_ui::components::theme::Theme;
@@ -14,8 +14,37 @@ pub fn curl_import_dialog(
 ) -> impl IntoElement {
     let import_view = view.clone();
     let cancel_view = view.clone();
+    // 设计稿 22：实时解析当前输入，给一行识别结果（方法 · Header 数 · Body 类型）。
+    let curl_text = curl_import_input.read(cx).value().to_string();
+    let parse_line: Option<Result<String, String>> = if curl_text.trim().is_empty() {
+        None
+    } else {
+        Some(match crate::curl_parser::parse_curl(&curl_text) {
+            Ok(parsed) => {
+                let body_label = match parsed.body_mode {
+                    crate::model::BodyMode::None => "无 Body".to_string(),
+                    crate::model::BodyMode::Json => "JSON Body".to_string(),
+                    crate::model::BodyMode::FormUrlEncoded | crate::model::BodyMode::FormData => {
+                        "Form Body".to_string()
+                    }
+                    other => format!("{} Body", other.as_str()),
+                };
+                Ok(format!(
+                    "识别为 {} · {} 个 Header · {}",
+                    if parsed.method.is_empty() {
+                        "GET"
+                    } else {
+                        &parsed.method
+                    },
+                    parsed.headers.len(),
+                    body_label
+                ))
+            }
+            Err(error) => Err(error),
+        })
+    };
     div()
-        .w(px(560.0))
+        .w(px(520.0))
         .rounded(px(16.0))
         .border_1()
         .border_color(glass::border(cx))
@@ -39,11 +68,20 @@ pub fn curl_import_dialog(
                 ))
                 .flex()
                 .items_center()
+                .justify_between()
                 .child(
                     div()
                         .text_sm()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(Theme::global(cx).foreground)
+                        .child("导入 cURL"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_family(ui::font_mono())
                         .text_color(Theme::global(cx).muted_foreground)
-                        .child("导入 cURL 命令"),
+                        .child("esc"),
                 ),
         )
         .child(
@@ -56,13 +94,26 @@ pub fn curl_import_dialog(
                     div()
                         .text_xs()
                         .text_color(Theme::global(cx).muted_foreground)
-                        .child("粘贴 cURL 命令以导入请求"),
+                        .child("解析结果将作为顶层请求加入侧栏"),
                 )
                 .child(
                     div()
                         .id("curl-import-textarea-wrapper")
                         .child(api_input(curl_import_input, 220.0)),
                 )
+                .children(parse_line.map(|line| {
+                    // 设计稿 22：绿点 + 识别结果；失败给一行原因。
+                    let (color, message) = match line {
+                        Ok(text) => (ui::success(cx), text),
+                        Err(reason) => (ui::danger(cx), format!("无法识别：{reason}")),
+                    };
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(div().size(px(7.0)).rounded_full().bg(color))
+                        .child(div().text_xs().text_color(color).child(message))
+                }))
                 .child(
                     div()
                         .flex()
@@ -98,9 +149,9 @@ pub fn curl_import_dialog(
                                 .px(px(16.0))
                                 .py(px(6.0))
                                 .rounded(px(6.0))
-                                .bg(Theme::global(cx).primary)
+                                .bg(Theme::global(cx).accent)
                                 .text_xs()
-                                .text_color(Theme::global(cx).foreground)
+                                .text_color(gpui::white())
                                 .cursor_pointer()
                                 .on_click(move |_event, _window, cx| {
                                     import_view.update(cx, |view, cx| {
@@ -226,52 +277,4 @@ fn api_input(input: Entity<InputState>, height: f32) -> Input {
         .focus_bordered(false)
         .h(px(height))
         .text_size(px(11.0))
-}
-
-pub fn overlay_shell(
-    cx: &App,
-    backdrop_id: &'static str,
-    on_close: impl Fn(&gpui::ClickEvent, &mut App) + 'static,
-    content: impl IntoElement,
-) -> impl IntoElement {
-    div()
-        .size_full()
-        .absolute()
-        .top_0()
-        .left_0()
-        .child(
-            div()
-                .id(backdrop_id)
-                .size_full()
-                .absolute()
-                .top_0()
-                .left_0()
-                .bg(hsla(
-                    0.0,
-                    0.0,
-                    0.0,
-                    if Theme::global(cx).is_dark() {
-                        0.46
-                    } else {
-                        0.24
-                    },
-                ))
-                .on_click(move |event, _window, cx| on_close(event, cx)),
-        )
-        .child(
-            div()
-                .size_full()
-                .absolute()
-                .top_0()
-                .left_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .id("api-overlay-content")
-                        .on_click(|_, _, cx| cx.stop_propagation())
-                        .child(content),
-                ),
-        )
 }

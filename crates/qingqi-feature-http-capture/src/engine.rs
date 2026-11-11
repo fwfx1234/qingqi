@@ -13,8 +13,7 @@ use hudsucker::rustls::crypto::aws_lc_rs;
 use crate::{
     breakpoint::BreakpointManager,
     certificate::CaManager,
-    composer,
-    manifest,
+    composer, manifest,
     mock_engine::MockEngine,
     mock_enhanced,
     model::{CertificateStatus, ProxyState},

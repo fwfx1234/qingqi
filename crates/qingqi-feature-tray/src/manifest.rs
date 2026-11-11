@@ -18,7 +18,7 @@ pub fn manifest() -> Manifest {
             .into_iter()
             .map(Into::into)
             .collect(),
-        icon: IconRef::asset("icons/settings.svg"),
+        icon: IconRef::asset("icons/tray.svg"),
         prefixes: vec!["net".into(), "网络".into(), "网速".into()],
         mode: PluginWindowMode::Inline,
         window: WindowSpec::ratio(0.46, 0.5),
@@ -28,7 +28,7 @@ pub fn manifest() -> Manifest {
         dynamic_commands: false,
         has_settings: true,
         visual: Some(PluginVisualSpec {
-            icon: IconRef::asset("icons/settings.svg"),
+            icon: IconRef::asset("icons/tray.svg"),
             accent: PluginAccent::Green,
             category: PluginCategory::System,
             status: PluginStatus::Ready,

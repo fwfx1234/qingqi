@@ -5,7 +5,9 @@ pub fn is_video_stream(url: &str, content_type: &str, response_size: i64) -> boo
     let url_lower = url.to_lowercase();
 
     // Check URL patterns
-    let video_extensions = [".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".ts", ".m3u8", ".mpd"];
+    let video_extensions = [
+        ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".ts", ".m3u8", ".mpd",
+    ];
     let is_video_url = video_extensions.iter().any(|ext| url_lower.ends_with(ext));
 
     // Check Content-Type
@@ -16,25 +18,37 @@ pub fn is_video_stream(url: &str, content_type: &str, response_size: i64) -> boo
 
     // Large response with video content-type
     let is_large_media = response_size > 1024 * 1024
-        && (content_type.contains("octet-stream") || content_type.contains("video") || content_type.contains("audio"));
+        && (content_type.contains("octet-stream")
+            || content_type.contains("video")
+            || content_type.contains("audio"));
 
     is_video_url || is_video_ct || is_large_media
 }
 
 /// Get a friendly name for the media type
 pub fn media_type_label(content_type: &str) -> &str {
-    if content_type.starts_with("video/") { "视频" }
-    else if content_type.starts_with("audio/") { "音频" }
-    else if content_type.contains("mpegurl") { "HLS" }
-    else if content_type.contains("dash") { "DASH" }
-    else { "媒体" }
+    if content_type.starts_with("video/") {
+        "视频"
+    } else if content_type.starts_with("audio/") {
+        "音频"
+    } else if content_type.contains("mpegurl") {
+        "HLS"
+    } else if content_type.contains("dash") {
+        "DASH"
+    } else {
+        "媒体"
+    }
 }
 
 /// Extract filename from URL
 pub fn extract_media_filename(url: &str) -> String {
     let path = url.split('?').next().unwrap_or(url);
     let name = path.split('/').last().unwrap_or("media");
-    if name.is_empty() { "media".to_string() } else { name.to_string() }
+    if name.is_empty() {
+        "media".to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// Represents a detected downloadable media

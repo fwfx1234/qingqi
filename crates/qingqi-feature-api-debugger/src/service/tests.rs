@@ -1,13 +1,13 @@
 //! service 层单元测试（自 service.rs 内联模块迁出）。
 
 use super::*;
-use crate::variable_service;
-use url::Url;
 use crate::model::RequestSnapshot;
+use crate::variable_service;
 use qingqi_plugin::{database::DatabaseService, storage::AppPaths};
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use url::Url;
 
 fn resolve_with_temp(
     text: &str,

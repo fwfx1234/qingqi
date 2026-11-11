@@ -6,15 +6,14 @@ use std::{
 use anyhow::{Context, Result, bail};
 pub use qingqi_plugin::theme::ThemeMode;
 
+/// 设计稿「青瓷」是默认主题；旧的 macOS 默认主题在读取时迁移过来。
 pub(crate) fn default_theme_name() -> String {
-    #[cfg(target_os = "macos")]
-    {
-        "macOS Classic".into()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        "Default".into()
-    }
+    crate::app::theme_service::DESIGN_THEME_NAME.to_string()
+}
+
+/// 旧版本默认主题名，读配置时迁移为新的设计主题。
+fn is_legacy_default(theme: &str) -> bool {
+    matches!(theme, "macOS Classic" | "Default")
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -173,6 +172,11 @@ impl ThemeStore {
         }
 
         if let Ok(config) = serde_json::from_str::<ThemeConfig>(trimmed) {
+            // 旧默认主题（macOS Classic / Default）迁移到设计稿主题，
+            // 否则重构后的视觉在既有安装上不会生效。
+            if is_legacy_default(&config.theme) {
+                return Ok((config.mode, default_theme_name()));
+            }
             return Ok((config.mode, config.theme));
         }
 

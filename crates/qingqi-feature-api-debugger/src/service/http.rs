@@ -4,10 +4,7 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 
-use crate::model::{
-    ApiEnvironment, ApiRequest, BodyMode,
-    KeyValueRow,
-};
+use crate::model::{ApiEnvironment, ApiRequest, BodyMode, KeyValueRow};
 use crate::variable_service;
 
 use super::*;

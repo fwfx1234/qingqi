@@ -102,16 +102,18 @@ impl Render for EnvEditorWindow {
             headers_input.clone()
         };
 
-        let current_env = environments.get(selected)
-            .cloned()
-            .unwrap_or_else(|| crate::service::ApiEnvironment {
-                name: String::from("默认环境"),
-                badge: String::from("默"),
-                color: 0x338855,
-                base_url: String::from("http://127.0.0.1:8000"),
-                variables: Vec::new(),
-                headers: Vec::new(),
-            });
+        let current_env =
+            environments
+                .get(selected)
+                .cloned()
+                .unwrap_or_else(|| crate::service::ApiEnvironment {
+                    name: String::from("默认环境"),
+                    badge: String::from("默"),
+                    color: 0x3E7C74,
+                    base_url: String::from("http://127.0.0.1:8000"),
+                    variables: Vec::new(),
+                    headers: Vec::new(),
+                });
         let app: &App = cx;
 
         div()
@@ -390,78 +392,74 @@ fn env_list_sidebar(
                 .rounded(px(16.0))
                 .bg(glass::inset(cx))
                 .overflow_hidden()
-                .child(
-                    div()
-                        .flex_1()
-                        .flex_col()
-                        .gap(px(8.0))
-                        .children(environments.iter().enumerate().map({
-                            let list_handle = handle.clone();
-                            move |(i, env)| {
-                                let active = i == selected_index;
-                                let h = list_handle.clone();
-                                div()
-                                    .id(("api-env-list-item", i))
-                                    .relative()
-                                    .px(px(12.0))
-                                    .py(px(10.0))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(10.0))
-                                    .rounded(px(14.0))
-                                    .bg(if active {
-                                        theme::rgba_with_alpha(api_accent(cx), 0.10)
-                                    } else {
-                                        ui::bg_surface(cx)
-                                    })
-                                    .border_1()
-                                    .border_color(if active {
-                                        theme::rgba_with_alpha(api_accent(cx), 0.14)
-                                    } else {
-                                        gpui::transparent_black()
-                                    })
-                                    .hover(move |mut style| {
-                                        if !active {
-                                            style = style.bg(ui::bg_hover(cx));
-                                        }
-                                        style.cursor_pointer()
-                                    })
-                                    .child(circle_badge(&env.badge, env.color, 12.0))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(0.0))
-                                            .flex_col()
-                                            .gap(px(2.0))
-                                            .child(
-                                                div()
-                                                    .text_size(px(11.0))
-                                                    .font_weight(if active {
-                                                        gpui::FontWeight::SEMIBOLD
-                                                    } else {
-                                                        gpui::FontWeight::NORMAL
-                                                    })
-                                                    .text_color(if active {
-                                                        ui::text_primary(cx)
-                                                    } else {
-                                                        ui::text_secondary(cx)
-                                                    })
-                                                    .child(env.name.clone()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_size(px(10.0))
-                                                    .text_color(ui::text_tertiary(cx))
-                                                    .overflow_hidden()
-                                                    .child(env.base_url.clone()),
-                                            ),
-                                    )
-                                    .on_click(move |_, _, cx| {
-                                        h.update(cx, |view, cx| view.select_environment(i, cx));
-                                    })
-                            }
-                        }))
-                ),
+                .child(div().flex_1().flex_col().gap(px(8.0)).children(
+                    environments.iter().enumerate().map({
+                        let list_handle = handle.clone();
+                        move |(i, env)| {
+                            let active = i == selected_index;
+                            let h = list_handle.clone();
+                            div()
+                                .id(("api-env-list-item", i))
+                                .relative()
+                                .px(px(12.0))
+                                .py(px(10.0))
+                                .flex()
+                                .items_center()
+                                .gap(px(10.0))
+                                .rounded(px(14.0))
+                                .bg(if active {
+                                    theme::rgba_with_alpha(api_accent(cx), 0.10)
+                                } else {
+                                    ui::bg_surface(cx)
+                                })
+                                .border_1()
+                                .border_color(if active {
+                                    theme::rgba_with_alpha(api_accent(cx), 0.14)
+                                } else {
+                                    gpui::transparent_black()
+                                })
+                                .hover(move |mut style| {
+                                    if !active {
+                                        style = style.bg(ui::bg_hover(cx));
+                                    }
+                                    style.cursor_pointer()
+                                })
+                                .child(circle_badge(&env.badge, env.color, 12.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .flex_col()
+                                        .gap(px(2.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .font_weight(if active {
+                                                    gpui::FontWeight::SEMIBOLD
+                                                } else {
+                                                    gpui::FontWeight::NORMAL
+                                                })
+                                                .text_color(if active {
+                                                    ui::text_primary(cx)
+                                                } else {
+                                                    ui::text_secondary(cx)
+                                                })
+                                                .child(env.name.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.0))
+                                                .text_color(ui::text_tertiary(cx))
+                                                .overflow_hidden()
+                                                .child(env.base_url.clone()),
+                                        ),
+                                )
+                                .on_click(move |_, _, cx| {
+                                    h.update(cx, |view, cx| view.select_environment(i, cx));
+                                })
+                        }
+                    }),
+                )),
         )
 }
 

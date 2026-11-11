@@ -1,4 +1,4 @@
-use qingqi_platform::network::{NetworkSnapshot, format_bytes, format_rate};
+use qingqi_platform::network::{NetworkSnapshot, format_bytes, format_rate, scale_rate};
 use qingqi_plugin::tray::{TrayItemIcon, TrayItemId, TrayItemSpec};
 
 use crate::settings::{NetworkSpeedSettings, NetworkSpeedTextMode};
@@ -159,16 +159,9 @@ fn build_tooltip(snapshot: &NetworkSnapshot) -> String {
 }
 
 fn format_menu_bar_rate(bytes_per_sec: u64) -> String {
-    let bps = bytes_per_sec as f64;
-    if bps < 1024.0 {
-        format!("{:.0}B/s", bps)
-    } else if bps < 1024.0 * 1024.0 {
-        format!("{:.1}K", bps / 1024.0)
-    } else if bps < 1024.0 * 1024.0 * 1024.0 {
-        format!("{:.1}M", bps / (1024.0 * 1024.0))
-    } else {
-        format!("{:.1}G", bps / (1024.0 * 1024.0 * 1024.0))
-    }
+    // 与详情弹窗共用同一套规则：最小 KB、数值不超过 4 位、超过 1000 自动进位。
+    let (value, unit) = scale_rate(bytes_per_sec);
+    format!("{value}{unit}")
 }
 
 fn fixed_width_menu_bar_rates(up: &str, down: &str) -> String {
@@ -181,4 +174,80 @@ fn fixed_width_menu_bar_rates(up: &str, down: &str) -> String {
 fn pad_menu_bar_rate(value: &str, width: usize) -> String {
     let padding = width.saturating_sub(value.chars().count());
     format!("{}{}", " ".repeat(padding), value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{popup_model, tray_item_spec};
+    use crate::settings::{NetworkSpeedSettings, NetworkSpeedTextMode};
+    use qingqi_platform::network::NetworkSnapshot;
+
+    fn snapshot(download: u64, upload: u64) -> NetworkSnapshot {
+        NetworkSnapshot {
+            ready: true,
+            received_per_sec: download,
+            transmitted_per_sec: upload,
+            ..NetworkSnapshot::default()
+        }
+    }
+
+    fn download_only() -> NetworkSpeedSettings {
+        NetworkSpeedSettings {
+            network_speed_text_mode: NetworkSpeedTextMode::DownloadOnly,
+            ..NetworkSpeedSettings::default()
+        }
+    }
+
+    #[test]
+    fn menu_bar_title_starts_at_kilobytes() {
+        let settings = download_only();
+        // 800B/s 不再显示 B/s，而是 0.78K。
+        assert_eq!(tray_item_spec(&settings, &snapshot(800, 0)).title, "↓0.78K");
+    }
+
+    #[test]
+    fn menu_bar_title_promotes_unit_when_value_reaches_four_digits() {
+        let settings = download_only();
+        assert_eq!(
+            tray_item_spec(&settings, &snapshot(999 * 1024, 0)).title,
+            "↓999K"
+        );
+        assert_eq!(
+            tray_item_spec(&settings, &snapshot(1000 * 1024, 0)).title,
+            "↓0.98M"
+        );
+        assert_eq!(
+            tray_item_spec(&settings, &snapshot(3 * 1024 * 1024, 0)).title,
+            "↓3.00M"
+        );
+    }
+
+    #[test]
+    fn both_mode_keeps_up_and_down_same_width() {
+        let settings = NetworkSpeedSettings {
+            network_speed_text_mode: NetworkSpeedTextMode::Both,
+            ..NetworkSpeedSettings::default()
+        };
+        let title = tray_item_spec(&settings, &snapshot(1_500_000, 12_000)).title;
+        let lines: Vec<&str> = title.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with('↑') && lines[1].starts_with('↓'));
+        assert_eq!(
+            lines[0].chars().count(),
+            lines[1].chars().count(),
+            "up/down lines should be padded to the same width: {title:?}"
+        );
+    }
+
+    #[test]
+    fn popup_rates_follow_the_same_unit_rule() {
+        let model = popup_model(
+            &NetworkSpeedSettings::default(),
+            &snapshot(2 * 1024 * 1024, 512),
+            None,
+            None,
+        );
+        assert_eq!(model.download_rate, "2.00M/s");
+        assert_eq!(model.upload_rate, "0.50K/s");
+    }
 }

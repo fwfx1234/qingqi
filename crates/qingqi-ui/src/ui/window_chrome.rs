@@ -7,7 +7,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, hsla, px,
 };
 
-pub const TITLE_BAR_HEIGHT: f32 = 36.0;
+/// 标题栏高度（设计稿 §3：44）
+pub const TITLE_BAR_HEIGHT: f32 = 44.0;
 const MACOS_TRAFFIC_LIGHT_SAFE_WIDTH: f32 = 86.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +218,17 @@ fn windows_window_chrome(
         .flex_col()
         .child(titlebar)
         .child(content)
+}
+
+/// 非 macOS 平台的自绘窗口控制按钮（最小化 / 缩放 / 关闭）。
+///
+/// 供 `PluginShell` 等自绘标题栏使用；macOS 保留系统交通灯，返回空元素。
+pub fn window_control_buttons(cx: &App) -> impl IntoElement {
+    if cfg!(target_os = "macos") {
+        div().into_any_element()
+    } else {
+        windows_control_buttons(WindowChromeConfig::default(), cx).into_any_element()
+    }
 }
 
 fn windows_control_buttons(config: WindowChromeConfig, cx: &App) -> impl IntoElement {

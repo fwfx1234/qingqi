@@ -309,11 +309,11 @@ unsafe extern "C" {
 
     fn CFRelease(cf: *const std::ffi::c_void);
 
-    fn CFArrayGetCount(array: *const std::ffi::c_void) -> i64;
+    fn CFArrayGetCount(array: *const std::ffi::c_void) -> isize;
 
     fn CFArrayGetValueAtIndex(
         array: *const std::ffi::c_void,
-        index: i64,
+        index: isize,
     ) -> *const std::ffi::c_void;
 
     fn CFDictionaryGetValue(

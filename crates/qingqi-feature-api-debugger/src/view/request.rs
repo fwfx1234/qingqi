@@ -31,7 +31,7 @@ impl ApiDebuggerView {
         crate::service::ApiEnvironment {
             name: String::from("默认环境"),
             badge: String::from("默"),
-            color: 0x338855,
+            color: 0x3E7C74,
             base_url: String::from("http://127.0.0.1:8000"),
             variables: Vec::new(),
             headers: Vec::new(),
@@ -90,6 +90,11 @@ impl ApiDebuggerView {
             );
             self.groups = groups;
             self.ensure_renderable_workspace();
+            // 首次回填：编辑区仍是占位请求，等这一帧结束后再刷新输入框，
+            // 之后的更新（重命名/新建/发送）不再覆盖用户正在编辑的内容。
+            if !self.initial_inputs_loaded {
+                self.pending_input_reload = true;
+            }
             let build_started = Instant::now();
             let items = build_tree_items(&self.groups, &mut 0, &self.collapsed_nodes.borrow());
             let item_count = items.len();
@@ -291,15 +296,11 @@ impl ApiDebuggerView {
     pub(crate) fn sync_url_from_input(&mut self, window: &mut Window, cx: &mut App) {
         let raw = self.path_input.read(cx).value().to_string();
         let (base, parsed_query) = crate::service::split_request_url(&raw);
-        let query_rows = crate::service::merge_url_query_rows(
-            &self.params_kv.to_rows(cx),
-            parsed_query,
-        );
+        let query_rows =
+            crate::service::merge_url_query_rows(&self.params_kv.to_rows(cx), parsed_query);
         let path_names = crate::service::extract_path_parameter_names(&base);
-        let path_rows = crate::service::merge_path_parameter_rows(
-            &self.path_kv.to_rows(cx),
-            &path_names,
-        );
+        let path_rows =
+            crate::service::merge_path_parameter_rows(&self.path_kv.to_rows(cx), &path_names);
         {
             let request = self.selected_request_mut();
             request.path = base;

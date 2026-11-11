@@ -3,9 +3,7 @@
 use gpui::prelude::*;
 use gpui::*;
 use qingqi_ui::components::theme::Theme;
-use qingqi_ui::layer::context_menu::ContextMenuExt;
 
-use super::context_menu;
 use super::virtual_list;
 use qingqi_plugin::plugin_spec::PluginAccent;
 use qingqi_ui::theme;
@@ -160,9 +158,15 @@ fn profile_list_item(
             });
         }
     })
-    .context_menu({
+    .on_mouse_down(MouseButton::Right, {
         let h = handle;
-        move |menu, _window, _cx| context_menu::profile_menu(menu, pid, h.clone())
+        move |event: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+            let position = event.position;
+            h.update(cx, |view, cx| {
+                view.open_profile_context_menu(pid, position, cx);
+            });
+            cx.stop_propagation();
+        }
     })
     .into_any_element()
 }

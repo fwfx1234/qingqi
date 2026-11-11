@@ -12,14 +12,14 @@ use gpui::{
 use qingqi_platform::vibrancy::VibrancyStyle;
 use qingqi_ui::components::root::Root;
 
+#[cfg(target_os = "macos")]
+use crate::app::dock_agent::DockAgentEvent;
 use crate::app::{
     app_catalog::AppCatalog,
     dock_agent::{DockAgentConfig, DockAgentManager},
     launcher::Launcher,
     window_glass,
 };
-#[cfg(target_os = "macos")]
-use crate::app::dock_agent::DockAgentEvent;
 use qingqi_core::lock_or_recover;
 use qingqi_core::plugin::{PluginManager, WindowView};
 use qingqi_plugin::command::{Action, Activation, CommandInvocation};
@@ -200,8 +200,12 @@ impl WindowController {
         match cx.open_window(options, move |window, cx| {
             window_glass::attach(window, VibrancyStyle::Window);
             window.set_window_title("启程 (Qingqi)");
-            let query_input =
-                cx.new(|cx| InputState::new(window, cx).placeholder("搜索工具、命令、文件..."));
+            let query_input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    // 设计稿 19 空输入初始态 placeholder。
+                    .placeholder("输入命令或搜索")
+                    .text_size(px(15.0))
+            });
             let launcher = cx
                 .new(|cx| Launcher::new(Arc::clone(&plugin_manager), Arc::clone(&app_catalog), cx));
             let handle = launcher.clone();
@@ -212,6 +216,9 @@ impl WindowController {
                 launcher.bind_query_input_keys(handle, launcher_cx);
                 launcher.observe_query_input(launcher_cx);
                 launcher.initialize_async(events, launcher_cx);
+                // 设计稿 19 初始态：首次开窗也走一次刷新，
+                // 让剪贴板条目置顶并加「常用 ·」前缀。
+                launcher.refresh_on_show(launcher_cx);
             });
             // Defer focus to next frame so that the on_focus listener registered
             // via `cx.on_focus` (which uses deferred activate) is active by then.
@@ -233,6 +240,8 @@ impl WindowController {
                 let _ = update_launcher(handle.into(), cx, |launcher, window, cx| {
                     activate_launcher_window(launcher, window, cx);
                 });
+                #[cfg(debug_assertions)]
+                run_test_script(handle.into(), cx);
             }
             Err(error) => tracing::warn!(error = %error, "open launcher window failed"),
         }
@@ -461,6 +470,9 @@ impl WindowController {
         cx: &mut App,
     ) -> Option<String> {
         Self::run_command_with_input_with_trace(controller, activation, cx, None, None)
+            .map_err(|error| format!("执行失败: {error}"))
+            .ok()
+            .flatten()
     }
 
     pub fn run_command_with_trace(
@@ -470,6 +482,9 @@ impl WindowController {
         trace: Option<PluginOpenTrace>,
     ) -> Option<String> {
         Self::run_command_with_input_with_trace(controller, activation, cx, trace, None)
+            .map_err(|error| format!("执行失败: {error}"))
+            .ok()
+            .flatten()
     }
 
     pub fn run_command_with_input(
@@ -479,6 +494,9 @@ impl WindowController {
         launch_input: Option<String>,
     ) -> Option<String> {
         Self::run_command_with_input_with_trace(controller, activation, cx, None, launch_input)
+            .map_err(|error| format!("执行失败: {error}"))
+            .ok()
+            .flatten()
     }
 
     pub fn run_command_with_input_with_trace(
@@ -487,7 +505,7 @@ impl WindowController {
         cx: &mut App,
         trace: Option<PluginOpenTrace>,
         launch_input: Option<String>,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, String> {
         match activation {
             Activation::Open { plugin_id } => {
                 Self::open_plugin_with_input_with_trace(
@@ -497,14 +515,17 @@ impl WindowController {
                     trace,
                     launch_input,
                 );
-                None
+                Ok(None)
             }
             Activation::Run(Action::LaunchApp { path }) => {
                 let app_catalog = lock_or_recover(&controller, "window_controller").app_catalog();
-                Some(match app_catalog.launch(&path) {
-                    Ok(()) => format!("已打开 {}", std::path::Path::new(&path).display()),
-                    Err(error) => error,
-                })
+                match app_catalog.launch(&path) {
+                    Ok(()) => Ok(Some(format!(
+                        "已打开 {}",
+                        std::path::Path::new(&path).display()
+                    ))),
+                    Err(error) => Err(error),
+                }
             }
             activation @ Activation::Run(Action::PluginAction { .. }) => {
                 let plugin_id = activation.plugin_id().to_string();
@@ -513,14 +534,14 @@ impl WindowController {
                 match lock_or_recover(&plugin_manager, "window_controller")
                     .handle_command(CommandInvocation { activation }, cx)
                 {
-                    Ok(outcome) => outcome.message,
+                    Ok(outcome) => Ok(outcome.message),
                     Err(error) => {
                         tracing::error!(
                             plugin_id = %plugin_id,
                             error = %error,
                             "command execution failed"
                         );
-                        Some(format!("执行失败: {error}"))
+                        Err(error.to_string())
                     }
                 }
             }
@@ -752,8 +773,12 @@ impl WindowController {
                 let current = lock_or_recover(&controller, "window_controller")
                     .dock_agents
                     .is_current(&plugin_id, generation);
-                if current {
-                    Self::activate_existing_plugin(controller, &plugin_id, cx);
+                if current
+                    && !Self::activate_existing_plugin(Arc::clone(&controller), &plugin_id, cx)
+                {
+                    // 插件窗口已被关闭（Dock 图标会比窗口多存活一小会儿）：
+                    // 回落成重新打开，而不是点了完全没反应。
+                    Self::open_plugin(Arc::clone(&controller), &plugin_id, cx);
                 }
             }
             DockAgentEvent::Quit => {
@@ -898,11 +923,14 @@ fn plugin_window_options(
             ..Default::default()
         }
     } else {
+        // 普通插件窗口：统一使用客户端装饰 + 透明标题栏，
+        // 由 `PluginShell` 绘制 44 高的标题栏（设计稿 §3）。
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             display_id: display.map(|display| display.id()),
             titlebar: Some(TitlebarOptions {
                 title: Some(title.to_string().into()),
+                appears_transparent: true,
                 ..Default::default()
             }),
             kind: WindowKind::Normal,
@@ -910,7 +938,7 @@ fn plugin_window_options(
             is_minimizable: true,
             window_background: WindowBackgroundAppearance::Opaque,
             window_min_size: Some(bounds.size),
-            window_decorations: Some(WindowDecorations::Server),
+            window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         }
     };
@@ -1005,6 +1033,92 @@ fn update_launcher<R>(
             Ok(launcher.update(cx, |launcher, cx| f(launcher, window, cx)))
         })
         .map_err(|error| anyhow::anyhow!("{error}"))?
+}
+
+/// 调试钩子：`QINGQI_TEST_SCRIPT=wait:500;type:剪贴;down;enter` 逐步驱动启动器。
+/// 用于无辅助功能权限环境下的界面自动化测试（仅 debug 构建生效）。
+/// 步骤：wait:<ms> / type:<文本> / down / up / enter / esc。
+#[cfg(debug_assertions)]
+fn run_test_script(window_handle: AnyWindowHandle, cx: &mut App) {
+    use qingqi_ui::components::input::{Enter, Escape, MoveDown, MoveUp};
+
+    let Ok(script) = std::env::var("QINGQI_TEST_SCRIPT") else {
+        return;
+    };
+    let steps: Vec<String> = script
+        .split(';')
+        .map(str::trim)
+        .filter(|step| !step.is_empty())
+        .map(str::to_string)
+        .collect();
+    if steps.is_empty() {
+        return;
+    }
+    tracing::info!(steps = steps.len(), "launcher test script scheduled");
+    cx.spawn(async move |cx| {
+        for step in steps {
+            let (op, arg) = match step.split_once(':') {
+                Some((op, arg)) => (op.to_string(), Some(arg.to_string())),
+                None => (step.clone(), None),
+            };
+            let delay_ms = if op == "wait" {
+                arg.as_deref()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(500)
+            } else {
+                700
+            };
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(delay_ms))
+                .await;
+            if op == "wait" {
+                continue;
+            }
+            let arg = arg.clone();
+            match op.as_str() {
+                "type" => {
+                    let _ = cx.update(|cx| {
+                        update_launcher(window_handle, cx, |launcher, window, cx| {
+                            let text = arg.unwrap_or_default();
+                            if let Some(input) = launcher.query_input.clone() {
+                                input.update(cx, |state, cx| state.set_value(&text, window, cx));
+                            }
+                        })
+                    });
+                }
+                "down" => {
+                    let _ = cx.update(|cx| {
+                        update_launcher(window_handle, cx, |_, window, cx| {
+                            window.dispatch_action(Box::new(MoveDown), cx)
+                        })
+                    });
+                }
+                "up" => {
+                    let _ = cx.update(|cx| {
+                        update_launcher(window_handle, cx, |_, window, cx| {
+                            window.dispatch_action(Box::new(MoveUp), cx)
+                        })
+                    });
+                }
+                "enter" => {
+                    let _ = cx.update(|cx| {
+                        update_launcher(window_handle, cx, |_, window, cx| {
+                            window.dispatch_action(Box::new(Enter { secondary: false }), cx)
+                        })
+                    });
+                }
+                "esc" => {
+                    let _ = cx.update(|cx| {
+                        update_launcher(window_handle, cx, |_, window, cx| {
+                            window.dispatch_action(Box::new(Escape), cx)
+                        })
+                    });
+                }
+                other => tracing::warn!(step = other, "unknown launcher test step"),
+            }
+        }
+    })
+    .detach();
 }
 
 fn plugin_id_from_handle(window_handle: AnyWindowHandle, cx: &mut App) -> Option<String> {
@@ -1121,42 +1235,126 @@ impl PluginWindow {
             view.on_input_changed(text, cx);
         }
     }
+
+    /// Esc 的语义：**只回退一层**（设计稿 §5）。
+    ///
+    /// 1. 有层 → 视图关掉最上层，消费按键；
+    /// 2. 有层但视图拒绝（如危险确认不响应 Esc）→ 只吞键，绝不动窗口；
+    /// 3. 没有层 → **不消费**，让按键继续正常下发（终端 Esc = `\x1b` 发往远端、
+    ///    行内重命名取消、编辑器退出多选都靠它）。关窗走 ⌘W，不用 Esc。
+    ///
+    /// 返回 `true` 表示已消费。
+    fn handle_escape(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        let Some(view) = self.view.as_mut() else {
+            return false;
+        };
+        if view.on_escape(window, cx) {
+            window.refresh();
+            return true;
+        }
+        view.has_open_layer(cx)
+    }
 }
 
 impl Render for PluginWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let client_drawn = self.client_drawn;
+
+        // 统一外壳：标题栏 44 / 内容 / 状态栏 26（设计稿 §3）。
+        let (title, icon, uses_shell, status) = match self.view.as_ref() {
+            Some(view) => (
+                view.title(),
+                view.shell_icon(),
+                view.uses_shell(),
+                view.shell_status(),
+            ),
+            None => ("插件已关闭".into(), None, false, None),
+        };
+        let actions = self
+            .view
+            .as_mut()
+            .map(|view| view.shell_actions(window, cx))
+            .unwrap_or_default();
+
         let content = self
             .view
             .as_mut()
             .map(|view| view.render(window, cx))
             .unwrap_or_else(|| div().child("插件已关闭").into_any_element());
 
-        let notification_layer = Root::render_notification_layer(window, cx);
+        // 弹层：视图声明，宿主统一绘制（全仓唯一 deferred 调用点）。
+        let layers = self
+            .view
+            .as_mut()
+            .map(|view| view.layers(window, cx))
+            .unwrap_or_else(qingqi_ui::layer::LayerScope::new);
+
+        let body = if uses_shell {
+            let mut config = qingqi_ui::ui::PluginShellConfig::new(title.to_string());
+            if let Some(icon) = icon {
+                config = config.icon(icon);
+            }
+            if let Some((left, right)) = status {
+                config = config.status_left(left).status_right(right);
+            } else {
+                config = config.hide_status_bar();
+            }
+            qingqi_ui::ui::plugin_shell(config, actions, content, cx)
+        } else {
+            content
+        };
+
+        let layer_elements = if layers.is_empty() {
+            None
+        } else {
+            Some(qingqi_ui::layer::layer_host(layers, window, cx))
+        };
+        let toast = qingqi_ui::layer::toast_layer(window, cx);
 
         div()
             .size_full()
             .relative()
-            .capture_key_down(
-                cx.listener(|_this, event: &gpui::KeyDownEvent, window, cx| {
-                    if event.keystroke.key.as_str() == "escape" {
-                        window.defer(cx, |window, _cx| window.remove_window());
+            // Esc 语义：只回退弹层，没有层就放行（终端 / 行内编辑要用）。
+            .capture_action(cx.listener(
+                |this, _: &qingqi_ui::components::input::Escape, window, cx| {
+                    if this.handle_escape(window, cx) {
                         cx.stop_propagation();
                     }
+                },
+            ))
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                match event.keystroke.key.as_str() {
+                    "escape" => {
+                        if this.handle_escape(window, cx) {
+                            cx.stop_propagation();
+                        }
+                    }
+                    // ⌘. 一次关掉所有浮层
+                    "." if event.keystroke.modifiers.platform => {
+                        if let Some(view) = this.view.as_mut() {
+                            view.close_all_layers(window, cx);
+                        }
+                        qingqi_ui::layer::clear_notifications(window, cx);
+                        window.refresh();
+                        cx.stop_propagation();
+                    }
+                    _ => {}
+                }
+            }))
+            .child(body)
+            // 无外壳（自带标题栏）的客户端装饰窗口在非 macOS 平台需要自绘关闭按钮；
+            // 使用外壳的窗口由 `PluginShell` 提供一组窗口控制按钮。
+            .children(
+                (client_drawn && !uses_shell && !cfg!(target_os = "macos")).then(|| {
+                    div()
+                        .absolute()
+                        .top(px(6.0))
+                        .right(px(6.0))
+                        .child(ui::window_close_button(cx))
                 }),
             )
-            .child(content)
-            // Client-drawn (always-on-top) windows have no OS titlebar on
-            // non-macOS platforms, so overlay a close button. macOS keeps the
-            // native traffic lights even with a transparent titlebar.
-            .children((client_drawn && !cfg!(target_os = "macos")).then(|| {
-                div()
-                    .absolute()
-                    .top(px(6.0))
-                    .right(px(6.0))
-                    .child(ui::window_close_button(cx))
-            }))
-            .children(notification_layer)
+            .children(layer_elements)
+            .children(toast)
     }
 }
 

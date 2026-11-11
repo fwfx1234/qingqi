@@ -16,7 +16,6 @@ use qingqi_feature_image_compress as feature_image_compress;
 use qingqi_feature_json_parser as feature_json_parser;
 use qingqi_feature_qr_code as feature_qr_code;
 use qingqi_feature_quick_launch as feature_quick_launch;
-use qingqi_feature_remote_control as feature_remote_control;
 use qingqi_feature_ssh as feature_ssh;
 use qingqi_feature_system_settings as feature_system_settings;
 use qingqi_feature_tray as feature_tray;
@@ -124,12 +123,6 @@ pub fn register_builtin_plugins(host: &mut AppHost) -> Result<()> {
             )
         },
     );
-    registry.register(
-        PluginDescriptor::builtin(feature_remote_control::manifest::manifest())
-            .with_databases(feature_remote_control::databases()),
-        |cx| feature_remote_control::build(Arc::clone(&cx.database), cx.paths.clone()),
-    );
-
     registry.build_all(&host.build_cx, &mut host.plugins)?;
     host.plugins.rebuild_command_catalog()?;
     Ok(())

@@ -1,7 +1,8 @@
 //! 列表行渲染：搜索结果、管理列表、空状态与动作行。
 
 use gpui::{
-    App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, px,
 };
 use qingqi_ui::components::input::{Input, InputState};
 use qingqi_ui::ui::{self, font_mono};
@@ -41,7 +42,7 @@ pub(super) fn search_row(
             action_button("停止选中项", sr_theme, {
                 let handle = handle.clone();
                 move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| view.stop_selected(cx));
+                    cx.update_entity(&handle, |view, cx| view.stop_selected(cx));
                 }
             })
             .into_any_element()
@@ -49,7 +50,7 @@ pub(super) fn search_row(
             primary_action_button("运行选中项", sr_theme, {
                 let handle = handle.clone();
                 move |_, cx| {
-                    let _ = cx.update_entity(&handle, |view, cx| view.run_selected(cx));
+                    cx.update_entity(&handle, |view, cx| view.run_selected(cx));
                 }
             })
             .into_any_element()
@@ -57,23 +58,23 @@ pub(super) fn search_row(
         .child(action_button("查看历史", sr_theme, {
             let handle = handle.clone();
             move |_, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.open_selected_history(cx));
+                cx.update_entity(&handle, |view, cx| view.open_selected_history(cx));
             }
         }))
         .child(action_button("最新结果", sr_theme, {
             let handle = handle.clone();
             move |_, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.open_selected_result(cx));
+                cx.update_entity(&handle, |view, cx| view.open_selected_result(cx));
             }
         }))
         .child(window_action_button("新建动作", sr_theme, {
             let handle = handle.clone();
             move |_, window, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.open_create_editor(window, cx));
+                cx.update_entity(&handle, |view, cx| view.open_create_editor(window, cx));
             }
         }))
         .child(action_button("清空", sr_theme, move |_, cx| {
-            let _ = cx.update_entity(&handle, |view, cx| view.clear_query(cx));
+            cx.update_entity(&handle, |view, cx| view.clear_query(cx));
         }))
 }
 
@@ -148,23 +149,23 @@ pub(super) fn management_row(
         .child(window_action_button("编辑", mgmt_theme, {
             let handle = handle.clone();
             move |_, window, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.open_selected_editor(window, cx));
+                cx.update_entity(&handle, |view, cx| view.open_selected_editor(window, cx));
             }
         }))
         .child(action_button("复制", mgmt_theme, {
             let handle = handle.clone();
             move |_, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.duplicate_selected(cx));
+                cx.update_entity(&handle, |view, cx| view.duplicate_selected(cx));
             }
         }))
         .child(action_button(enabled_label, mgmt_theme, {
             let handle = handle.clone();
             move |_, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.toggle_selected_enabled(cx));
+                cx.update_entity(&handle, |view, cx| view.toggle_selected_enabled(cx));
             }
         }))
         .child(action_button("删除", mgmt_theme, move |_, cx| {
-            let _ = cx.update_entity(&handle, |view, cx| view.delete_selected(cx));
+            cx.update_entity(&handle, |view, cx| view.delete_selected(cx));
         }))
 }
 
@@ -177,6 +178,7 @@ pub(super) fn empty_state(has_query: bool, cx: &App) -> impl IntoElement {
             "当前显示的是 SQLite 动作仓库，支持新建、编辑和运行",
         )
     };
+    let theme = RowTheme::from_app(cx);
 
     div()
         .w_full()
@@ -195,9 +197,7 @@ pub(super) fn empty_state(has_query: bool, cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .text_size(px(16.0))
-                .text_color(ui::accent_color(
-                    qingqi_plugin::plugin_spec::PluginAccent::Blue,
-                ))
+                .text_color(theme.accent)
                 .child("Q"),
         )
         .child(
@@ -248,7 +248,7 @@ pub(super) fn action_row(
         .on_click({
             let handle = handle.clone();
             move |_, _, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.select(index, cx));
+                cx.update_entity(&handle, |view, cx| view.select(index, cx));
             }
         })
         .flex()
@@ -321,14 +321,14 @@ pub(super) fn action_row(
             let handle = handle.clone();
             move |_, cx| {
                 let action = action_for_history.clone();
-                let _ = cx.update_entity(&handle, |view, cx| view.open_history(action, cx));
+                cx.update_entity(&handle, |view, cx| view.open_history(action, cx));
             }
         }))
         .child(window_action_button("编辑", theme, {
             let handle = handle.clone();
             move |_, window, cx| {
                 let action = action_for_edit.clone();
-                let _ = cx.update_entity(&handle, |view, cx| {
+                cx.update_entity(&handle, |view, cx| {
                     view.open_edit_editor(action, window, cx);
                 });
             }
@@ -336,23 +336,23 @@ pub(super) fn action_row(
         .child(icon_action_button(
             "⋯",
             theme,
-            move |event, window, cx| {
+            move |event, _window, cx| {
                 let action = action_for_menu.clone();
-                let position = menu_position(event.position(), window);
-                let _ = cx.update_entity(&menu_handle, |view, cx| {
+                let position = event.position();
+                cx.update_entity(&menu_handle, |view, cx| {
                     view.open_action_menu(action, position, cx);
                 });
             },
         ))
         .child(if running {
             action_button("停止", theme, move |_, cx| {
-                let _ = cx.update_entity(&handle, |view, cx| view.stop_action(action.id, cx));
+                cx.update_entity(&handle, |view, cx| view.stop_action(action.id, cx));
             })
             .into_any_element()
         } else {
             primary_action_button("运行", theme, move |_, cx| {
                 let action = action_for_run.clone();
-                let _ = cx.update_entity(&run_handle, |view, cx| view.run_action(action, cx));
+                cx.update_entity(&run_handle, |view, cx| view.run_action(action, cx));
             })
             .into_any_element()
         })

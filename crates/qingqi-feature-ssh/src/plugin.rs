@@ -63,4 +63,26 @@ impl WindowView for SshWindowView {
     fn render(&mut self, _window: &mut Window, _cx: &mut App) -> gpui::AnyElement {
         self.view.clone().into_any_element()
     }
+
+    /// 弹层由视图声明、由窗口宿主统一绘制（不再自建遮罩）。
+    fn layers(&mut self, window: &mut Window, cx: &mut App) -> qingqi_plugin::layer::LayerScope {
+        self.view
+            .update(cx, |view, cx| view.build_layers(window, cx))
+    }
+
+    fn on_escape(&mut self, _window: &mut Window, cx: &mut App) -> bool {
+        self.view.update(cx, |view, cx| view.close_top_layer(cx))
+    }
+
+    fn has_open_layer(&self, cx: &App) -> bool {
+        self.view.read(cx).has_open_layer()
+    }
+
+    fn close_all_layers(&mut self, _window: &mut Window, cx: &mut App) {
+        self.view.update(cx, |view, cx| view.close_all_layers(cx));
+    }
+
+    fn shell_icon(&self) -> Option<&'static str> {
+        Some("icons/terminal.svg")
+    }
 }

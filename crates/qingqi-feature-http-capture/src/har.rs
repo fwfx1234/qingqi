@@ -84,59 +84,72 @@ pub struct HarTimings {
 }
 
 /// Convert captured exchanges to HAR format
-pub fn exchanges_to_har(
-    exchanges: &[crate::model::CapturedExchange],
-) -> HarFile {
-    let entries: Vec<HarEntry> = exchanges.iter().map(|e| {
-        let req_headers: Vec<(String, String)> = serde_json::from_str(&e.request_headers_json)
-            .unwrap_or_default();
-        let resp_headers: Vec<(String, String)> = serde_json::from_str(&e.response_headers_json)
-            .unwrap_or_default();
+pub fn exchanges_to_har(exchanges: &[crate::model::CapturedExchange]) -> HarFile {
+    let entries: Vec<HarEntry> = exchanges
+        .iter()
+        .map(|e| {
+            let req_headers: Vec<(String, String)> =
+                serde_json::from_str(&e.request_headers_json).unwrap_or_default();
+            let resp_headers: Vec<(String, String)> =
+                serde_json::from_str(&e.response_headers_json).unwrap_or_default();
 
-        let req_headers_mime = req_headers.iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-            .map(|(_, v)| v.clone())
-            .unwrap_or_else(|| "application/octet-stream".to_string());
+            let req_headers_mime = req_headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                .map(|(_, v)| v.clone())
+                .unwrap_or_else(|| "application/octet-stream".to_string());
 
-        let resp_content_mime = resp_headers.iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-            .map(|(_, v)| v.clone());
+            let resp_content_mime = resp_headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                .map(|(_, v)| v.clone());
 
-        HarEntry {
-            started_date_time: Some(e.timestamp.clone()),
-            time: e.duration_ms as f64,
-            request: HarRequest {
-                method: e.method.clone(),
-                url: e.url.clone(),
-                http_version: Some(e.protocol.clone()),
-                headers: req_headers.into_iter().map(|(name, value)| HarHeader { name, value }).collect(),
-                post_data: if e.request_body.is_empty() {
-                    None
-                } else {
-                    Some(HarPostData {
-                        mime_type: req_headers_mime,
-                        text: e.request_body.clone(),
-                    })
+            HarEntry {
+                started_date_time: Some(e.timestamp.clone()),
+                time: e.duration_ms as f64,
+                request: HarRequest {
+                    method: e.method.clone(),
+                    url: e.url.clone(),
+                    http_version: Some(e.protocol.clone()),
+                    headers: req_headers
+                        .into_iter()
+                        .map(|(name, value)| HarHeader { name, value })
+                        .collect(),
+                    post_data: if e.request_body.is_empty() {
+                        None
+                    } else {
+                        Some(HarPostData {
+                            mime_type: req_headers_mime,
+                            text: e.request_body.clone(),
+                        })
+                    },
                 },
-            },
-            response: HarResponse {
-                status: e.status as i32,
-                status_text: Some(status_text(e.status)),
-                http_version: Some(e.protocol.clone()),
-                headers: resp_headers.into_iter().map(|(name, value)| HarHeader { name, value }).collect(),
-                content: HarContent {
-                    size: e.response_size,
-                    mime_type: resp_content_mime,
-                    text: if e.response_body.is_empty() { None } else { Some(e.response_body.clone()) },
+                response: HarResponse {
+                    status: e.status as i32,
+                    status_text: Some(status_text(e.status)),
+                    http_version: Some(e.protocol.clone()),
+                    headers: resp_headers
+                        .into_iter()
+                        .map(|(name, value)| HarHeader { name, value })
+                        .collect(),
+                    content: HarContent {
+                        size: e.response_size,
+                        mime_type: resp_content_mime,
+                        text: if e.response_body.is_empty() {
+                            None
+                        } else {
+                            Some(e.response_body.clone())
+                        },
+                    },
                 },
-            },
-            timings: HarTimings {
-                send: Some(0.0),
-                wait: Some(e.duration_ms as f64),
-                receive: Some(0.0),
-            },
-        }
-    }).collect();
+                timings: HarTimings {
+                    send: Some(0.0),
+                    wait: Some(e.duration_ms as f64),
+                    receive: Some(0.0),
+                },
+            }
+        })
+        .collect();
 
     HarFile {
         log: HarLog {

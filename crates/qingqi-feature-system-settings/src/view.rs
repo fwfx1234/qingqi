@@ -33,7 +33,7 @@ use crate::settings_store::{SettingsStore, retention_status_text};
 
 // ── SettingsView (model + rendering) ──
 
-    pub struct SettingsView {
+pub struct SettingsView {
     theme_handle: ThemeHandleRef,
     settings_store: Arc<Mutex<SettingsStore>>,
     app_index_handle: Option<AppIndexHandleRef>,
@@ -1661,11 +1661,7 @@ fn toggle_button(
         })
 }
 
-fn auto_start_toggle(
-    entity: Entity<SettingsView>,
-    value: bool,
-    _cx: &App,
-) -> impl IntoElement {
+fn auto_start_toggle(entity: Entity<SettingsView>, value: bool, _cx: &App) -> impl IntoElement {
     Switch::new("system-settings-auto-start")
         .checked(value)
         .on_click(move |_, _window, cx| {

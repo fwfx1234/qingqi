@@ -1,5 +1,6 @@
 use gpui::{App, Context, IntoElement, ParentElement, Render, Styled, Window, div, px};
 
+use qingqi_ui::ui::components::{form_row, form_row_hint};
 use qingqi_ui::{theme, ui, ui::font_mono};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -55,13 +56,9 @@ impl Render for AboutView {
                             .child("Rust + GPUI"),
                     )
                     .child(
-                        div()
+                        ui::ui_card(cx)
                             .w(px(420.0))
-                            .h(px(44.0))
-                            .rounded(px(10.0))
-                            .bg(t.list)
-                            .border_1()
-                            .border_color(t.border)
+                            .py(px(10.0))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -72,39 +69,53 @@ impl Render for AboutView {
                                     .child("基于 Rust + GPUI 的桌面工具箱"),
                             ),
                     )
-                    .child(section_card(
+                    .child(about_card(
                         "技术栈",
                         div()
                             .flex()
                             .flex_col()
-                            .gap_2()
-                            .child(tech_row("UI 框架", "GPUI 0.2.2", cx))
-                            .child(tech_row("渲染后端", "macos-blade (Metal)", cx))
-                            .child(tech_row("数据库", "SQLite (rusqlite)", cx))
-                            .child(tech_row("序列化", "serde / serde_json", cx))
-                            .child(tech_row("日志", "tracing / tracing-subscriber", cx)),
+                            .child(form_row("UI 框架", mono_value("GPUI 0.2.2", cx), cx))
+                            .child(form_row(
+                                "渲染后端",
+                                mono_value("macos-blade (Metal)", cx),
+                                cx,
+                            ))
+                            .child(form_row("数据库", mono_value("SQLite (rusqlite)", cx), cx))
+                            .child(form_row("序列化", mono_value("serde / serde_json", cx), cx))
+                            .child(form_row(
+                                "日志",
+                                mono_value("tracing / tracing-subscriber", cx),
+                                cx,
+                            )),
                         cx,
                     ))
-                    .child(section_card(
+                    .child(about_card(
                         "架构概览",
                         div()
                             .flex()
                             .flex_col()
-                            .gap_2()
-                            .child(desc_row(
+                            .child(form_row_hint(
                                 "插件系统",
                                 "运行时/会话两层架构，插件静态注册，按需创建窗口",
+                                div(),
                                 cx,
                             ))
-                            .child(desc_row(
+                            .child(form_row_hint(
                                 "命令系统",
                                 "统一搜索评分引擎，覆盖插件命令与应用索引",
+                                div(),
                                 cx,
                             ))
-                            .child(desc_row("平台抽象", "剪贴板、文件系统、进程管理抽象层", cx))
-                            .child(desc_row(
+                            .child(form_row_hint(
+                                "平台抽象",
+                                "剪贴板、文件系统、进程管理抽象层",
+                                div(),
+                                cx,
+                            ))
+                            .child(form_row_hint(
                                 "主题系统",
                                 "设计令牌驱动的亮色/暗色主题，35+ 语义色",
+                                div(),
                                 cx,
                             )),
                         cx,
@@ -118,15 +129,10 @@ impl Render for AboutView {
     }
 }
 
-fn section_card(title: &'static str, children: impl IntoElement, cx: &App) -> impl IntoElement {
-    let t = qingqi_ui::components::theme::Theme::global(cx);
-    div()
+/// 一块分组卡片：外壳统一走 `ui::ui_card`，标题色是本插件的品牌强调色。
+fn about_card(title: &'static str, children: impl IntoElement, cx: &App) -> impl IntoElement {
+    ui::ui_card(cx)
         .w(px(420.0))
-        .rounded(px(10.0))
-        .bg(t.list)
-        .border_1()
-        .border_color(t.border)
-        .p_4()
         .flex()
         .flex_col()
         .gap_3()
@@ -142,44 +148,11 @@ fn section_card(title: &'static str, children: impl IntoElement, cx: &App) -> im
         .child(children)
 }
 
-fn tech_row(label: &'static str, value: &'static str, cx: &App) -> impl IntoElement {
-    let t = qingqi_ui::components::theme::Theme::global(cx);
+/// 技术栈值的等宽文本。
+fn mono_value(value: &'static str, cx: &App) -> impl IntoElement {
     div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .text_size(px(13.0))
-                .text_color(t.muted_foreground)
-                .child(label),
-        )
-        .child(
-            div()
-                .text_size(px(13.0))
-                .font_family(font_mono())
-                .text_color(t.foreground)
-                .child(value),
-        )
-}
-
-fn desc_row(label: &'static str, desc: &'static str, cx: &App) -> impl IntoElement {
-    let t = qingqi_ui::components::theme::Theme::global(cx);
-    div()
-        .flex()
-        .flex_col()
-        .gap_0p5()
-        .child(
-            div()
-                .text_size(px(13.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(t.foreground)
-                .child(label),
-        )
-        .child(
-            div()
-                .text_size(px(12.0))
-                .text_color(t.muted_foreground)
-                .child(desc),
-        )
+        .text_size(px(13.0))
+        .font_family(font_mono())
+        .text_color(ui::text_primary(cx))
+        .child(value)
 }

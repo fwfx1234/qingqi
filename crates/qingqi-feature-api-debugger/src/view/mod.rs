@@ -3,26 +3,32 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::{
-    AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    div, prelude::FluentBuilder, px,
 };
 use qingqi_ui::components::tree::TreeState;
 use qingqi_ui::components::{
-    IconName, Sizable, Size,
+    Sizable, Size,
     button::{Button, ButtonVariants},
     input::InputState,
     theme::Theme,
 };
-#[allow(unused_imports)]
-use qingqi_ui::components::widgets::DropdownMenu;
-use qingqi_ui::layer::PopupMenuItem;
+use qingqi_ui::layer::{
+    Layer, LayerScope, MeasuredTarget, Menu, MenuItem, MenuOption, Popover, modal_panel,
+    option_list,
+};
 
 use crate::code_gen::CodeLanguage;
 use crate::service::{
-    ApiEnvironment, ApiGroup, ApiRequest, ApiResponse, ApiService, AuthType, BodyMode, EditorTab,
-    EnvDetailTab, HttpHistory, HttpMethod, ResponseTab,
+    ApiEnvironment, ApiGroup, ApiResponse, ApiService, AuthType, BodyMode, EditorTab, EnvDetailTab,
+    HttpHistory, HttpMethod, ResponseTab,
 };
+use qingqi_ui::theme;
+use qingqi_ui::ui;
 use qingqi_ui::ui::glass;
+
+use self::components::env_editor::open_env_editor_window;
 
 use qingqi_plugin::plugin_spec::PluginAccent;
 
@@ -54,6 +60,12 @@ pub struct ApiDebuggerView {
     pub(crate) auth_type: AuthType,
     pub(crate) show_method_popover: bool,
     pub(crate) show_env_popover: bool,
+    /// 「导入 ▾」下拉是否展开
+    pub(crate) show_import_menu: bool,
+    /// 三个下拉触发器的窗口坐标（每帧测量，打开时读上一帧的值）
+    pub(crate) method_anchor: MeasuredTarget,
+    pub(crate) env_anchor: MeasuredTarget,
+    pub(crate) import_anchor: MeasuredTarget,
     pub(crate) show_collection_menu: bool,
     pub(crate) collection_menu_title: String,
     pub(crate) collection_menu_position: Option<(f32, f32)>,
@@ -94,90 +106,39 @@ pub struct ApiDebuggerView {
     pub(crate) last_revision: u64,
     pub(crate) tree_state: Entity<TreeState>,
     pub(crate) collapsed_nodes: RefCell<HashSet<String>>,
+    /// 左侧「筛选接口」输入框（设计稿 05）。
+    pub(crate) collection_filter: Entity<InputState>,
+    pub(crate) last_collection_filter: String,
+    /// 首次工作区数据是否已经回填到编辑区（异步加载）。
+    pub(crate) initial_inputs_loaded: bool,
+    /// 后台更新已到达、需要在下一帧把输入框刷成新请求内容。
+    pub(crate) pending_input_reload: bool,
+    /// 订阅 service 更新、驱动重绘的后台任务。
+    update_task: Option<Task<()>>,
+    subscriptions: Vec<Subscription>,
 }
 
 impl ApiDebuggerView {
     pub fn new(service: Arc<ApiService>, window: &mut Window, cx: &mut App) -> Self {
-        let workspace_result = service.load_workspace();
-        let (groups, environments, notice) = match workspace_result {
-            Ok(workspace) => {
-                if workspace.groups.is_empty()
-                    || workspace.groups.iter().all(|g| g.requests.is_empty())
-                {
-                    let empty_request = ApiRequest {
-                        node_id: String::new(),
-                        title: String::from("新请求"),
-                        method: HttpMethod::Get,
-                        path: String::from("/"),
-                        params: Vec::new(),
-                        path_rows: Vec::new(),
-                        body: String::new(),
-                        body_mode: BodyMode::None,
-                        body_payloads: Default::default(),
-                        editor_tab: String::from("params"),
-                        headers: Vec::new(),
-                        cookies: Vec::new(),
-                        auth: Vec::new(),
-                        pre_ops: String::new(),
-                        post_ops: String::new(),
-                        scenarios: Vec::new(),
-                    };
-                    (
-                        vec![ApiGroup {
-                            id: None,
-                            name: String::from("集合"),
-                            folders: Vec::new(),
-                            requests: vec![empty_request],
-                        }],
-                        workspace.environments,
-                        String::from("集合为空，点击 + 创建第一个请求"),
-                    )
-                } else {
-                    (
-                        workspace.groups,
-                        workspace.environments,
-                        String::from("已加载 API 调试器"),
-                    )
-                }
-            }
-            Err(error) => {
-                let empty_request = ApiRequest {
-                    node_id: String::new(),
-                    title: String::from("新请求"),
-                    method: HttpMethod::Get,
-                    path: String::from("/"),
-                    params: Vec::new(),
-                    path_rows: Vec::new(),
-                    body: String::new(),
-                    body_mode: BodyMode::None,
-                    body_payloads: Default::default(),
-                    editor_tab: String::from("params"),
-                    headers: Vec::new(),
-                    cookies: Vec::new(),
-                    auth: Vec::new(),
-                    pre_ops: String::new(),
-                    post_ops: String::new(),
-                    scenarios: Vec::new(),
-                };
-                (
-                    vec![ApiGroup {
-                        id: None,
-                        name: String::from("集合"),
-                        folders: Vec::new(),
-                        requests: vec![empty_request],
-                    }],
-                    service.list_environments_ui(),
-                    format!("工作区加载失败: {error}"),
-                )
-            }
-        };
+        // 首帧只搭骨架，**不在主线程读库**：数据库慢或被另一个实例占用时，
+        // 同步读库会把主线程连窗口一起卡死（点了没反应、窗口永不出现）。
+        // 真实数据由 `start_initial_load` 在工作线程读出，再经
+        // `observe_service_updates` 回到界面。
+        let groups = vec![ApiGroup {
+            id: None,
+            name: String::from("集合"),
+            folders: Vec::new(),
+            requests: vec![Self::placeholder_request()],
+        }];
+        let environments = vec![Self::placeholder_environment()];
+        let notice = String::from("正在加载工作区…");
         let selected_request = 0usize;
         let selected_scenario = types::request_at(&groups, selected_request)
             .and_then(|request| (!request.scenarios.is_empty()).then_some(0));
 
         let base_request = types::request_at(&groups, selected_request)
-            .expect("api request should exist")
-            .clone();
+            .cloned()
+            .unwrap_or_else(Self::placeholder_request);
         let request = selected_scenario
             .and_then(|scenario_index| {
                 base_request
@@ -193,7 +154,7 @@ impl ApiDebuggerView {
             .unwrap_or_else(|| ApiEnvironment {
                 name: String::from("默认环境"),
                 badge: String::from("默"),
-                color: 0x338855,
+                color: 0x3E7C74,
                 base_url: String::from("http://127.0.0.1:8000"),
                 variables: Vec::new(),
                 headers: Vec::new(),
@@ -249,6 +210,10 @@ impl ApiDebuggerView {
             auth_type: init_auth_form.auth_type.unwrap_or(AuthType::None),
             show_method_popover: false,
             show_env_popover: false,
+            show_import_menu: false,
+            method_anchor: MeasuredTarget::new(),
+            env_anchor: MeasuredTarget::new(),
+            import_anchor: MeasuredTarget::new(),
             show_collection_menu: false,
             collection_menu_title: String::from("集合"),
             collection_menu_position: None,
@@ -323,28 +288,396 @@ impl ApiDebuggerView {
             body_form_data_kv: types::KvEditor::new(window, cx, &[]),
             focus_inline_rename: false,
             collapsed_nodes: RefCell::new(HashSet::new()),
+            collection_filter: types::single_input(window, cx, "", "筛选接口"),
+            last_collection_filter: String::new(),
+            initial_inputs_loaded: false,
+            pending_input_reload: false,
+            update_task: None,
+            subscriptions: Vec::new(),
         }
     }
+
+    /// 订阅左侧「筛选接口」输入，输入变化时重建集合树（保持请求原始下标）。
+    pub fn observe_collection_filter(&mut self, cx: &mut Context<Self>) {
+        let input = self.collection_filter.clone();
+        self.subscriptions
+            .push(cx.observe(&input, |view, _, cx| view.apply_collection_filter(cx)));
+    }
+
+    /// 触发首次工作区加载（在工作线程执行，不阻塞开窗）。
+    pub fn start_initial_load(&self) {
+        self.service.load_workspace_async();
+    }
+
+    /// 订阅 service 的更新信号，收到后请求一次重绘。
+    ///
+    /// 没有订阅时，后台加载/请求结果只有在别的事件触发重绘后才会被
+    /// `sync_service_updates` 读到，界面看起来像「没反应」。
+    pub fn observe_service_updates(&mut self, cx: &mut Context<Self>) {
+        let receiver = Arc::new(std::sync::Mutex::new(self.service.subscribe_updates()));
+        self.update_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let receiver = Arc::clone(&receiver);
+                let received = cx
+                    .background_executor()
+                    .spawn(async move {
+                        receiver
+                            .lock()
+                            .ok()
+                            .and_then(|receiver| receiver.recv().ok())
+                    })
+                    .await;
+                if received.is_none() {
+                    // service 被释放，订阅通道关闭。
+                    break;
+                }
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    pub fn apply_collection_filter(&mut self, cx: &mut Context<Self>) {
+        let filter = self.collection_filter.read(cx).value().to_string();
+        if filter == self.last_collection_filter {
+            return;
+        }
+        self.last_collection_filter = filter.clone();
+        let mut idx = 0usize;
+        let items = components::collection_tree::build_tree_items_filtered(
+            &self.groups,
+            &mut idx,
+            &self.collapsed_nodes.borrow(),
+            &filter,
+        );
+        let saved_ix = self.tree_state.read(cx).selected_index();
+        self.tree_state.update(cx, |tree, cx| {
+            tree.set_items(items, cx);
+            tree.set_selected_index(saved_ix, cx);
+        });
+        cx.notify();
+    }
+}
+
+// ===== 弹层声明（由窗口根的 layer_host 统一绘制）=====
+
+impl ApiDebuggerView {
+    pub(crate) fn toggle_method_menu(&mut self, cx: &mut Context<Self>) {
+        self.show_method_popover = !self.show_method_popover;
+        self.show_env_popover = false;
+        self.show_import_menu = false;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_env_menu(&mut self, cx: &mut Context<Self>) {
+        self.show_env_popover = !self.show_env_popover;
+        self.show_method_popover = false;
+        self.show_import_menu = false;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_import_menu(&mut self, cx: &mut Context<Self>) {
+        self.show_import_menu = !self.show_import_menu;
+        self.show_method_popover = false;
+        self.show_env_popover = false;
+        cx.notify();
+    }
+
+    /// 声明本帧要画的所有弹层。**push 顺序 = 从下到上**。
+    pub fn build_layers(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> LayerScope {
+        let mut scope = LayerScope::new();
+        let handle = cx.entity();
+        let app: &App = cx;
+
+        // —— 模态：cURL 导入 / 重命名（同一时刻只开一个）——
+        if self.show_curl_import {
+            let input = self.curl_import_input.clone();
+            let h = handle.clone();
+            scope.push(modal_panel("api-curl-import", move |_window, cx| {
+                components::dialogs::curl_import_dialog(h, input, cx).into_any_element()
+            }));
+        } else if self.show_rename {
+            let input = self.rename_input.clone();
+            let h = handle.clone();
+            scope.push(modal_panel("api-rename", move |_window, cx| {
+                components::dialogs::rename_dialog(h, input, cx).into_any_element()
+            }));
+        }
+
+        // —— 锚定下拉：方法 / 环境 / 导入 ——
+        if self.show_method_popover
+            && let Some(bounds) = self.method_anchor.bounds()
+        {
+            let current = self.selected_request().method;
+            let options = HttpMethod::all()
+                .into_iter()
+                .map(|method| {
+                    let color =
+                        theme::http_method_color(method.label(), Theme::global(app).is_dark());
+                    let row = div().flex().items_center().child(
+                        div()
+                            .font_family(ui::font_mono())
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(color)
+                            .whitespace_nowrap()
+                            .child(method.label()),
+                    );
+                    MenuOption::new(row).active(method == current).on_select({
+                        let handle = handle.clone();
+                        move |_, cx| {
+                            handle.update(cx, |view, cx| {
+                                view.set_method(method, cx);
+                                view.show_method_popover = false;
+                                cx.notify();
+                            });
+                        }
+                    })
+                })
+                .collect();
+            scope.push(anchored_popover(
+                "api-method-menu",
+                bounds,
+                140.0,
+                option_list(options, app),
+                close_flag(handle.clone(), |view| &mut view.show_method_popover),
+            ));
+        }
+
+        if self.show_env_popover
+            && let Some(bounds) = self.env_anchor.bounds()
+        {
+            let current = self.selected_environment;
+            let mut options = Vec::new();
+            for (index, env) in self.environments.iter().enumerate() {
+                let row = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(components::shared::circle_badge(
+                                &env.badge, env.color, 14.0,
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(ui::text_primary(app))
+                                    .child(env.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(ui::text_secondary(app))
+                            .child(env.base_url.clone()),
+                    );
+                options.push(MenuOption::new(row).active(index == current).on_select({
+                    let handle = handle.clone();
+                    move |_, cx| {
+                        handle.update(cx, |view, cx| {
+                            view.select_environment(index, cx);
+                            view.show_env_popover = false;
+                            cx.notify();
+                        });
+                    }
+                }));
+            }
+            options.push(
+                MenuOption::new(
+                    div()
+                        .px(px(4.0))
+                        .text_size(px(11.0))
+                        .text_color(ui::text_secondary(app))
+                        .child("环境管理"),
+                )
+                .on_select({
+                    let handle = handle.clone();
+                    move |_, cx| {
+                        handle.update(cx, |view, cx| {
+                            view.show_env_popover = false;
+                            cx.notify();
+                        });
+                        open_env_editor_window(handle.clone(), cx);
+                    }
+                }),
+            );
+            scope.push(anchored_popover(
+                "api-env-menu",
+                bounds,
+                240.0,
+                option_list(options, app),
+                close_flag(handle.clone(), |view| &mut view.show_env_popover),
+            ));
+        }
+
+        if self.show_import_menu
+            && let Some(bounds) = self.import_anchor.bounds()
+        {
+            let menu = Menu::anchor_to("api-import-menu", bounds)
+                .width(px(160.0))
+                .item(MenuItem::new("cURL").on_click({
+                    let handle = handle.clone();
+                    move |_, _, cx| {
+                        handle.update(cx, |view, cx| {
+                            view.show_import_menu = false;
+                            view.show_curl_import = true;
+                            cx.notify();
+                        });
+                    }
+                }))
+                .item(MenuItem::new("OpenAPI").on_click({
+                    let handle = handle.clone();
+                    move |_, _, cx| {
+                        handle.update(cx, |view, cx| {
+                            view.show_import_menu = false;
+                            view.import_openapi_file();
+                            cx.notify();
+                        });
+                    }
+                }))
+                .item(MenuItem::new("Postman").on_click({
+                    let handle = handle.clone();
+                    move |_, _, cx| {
+                        handle.update(cx, |view, cx| {
+                            view.show_import_menu = false;
+                            view.import_postman_file();
+                            cx.notify();
+                        });
+                    }
+                }))
+                .on_dismiss(close_flag(handle.clone(), |view| {
+                    &mut view.show_import_menu
+                }));
+            scope.push(menu.into());
+        }
+
+        // —— 右键菜单：压在最上面 ——
+        if self.show_collection_menu
+            && let Some((x, y)) = self.collection_menu_position
+        {
+            scope.push(
+                components::context_menu::collection_menu(
+                    handle.clone(),
+                    gpui::point(px(x), px(y)),
+                    self.collection_menu_title.clone(),
+                    self.collection_menu_node_id.clone(),
+                    self.collection_menu_kind
+                        .unwrap_or(components::collection_tree::MenuKind::Folder),
+                )
+                .into(),
+            );
+        }
+
+        scope
+    }
+
+    pub fn has_open_layer(&self) -> bool {
+        self.show_curl_import
+            || self.show_rename
+            || self.show_method_popover
+            || self.show_env_popover
+            || self.show_import_menu
+            || self.show_collection_menu
+    }
+
+    /// Esc 只回退一层；返回 `false` 表示没有层可关。
+    pub fn close_top_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.show_collection_menu {
+            self.close_collection_menu();
+            cx.notify();
+            return true;
+        }
+        if self.show_import_menu {
+            self.show_import_menu = false;
+            cx.notify();
+            return true;
+        }
+        if self.show_method_popover {
+            self.show_method_popover = false;
+            cx.notify();
+            return true;
+        }
+        if self.show_env_popover {
+            self.show_env_popover = false;
+            cx.notify();
+            return true;
+        }
+        if self.show_rename {
+            self.show_rename = false;
+            cx.notify();
+            return true;
+        }
+        if self.show_curl_import {
+            self.show_curl_import = false;
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    pub fn close_all_layers(&mut self, cx: &mut Context<Self>) {
+        self.show_collection_menu = false;
+        self.show_import_menu = false;
+        self.show_method_popover = false;
+        self.show_env_popover = false;
+        self.show_rename = false;
+        self.show_curl_import = false;
+        cx.notify();
+    }
+}
+
+/// 关闭某个布尔字段的 `on_dismiss` 回调（下拉类层通用）。
+fn close_flag(
+    handle: Entity<ApiDebuggerView>,
+    pick: impl Fn(&mut ApiDebuggerView) -> &mut bool + 'static,
+) -> impl Fn(&mut Window, &mut App) + 'static {
+    move |_, cx| {
+        handle.update(cx, |view, cx| {
+            *pick(view) = false;
+            cx.notify();
+        });
+    }
+}
+
+/// 触发器正下方的非模态浮层。
+fn anchored_popover(
+    id: &'static str,
+    bounds: gpui::Bounds<Pixels>,
+    width: f32,
+    content: AnyElement,
+    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
+) -> Layer {
+    Popover::anchor_to(id, bounds)
+        .width(px(width))
+        .padding(px(4.0))
+        .content(content)
+        .on_dismiss(on_dismiss)
+        .into()
 }
 
 impl Render for ApiDebuggerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_service_updates(cx);
+        // 首次异步加载完成后，把编辑区刷成真实选中的请求。
+        if self.pending_input_reload {
+            self.pending_input_reload = false;
+            self.initial_inputs_loaded = true;
+            self.reload_request_inputs(window, cx);
+        }
 
         let stacked = window.bounds().size.width < px(STACK_BREAKPOINT_PX);
 
         let entity = cx.entity();
-        let show_method_popover = self.show_method_popover;
         let editor_tab = self.editor_tab;
         let body_mode = self.body_mode;
         let auth_type = self.auth_type;
         let response_tab = self.response_tab;
-        let show_collection_menu = self.show_collection_menu;
-        let show_curl_import = self.show_curl_import;
-        let collection_menu_title = self.collection_menu_title.clone();
-        let collection_menu_position = self.collection_menu_position;
-        let collection_menu_node_id = self.collection_menu_node_id.clone();
-        let collection_menu_kind = self.collection_menu_kind;
         let path_input = self.path_input.clone();
         let editor_text_input = self.text_editor_input(editor_tab);
         let editor_kv_rows = self
@@ -352,9 +685,6 @@ impl Render for ApiDebuggerView {
             .map(|editor| editor.rows.clone())
             .unwrap_or_default();
         let editor_auth_form = self.auth_form_inputs();
-        let curl_import_input = self.curl_import_input.clone();
-        let show_rename = self.show_rename;
-        let rename_input = self.rename_input.clone();
         let response = self.response.clone();
         let response_text = self.response_text();
         let response_history = self.history_entries.clone();
@@ -364,8 +694,9 @@ impl Render for ApiDebuggerView {
         let current_environment = self.selected_environment().clone();
         let in_flight = self.service.is_in_flight();
         let current_method = self.selected_request().method;
-
-        let esc_view = entity.clone();
+        let method_anchor = self.method_anchor.clone();
+        let env_anchor = self.env_anchor.clone();
+        let import_anchor = self.import_anchor.clone();
 
         let app: &App = cx;
 
@@ -377,14 +708,6 @@ impl Render for ApiDebuggerView {
             .overflow_hidden()
             .font_family(".SystemUIFont")
             .text_color(Theme::global(cx).foreground)
-            .on_key_down(move |event, _window, cx| {
-                if event.keystroke.key == "escape" {
-                    esc_view.update(cx, |view, _cx| {
-                        view.show_collection_menu = false;
-                        view.show_curl_import = false;
-                    });
-                }
-            })
             .child(
                 div()
                     .size_full()
@@ -410,68 +733,101 @@ impl Render for ApiDebuggerView {
                                     .flex_col()
                                     .gap(px(6.0))
                                     .child(
+                                        // ── 设计稿 05：筛选接口 + 动作链接行 ──────
                                         div()
-                                            .h(px(32.0))
+                                            .px(px(10.0))
+                                            .pt(px(8.0))
+                                            .pb(px(6.0))
                                             .flex()
-                                            .items_center()
-                                            .pl(px(86.0))
-                                            .pr_2()
+                                            .flex_col()
+                                            .gap(px(6.0))
                                             .child(
                                                 div()
-                                                    .text_size(px(13.0))
-                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                    .child("API 调试"),
+                                                    .h(px(30.0))
+                                                    .w_full()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(6.0))
+                                                    .px(px(8.0))
+                                                    .rounded(px(8.0))
+                                                    .bg(Theme::global(cx).surface)
+                                                    .border_1()
+                                                    .border_color(glass::divider(cx))
+                                                    .child(ui::icon_element(
+                                                        "search.svg",
+                                                        ui::text_tertiary(cx).into(),
+                                                        13.0,
+                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w(px(0.0))
+                                                            .text_size(px(12.0))
+                                                            .child(
+                                                                qingqi_ui::components::input::Input::new(
+                                                                    &self.collection_filter,
+                                                                )
+                                                                .appearance(false)
+                                                                .text_size(px(12.0)),
+                                                            ),
+                                                    ),
                                             )
-                                            .child(div().flex_1())
                                             .child(
-                                                Button::new("api-sidebar-new")
-                                                    .ghost()
-                                                    .icon(IconName::Plus)
-                                                    .with_size(Size::XSmall)
-                                                    .dropdown_menu({
-                                                        let view = entity.clone();
-                                                        move |menu, _window, _| {
-                                                            let v1 = view.clone();
-                                                            let v2 = view.clone();
-                                                            let v3 = view.clone();
-                                                            let v4 = view.clone();
-                                                            let v5 = view.clone();
-                                                            let v6 = view.clone();
-                                                            menu
-                                                                .item(PopupMenuItem::new("新建文件夹")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v1.update(cx, |view, _cx| {
-                                                                            view.collection_menu_node_id = String::new();
-                                                                            view.create_new_folder();
-                                                                        });
-                                                                    }))
-                                                                .item(PopupMenuItem::new("新建接口")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v2.update(cx, |view, _cx| {
-                                                                            view.collection_menu_node_id = String::new();
-                                                                            view.create_new_endpoint();
-                                                                        });
-                                                                    }))
-                                                                .item(PopupMenuItem::new("导入 cURL")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v3.update(cx, |view, _cx| {
-                                                                            view.show_curl_import = true;
-                                                                        });
-                                                                    }))
-                                                                .item(PopupMenuItem::new("导入 OpenAPI")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v4.update(cx, |view, _cx| view.import_openapi_file());
-                                                                    }))
-                                                                .item(PopupMenuItem::new("导入 Postman")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v5.update(cx, |view, _cx| view.import_postman_file());
-                                                                    }))
-                                                                .item(PopupMenuItem::new("导出为 OpenAPI")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        v6.update(cx, |view, _cx| view.export_openapi());
-                                                                    }))
-                                                        }
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(12.0))
+                                                    .text_size(px(12.0))
+                                                    .text_color(Theme::global(cx).accent)
+                                                    .child({
+                                                        let v = entity.clone();
+                                                        sidebar_link("api-link-new-endpoint", "新建接口", cx)
+                                                            .on_click(move |_, _, cx| {
+                                                                v.update(cx, |view, _cx| {
+                                                                    view.collection_menu_node_id = String::new();
+                                                                    view.create_new_endpoint();
+                                                                });
+                                                            })
+                                                    })
+                                                    .child({
+                                                        let v = entity.clone();
+                                                        sidebar_link("api-link-new-folder", "新建文件夹", cx)
+                                                            .on_click(move |_, _, cx| {
+                                                                v.update(cx, |view, _cx| {
+                                                                    view.collection_menu_node_id = String::new();
+                                                                    view.create_new_folder();
+                                                                });
+                                                            })
+                                                    })
+                                                    .child({
+                                                        let v = entity.clone();
+                                                        let accent = Theme::global(cx).accent;
+                                                        import_anchor.attach(
+                                                            Button::new("api-link-import")
+                                                                .label("导入 ▾")
+                                                                .ghost()
+                                                                .with_size(Size::XSmall)
+                                                                .text_color(accent)
+                                                                .on_click(move |_, _, cx| {
+                                                                    v.update(cx, |view, cx| {
+                                                                        view.toggle_import_menu(cx)
+                                                                    });
+                                                                }),
+                                                        )
+                                                    })
+                                                    .child({
+                                                        let v = entity.clone();
+                                                        sidebar_link("api-link-export", "导出", cx)
+                                                            .on_click(move |_, _, cx| {
+                                                                v.update(cx, |view, _cx| view.export_openapi());
+                                                            })
                                                     }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.0))
+                                                    .text_color(ui::text_tertiary(cx))
+                                                    .child("导入 OpenAPI / Postman / cURL"),
                                             ),
                                     )
                                     .child(components::collection_tree::collection_tree(
@@ -496,14 +852,12 @@ impl Render for ApiDebuggerView {
                                         entity.clone(),
                                         current_request.clone(),
                                         current_environment.clone(),
-                                        self.environments.clone(),
-                                        self.selected_environment,
                                         path_input,
                                         in_flight,
                                         app,
                                         current_method,
-                                        show_method_popover,
-                                        self.show_env_popover,
+                                        method_anchor.clone(),
+                                        env_anchor.clone(),
                                     ))
                                     .child(
                                         components::shared::content_split(stacked)
@@ -534,52 +888,18 @@ impl Render for ApiDebuggerView {
                             ),
                     ),
             )
-            .child(if show_collection_menu {
-                components::context_menu::context_menu_overlay(
-                    entity.clone(),
-                    collection_menu_title,
-                    collection_menu_position,
-                    collection_menu_node_id,
-                    collection_menu_kind.unwrap_or(components::collection_tree::MenuKind::Folder),
-                    app,
-                )
-                .into_any_element()
-            } else {
-                div().into_any_element()
-            })
-            .child(if show_curl_import {
-                components::dialogs::overlay_shell(
-                    app,
-                    "api-curl-import-backdrop",
-                    {
-                        let view = entity.clone();
-                        move |_, cx| {
-                            view.update(cx, |view, _cx| view.show_curl_import = false);
-                        }
-                    },
-                    components::dialogs::curl_import_dialog(entity.clone(), curl_import_input, app),
-                )
-                .into_any_element()
-            } else {
-                div().into_any_element()
-            })
-            .child(if show_rename {
-                components::dialogs::overlay_shell(
-                    app,
-                    "api-rename-backdrop",
-                    {
-                        let view = entity.clone();
-                        move |_, cx| {
-                            view.update(cx, |view, _cx| view.show_rename = false);
-                        }
-                    },
-                    components::dialogs::rename_dialog(entity.clone(), rename_input, app),
-                )
-                .into_any_element()
-            } else {
-                div().into_any_element()
-            })
     }
+}
+
+/// 左栏动作链接（设计稿 05：青瓷文字，无底）。
+fn sidebar_link(id: &'static str, label: &'static str, cx: &App) -> gpui::Stateful<gpui::Div> {
+    let hover = glass::hover_bg(cx);
+    div()
+        .id(id)
+        .text_size(px(12.0))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover).rounded(px(4.0)).cursor_pointer())
+        .child(label)
 }
 
 #[cfg(test)]

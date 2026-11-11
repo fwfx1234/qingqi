@@ -1,39 +1,23 @@
 //! 状态徽标与小尺寸按钮原语。
 
-use gpui::{
-    App, IntoElement, ParentElement, Styled, div, px,
-};
-use qingqi_ui::components::button::{Button, ButtonVariants};
+use gpui::{App, IntoElement, ParentElement, Styled, div, px};
+use qingqi_ui::components::button::Button;
 use qingqi_ui::components::styled::{Selectable, Sizable};
-use qingqi_ui::ui::{self};
 
 use super::*;
 
-pub(super) fn destructive_action_button(
-    label: &'static str,
-    _cx: &App,
-    on_click: impl Fn(&gpui::ClickEvent, &mut App) + 'static,
-) -> impl IntoElement {
-    Button::new(label)
-        .label(label)
-        .small()
-        .danger()
-        .on_click(move |event, _window, cx| on_click(event, cx))
-}
-
 pub(super) fn kind_chip(label: String, theme: RowTheme) -> impl IntoElement + 'static {
+    // 设计 §2：标签 = accent_tint 底 + accent 文字，不用实心大色块。
     div()
         .h(px(18.0))
         .px(px(6.0))
         .rounded(px(3.0))
-        .bg(theme.primary)
+        .bg(theme.accent_tint)
         .flex()
         .items_center()
         .justify_center()
         .text_size(px(9.0))
-        .text_color(ui::accent_color(
-            qingqi_plugin::plugin_spec::PluginAccent::Blue,
-        ))
+        .text_color(theme.accent)
         .child(label)
 }
 
@@ -51,7 +35,11 @@ pub(super) fn subtle_chip(label: String, theme: RowTheme) -> impl IntoElement + 
         .child(label)
 }
 
-pub(super) fn status_chip(label: String, tone: gpui::Rgba, theme: RowTheme) -> impl IntoElement + 'static {
+pub(super) fn status_chip(
+    label: String,
+    tone: gpui::Rgba,
+    theme: RowTheme,
+) -> impl IntoElement + 'static {
     div()
         .h(px(18.0))
         .px(px(6.0))
