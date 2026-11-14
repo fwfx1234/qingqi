@@ -166,10 +166,17 @@ impl Render for CaptureView {
             .flex_col()
             .gap_3()
             .p_4()
-            // ── Header ──
+            // ── Header：主信息行 + 工具栏行 ──
+            // 之前 12 个元素挤在一行 54px 里，1200px 左右窗口下右侧按钮会被裁掉；
+            // 拆成两行后，窄窗口下工具栏还能自动换行，元素不再被截断。
             .child(
                 div()
-                    .h(px(54.0))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .h(px(54.0))
                     .rounded(theme::radius_lg())
                     .bg(ui::bg_surface(cx))
                     .border_1()
@@ -263,6 +270,26 @@ impl Render for CaptureView {
                                 panel.export_har(window, cx);
                             }))
                     })
+                    )
+                    .child(
+                        div()
+                            .min_h(px(40.0))
+                            .flex_wrap()
+                            .py_1()
+                            .px_3()
+                            .rounded(theme::radius_lg())
+                            .bg(ui::bg_surface(cx))
+                            .border_1()
+                            .border_color(ui::border_light(cx))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(ui::text_secondary(cx))
+                                    .child("工具"),
+                            )
                     .child({
                         Button::new("toggle-composer-btn").label("请求构造器").with_size(Size::Small).with_variant(if self.composer_visible {
                             ButtonVariant::Primary
@@ -338,7 +365,8 @@ impl Render for CaptureView {
                             .on_click(cx.listener(|panel, _, _, cx| {
                                 panel.clear_all(cx);
                             }))
-                    }),
+                    })
+                    ),
             )
             // ── Main content: filter + list + detail ──
             .child(
