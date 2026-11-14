@@ -96,6 +96,13 @@ pub struct WindowSpec {
     pub background: WindowBackgroundSpec,
     #[serde(default)]
     pub show_in_dock: bool,
+    /// 内容不被截断所需的最小窗口尺寸（逻辑像素，宽 × 高）。
+    ///
+    /// `Ratio` / `Auto` 在小屏上算出的尺寸会被抬到这个下限，
+    /// 同时它作为 `window_min_size` 交给 OS，避免用户把窗口拖到侧栏挤压。
+    /// 为 `None` 时沿用旧行为：窗口最小尺寸等于初始尺寸。
+    #[serde(default)]
+    pub min_size: Option<(f32, f32)>,
 }
 
 // ── Compatibility aliases for ongoing Manifest → Manifest migration ──
@@ -147,6 +154,7 @@ impl WindowSpec {
             always_on_top: false,
             background: WindowBackgroundSpec::Opaque,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
@@ -158,6 +166,7 @@ impl WindowSpec {
             always_on_top: true,
             background: WindowBackgroundSpec::Opaque,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
@@ -167,6 +176,7 @@ impl WindowSpec {
             always_on_top: false,
             background: WindowBackgroundSpec::Opaque,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
@@ -177,6 +187,7 @@ impl WindowSpec {
             always_on_top: false,
             background: WindowBackgroundSpec::Blurred,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
@@ -186,6 +197,7 @@ impl WindowSpec {
             always_on_top: false,
             background: WindowBackgroundSpec::Opaque,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
@@ -195,11 +207,21 @@ impl WindowSpec {
             always_on_top: false,
             background: WindowBackgroundSpec::Opaque,
             show_in_dock: false,
+            min_size: None,
         }
     }
 
     pub const fn with_dock_icon(mut self) -> Self {
         self.show_in_dock = true;
+        self
+    }
+
+    /// 声明内容不被截断所需的最小窗口尺寸。
+    ///
+    /// 用于内容有固定侧栏 / 多列表格的独立窗口插件：`Ratio` 在小屏上
+    /// 算出的尺寸会被抬到该下限，OS 也会用它约束用户拖拽缩放。
+    pub const fn with_min_size(mut self, width: f32, height: f32) -> Self {
+        self.min_size = Some((width, height));
         self
     }
 }
@@ -231,7 +253,28 @@ mod tests {
                 always_on_top: false,
                 background: WindowBackgroundSpec::Opaque,
                 show_in_dock: false,
+                min_size: None,
             }
         );
+    }
+
+    #[test]
+    fn min_size_is_opt_in_and_composes_with_dock_icon() {
+        let spec = WindowSpec::ratio(0.86, 0.82)
+            .with_min_size(1200.0, 760.0)
+            .with_dock_icon();
+
+        assert!(spec.show_in_dock);
+        assert_eq!(spec.min_size, Some((1200.0, 760.0)));
+    }
+
+    #[test]
+    fn legacy_window_spec_without_min_size_deserializes() {
+        let spec: WindowSpec = serde_json::from_str(
+            r#"{"size":{"Ratio":{"width":0.8,"height":0.7}},"always_on_top":false,"background":"Opaque"}"#,
+        )
+        .expect("legacy window spec should deserialize");
+
+        assert_eq!(spec.min_size, None);
     }
 }

@@ -305,8 +305,9 @@ impl WindowController {
         log_plugin_window_step(&plugin_id, "open plugin view", view_started, trace);
 
         let title = view.title().to_string();
-        let (display, bounds) = plugin_bounds(manifest.as_ref(), cx);
-        let (options, glass) = plugin_window_options(&title, manifest.as_ref(), display, bounds);
+        let (display, bounds, min_size) = plugin_bounds(manifest.as_ref(), cx);
+        let (options, glass) =
+            plugin_window_options(&title, manifest.as_ref(), display, bounds, min_size);
         let client_drawn = manifest.as_ref().is_some_and(|m| {
             m.window.always_on_top || m.window.background == WindowBackgroundSpec::Blurred
         });
@@ -611,8 +612,9 @@ impl WindowController {
         log_plugin_window_step(&plugin_id, "open plugin view", view_started, trace);
 
         let title = view.title().to_string();
-        let (display, bounds) = plugin_bounds(manifest.as_ref(), cx);
-        let (options, glass) = plugin_window_options(&title, manifest.as_ref(), display, bounds);
+        let (display, bounds, min_size) = plugin_bounds(manifest.as_ref(), cx);
+        let (options, glass) =
+            plugin_window_options(&title, manifest.as_ref(), display, bounds, min_size);
         let client_drawn = manifest.as_ref().is_some_and(|m| {
             m.window.always_on_top || m.window.background == WindowBackgroundSpec::Blurred
         });
@@ -860,7 +862,10 @@ fn plugin_window_options(
     manifest: Option<&qingqi_plugin::plugin::Manifest>,
     display: Option<std::rc::Rc<dyn gpui::PlatformDisplay>>,
     bounds: Bounds<gpui::Pixels>,
+    min_size: Option<gpui::Size<gpui::Pixels>>,
 ) -> (WindowOptions, Option<VibrancyStyle>) {
+    // 插件声明了内容最小尺寸时用它约束拖拽；否则沿用旧行为（最小 = 初始）。
+    let window_min_size = min_size.unwrap_or(bounds.size);
     // Three flavours of independent plugin window:
     //   • always_on_top = true   → a client-decorated `PopUp` that floats above
     //     other windows (clipboard, anti-peeping). macOS keeps native traffic
@@ -901,7 +906,7 @@ fn plugin_window_options(
             is_resizable: false,
             is_minimizable: true,
             window_background: window_glass::GLASS_BACKGROUND,
-            window_min_size: Some(bounds.size),
+            window_min_size: Some(window_min_size),
             window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         }
@@ -918,7 +923,7 @@ fn plugin_window_options(
             is_resizable: true,
             is_minimizable: true,
             window_background: window_glass::GLASS_BACKGROUND,
-            window_min_size: Some(bounds.size),
+            window_min_size: Some(window_min_size),
             window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         }
@@ -937,7 +942,7 @@ fn plugin_window_options(
             is_resizable: true,
             is_minimizable: true,
             window_background: WindowBackgroundAppearance::Opaque,
-            window_min_size: Some(bounds.size),
+            window_min_size: Some(window_min_size),
             window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         }
@@ -946,42 +951,74 @@ fn plugin_window_options(
     (options, style)
 }
 
+/// 计算独立插件窗口的初始 bounds 与 OS 最小尺寸。
+///
+/// 旧实现直接把 `Ratio` 乘屏幕尺寸：1280×800 的屏上 0.86 只有约 1100px，
+/// 而抓包、下载管理这类带固定左右侧栏的插件需要 1200px 以上才不挤压，
+/// 顶栏按钮也会被截断；`Auto` 同样只有固定 980×640。
+///
+/// 插件现在可通过 `WindowSpec::with_min_size` 声明内容下限，这里：
+///   1. 按比例 / 固定值算出期望尺寸；
+///   2. 抬到声明的下限，并 clamp 到屏幕可见区域的 96%（给菜单栏 / Dock 留余量）；
+///   3. 把下限（同样 clamp 过，保证 min ≤ initial）交给 OS 作为 `window_min_size`。
 fn plugin_bounds(
     manifest: Option<&qingqi_plugin::plugin::Manifest>,
     cx: &App,
 ) -> (
     Option<std::rc::Rc<dyn gpui::PlatformDisplay>>,
     Bounds<gpui::Pixels>,
+    Option<gpui::Size<gpui::Pixels>>,
 ) {
-    let Some(manifest) = manifest else {
-        return qingqi_platform::display::centered_on_active_display(
-            cx,
-            size(px(980.0), px(640.0)),
-        );
-    };
-    match manifest.window.size {
-        WindowSize::Fixed { width, height } => {
-            qingqi_platform::display::centered_on_active_display(cx, size(px(width), px(height)))
-        }
-        WindowSize::Ratio { width, height } => {
-            if let Some(display) = qingqi_platform::display::active_display(cx) {
-                let base = display.default_bounds();
-                let width = base.size.width * width;
-                let height = base.size.height * height;
-                let bounds = Bounds::centered_at(display.bounds().center(), size(width, height));
-                (Some(display), bounds)
-            } else {
-                qingqi_platform::display::centered_on_active_display(
-                    cx,
-                    size(px(1100.0), px(760.0)),
-                )
-            }
-        }
-        WindowSize::Auto => {
-            // Fall back to a reasonable default size for auto-sized windows.
-            qingqi_platform::display::centered_on_active_display(cx, size(px(980.0), px(640.0)))
+    // 无可用 display 时的兜底尺寸，保持旧行为。
+    fn fallback_size(spec: WindowSize) -> (f32, f32) {
+        match spec {
+            WindowSize::Fixed { width, height } => (width, height),
+            WindowSize::Ratio { .. } => (1100.0, 760.0),
+            WindowSize::Auto => (980.0, 640.0),
         }
     }
+
+    let declared_min = manifest.and_then(|m| m.window.min_size);
+    let Some(manifest) = manifest else {
+        let (display, bounds) =
+            qingqi_platform::display::centered_on_active_display(cx, size(px(980.0), px(640.0)));
+        return (display, bounds, None);
+    };
+
+    let spec = manifest.window.size;
+    let Some(display) = qingqi_platform::display::active_display(cx) else {
+        let (w, h) = fallback_size(spec);
+        let (_, bounds) =
+            qingqi_platform::display::centered_on_active_display(cx, size(px(w), px(h)));
+        // 没有屏幕信息时无法 clamp 到可用区域，至少保证 min ≤ initial。
+        let min_size = declared_min.map(|(mw, mh)| size(px(mw.min(w)), px(mh.min(h))));
+        return (None, bounds, min_size);
+    };
+
+    let available = display.default_bounds().size;
+    let avail_w: f32 = available.width.into();
+    let avail_h: f32 = available.height.into();
+    let max_w = (avail_w * 0.96).max(1.0);
+    let max_h = (avail_h * 0.96).max(1.0);
+
+    let (raw_w, raw_h) = match spec {
+        WindowSize::Fixed { width, height } => (width, height),
+        WindowSize::Ratio { width, height } => (avail_w * width, avail_h * height),
+        WindowSize::Auto => (980.0, 640.0),
+    };
+
+    // 下限不能大于屏幕上限，否则 OS 会造出超出屏幕的窗口。
+    let (floor_w, floor_h) = match declared_min {
+        Some((w, h)) => (w.min(max_w), h.min(max_h)),
+        None => (0.0, 0.0),
+    };
+    let final_w = raw_w.max(floor_w).min(max_w);
+    let final_h = raw_h.max(floor_h).min(max_h);
+    let final_size = size(px(final_w), px(final_h));
+
+    let bounds = Bounds::centered_at(display.bounds().center(), final_size);
+    let os_min = declared_min.map(|(w, h)| size(px(w.min(final_w)), px(h.min(final_h))));
+    (Some(display), bounds, os_min)
 }
 
 #[cfg(target_os = "windows")]

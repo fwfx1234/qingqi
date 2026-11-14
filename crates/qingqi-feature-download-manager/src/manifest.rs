@@ -21,7 +21,9 @@ pub fn manifest() -> Manifest {
         icon: IconRef::asset("icons/download.svg"),
         prefixes: vec!["down".into(), "download".into()],
         mode: PluginWindowMode::Window,
-        window: WindowSpec::ratio(0.86, 0.82).with_dock_icon(),
+        window: WindowSpec::ratio(0.88, 0.84)
+            .with_dock_icon()
+            .with_min_size(1180.0, 720.0),
         category: PluginCategory::Tool,
         status: PluginStatus::Ready,
         background: false,
@@ -33,7 +35,9 @@ pub fn manifest() -> Manifest {
             category: PluginCategory::Tool,
             status: PluginStatus::Ready,
             mode: PluginWindowMode::Window,
-            window: WindowSpec::ratio(0.86, 0.82).with_dock_icon(),
+            window: WindowSpec::ratio(0.88, 0.84)
+                .with_dock_icon()
+                .with_min_size(1180.0, 720.0),
         }),
         stats: Some(PluginStats {
             primary: "多任务下载".into(),

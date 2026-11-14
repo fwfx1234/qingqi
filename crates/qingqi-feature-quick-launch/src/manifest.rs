@@ -23,7 +23,9 @@ pub fn manifest() -> Manifest {
         icon: IconRef::asset("icons/zap.svg"),
         prefixes: vec!["ql".into(), "quick".into()],
         mode: PluginWindowMode::Window,
-        window: WindowSpec::fixed(860.0, 620.0).with_dock_icon(),
+        window: WindowSpec::fixed(1120.0, 720.0)
+            .with_dock_icon()
+            .with_min_size(980.0, 640.0),
         category: PluginCategory::Tool,
         status: PluginStatus::Ready,
         background: false,
@@ -35,7 +37,9 @@ pub fn manifest() -> Manifest {
             category: PluginCategory::Tool,
             status: PluginStatus::Ready,
             mode: PluginWindowMode::Window,
-            window: WindowSpec::fixed(860.0, 620.0).with_dock_icon(),
+            window: WindowSpec::fixed(1120.0, 720.0)
+                .with_dock_icon()
+                .with_min_size(980.0, 640.0),
         }),
         stats: Some(PluginStats {
             primary: "动作仓库".into(),

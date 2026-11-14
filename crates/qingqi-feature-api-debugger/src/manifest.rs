@@ -22,7 +22,9 @@ pub fn manifest() -> Manifest {
         prefixes: vec!["api".into(), "http".into()],
         mode: PluginWindowMode::Window,
         // 设计稿 §4：玻璃只用于启动器与内联工具，插件窗口一律实底。
-        window: WindowSpec::ratio(0.84, 0.84).with_dock_icon(),
+        window: WindowSpec::ratio(0.88, 0.86)
+            .with_dock_icon()
+            .with_min_size(1200.0, 760.0),
         category: PluginCategory::Tool,
         status: PluginStatus::Ready,
         background: false,
@@ -35,7 +37,9 @@ pub fn manifest() -> Manifest {
             status: PluginStatus::Ready,
             mode: PluginWindowMode::Window,
             // 设计稿 §4：玻璃只用于启动器与内联工具，插件窗口一律实底。
-            window: WindowSpec::ratio(0.84, 0.84).with_dock_icon(),
+            window: WindowSpec::ratio(0.88, 0.86)
+                .with_dock_icon()
+                .with_min_size(1200.0, 760.0),
         }),
         stats: Some(PluginStats {
             primary: "HTTP".into(),
