@@ -1,4 +1,5 @@
 use std::{
+    net::IpAddr,
     sync::{Arc, Mutex, RwLock},
     time::Instant,
 };
@@ -11,13 +12,119 @@ use hudsucker::{
 use serde_json;
 
 use crate::{
-    breakpoint::BreakpointManager, mock_engine::MockEngine, mock_enhanced, rewrite::RewriteEngine,
-    store::CaptureStore, throttle::ThrottleManager,
+    breakpoint::BreakpointManager, manifest, mock_engine::MockEngine, mock_enhanced,
+    rewrite::RewriteEngine, store::CaptureStore, throttle::ThrottleManager,
 };
 use qingqi_plugin::events::{AppEventBus, AppEventKind};
 
 /// 请求/响应体最大截取大小（1 MB）。
 const MAX_BODY_SIZE: usize = 1_024 * 1_024;
+
+/// 手机端证书下载入口的固定域名。
+///
+/// 手机把 HTTP 代理指向本机后访问 `http://qingqi.cert/...`，请求以绝对形式
+/// （absolute-form）到达代理，无需 DNS 解析即可由代理就地应答。
+const CERT_HOST: &str = "qingqi.cert";
+
+/// 本地接入信息 —— 识别「发往代理自身」的请求。
+///
+/// 手机接入时有两类请求会打到代理自己：
+/// 1. 未配置代理，浏览器直连 `http://<局域网IP>:<端口>/`（origin-form）；
+/// 2. 已配置代理，浏览器访问同一个地址（absolute-form，authority 就是本机地址）。
+///
+/// 这类请求必须在本地应答（证书下载 / 引导页）。若按普通请求转发，代理会把
+/// 请求再发给自己，形成自转发死循环 —— 手机侧表现为一直转圈直到超时，
+/// 这也是「手机端抓包完全不成功」的第二个原因。
+#[derive(Clone, Debug, Default)]
+pub struct LocalAccess {
+    port: u16,
+    lan_ip: Option<String>,
+}
+
+impl LocalAccess {
+    pub fn new(port: u16, lan_ip: Option<String>) -> Self {
+        Self { port, lan_ip }
+    }
+
+    pub fn lan_ip(&self) -> Option<&str> {
+        self.lan_ip.as_deref()
+    }
+
+    /// Host 是否属于本机（回环、未指定、局域网地址、固定证书域名）。
+    fn is_self_host(&self, host: &str) -> bool {
+        let host = host
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_ascii_lowercase();
+        if host.is_empty() || host == CERT_HOST || host == "localhost" {
+            return true;
+        }
+        match host.parse::<IpAddr>() {
+            Ok(IpAddr::V4(ip)) => {
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || self.lan_ip.as_deref() == Some(host.as_str())
+            }
+            Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified(),
+            Err(_) => false,
+        }
+    }
+
+    /// authority 是否指向本机监听端口。
+    fn is_self_authority(&self, authority: &hudsucker::hyper::http::uri::Authority) -> bool {
+        // 证书专用域名不校验端口：`qingqi.cert` 只有代理能解析，任何端口都应本地应答。
+        if authority.host().eq_ignore_ascii_case(CERT_HOST) {
+            return true;
+        }
+        if !self.is_self_host(authority.host()) {
+            return false;
+        }
+        // 显式带端口时必须是本代理端口，避免拦截本机其他服务。
+        match authority.port_u16() {
+            Some(port) => port == self.port,
+            None => true,
+        }
+    }
+}
+
+/// 根 CA 的两种编码，按下载扩展名选择。
+///
+/// iOS / Android 的系统证书安装器对 `.crt` / `.cer` 期望 DER 编码；
+/// PEM 只适合 `.pem`（或 mitmproxy 那种 `.pem` 直传用法）。
+/// 之前不管什么路径都返回 PEM，手机端会出现「下载成功但无法安装」。
+#[derive(Clone, Debug, Default)]
+pub struct CaMaterial {
+    pub pem: Arc<Vec<u8>>,
+    /// DER 解析失败时为空，此时回退为 PEM。
+    pub der: Arc<Vec<u8>>,
+}
+
+impl CaMaterial {
+    pub fn new(pem: Vec<u8>, der: Vec<u8>) -> Self {
+        Self {
+            pem: Arc::new(pem),
+            der: Arc::new(der),
+        }
+    }
+}
+
+/// 证书下载格式。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CertFormat {
+    Der,
+    Pem,
+}
+
+/// 本地应答的页面类型。
+enum LocalPage {
+    /// 下载根 CA 证书。
+    Cert(CertFormat),
+    /// 手机接入引导页。
+    Landing,
+    /// 本机地址上的其它路径，直接 404，避免自转发。
+    NotFound,
+}
 
 /// hudsucker HTTP 处理器 — 捕获请求/响应数据并写入存储。
 ///
@@ -29,33 +136,38 @@ pub struct ProxyHttpHandler {
     mock_engine: Arc<MockEngine>,
     enhanced_mock_engine: Arc<Mutex<mock_enhanced::EnhancedMockEngine>>,
     events: AppEventBus,
-    ca_cert: Arc<Vec<u8>>,
+    ca: CaMaterial,
     breakpoint_manager: Arc<Mutex<BreakpointManager>>,
     throttle_manager: Arc<ThrottleManager>,
     rewrite_engine: Arc<RwLock<RewriteEngine>>,
+    /// 本机接入信息（局域网地址 / 监听端口），用于本地应答证书与引导页。
+    local: LocalAccess,
     pending: Option<CaptureContext>,
 }
 
 impl ProxyHttpHandler {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Arc<Mutex<CaptureStore>>,
         mock_engine: Arc<MockEngine>,
         enhanced_mock_engine: Arc<Mutex<mock_enhanced::EnhancedMockEngine>>,
         events: AppEventBus,
-        ca_cert: Arc<Vec<u8>>,
+        ca: CaMaterial,
         breakpoint_manager: Arc<Mutex<BreakpointManager>>,
         throttle_manager: Arc<ThrottleManager>,
         rewrite_engine: Arc<RwLock<RewriteEngine>>,
+        local: LocalAccess,
     ) -> Self {
         Self {
             store,
             mock_engine,
             enhanced_mock_engine,
             events,
-            ca_cert,
+            ca,
             breakpoint_manager,
             throttle_manager,
             rewrite_engine,
+            local,
             pending: None,
         }
     }
@@ -78,7 +190,7 @@ impl ProxyHttpHandler {
         is_https: bool,
     ) {
         if let Ok(store) = self.store.lock() {
-            let _ = store.insert(
+            if let Err(error) = store.insert(
                 method,
                 url,
                 host,
@@ -92,12 +204,17 @@ impl ProxyHttpHandler {
                 request_body,
                 response_body,
                 is_https,
-            );
+            ) {
+                // 写入失败（磁盘满 / 库被锁）必须留痕，否则表现为「抓不到任何请求」。
+                tracing::warn!(url = %url, "写入抓包记录失败: {error}");
+            }
+        } else {
+            tracing::warn!(url = %url, "抓包存储锁中毒，记录被丢弃");
         }
 
         // 通知 UI 刷新
         self.events
-            .publish("http-capture", AppEventKind::FeatureChanged);
+            .publish(manifest::PLUGIN_ID, AppEventKind::FeatureChanged);
     }
 
     /// 将 hyper HeaderMap 转换为 JSON 字符串。
@@ -132,21 +249,62 @@ impl ProxyHttpHandler {
         uri.host().unwrap_or("unknown").to_string()
     }
 
-    fn is_cert_download_request(req: &Request<Body>) -> bool {
-        let host = req
-            .uri()
-            .host()
-            .map(str::to_string)
-            .or_else(|| {
-                req.headers()
-                    .get(hyper::header::HOST)
-                    .and_then(|value| value.to_str().ok())
-                    .map(|value| value.split(':').next().unwrap_or(value).to_string())
+    /// 从请求中取 Host（优先 URI authority，其次 Host 头，去掉端口）。
+    fn request_host(req: &Request<Body>) -> Option<String> {
+        if let Some(host) = req.uri().host() {
+            return Some(host.to_string());
+        }
+        req.headers()
+            .get(hyper::header::HOST)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| match value.rsplit_once(':') {
+                Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => host.to_string(),
+                _ => value.to_string(),
             })
+    }
+
+    /// 判断请求是否发往代理自身，并给出对应的本地页面。
+    ///
+    /// 返回 `None` 表示这是普通请求，应转发到真实服务器。
+    fn local_page(&self, req: &Request<Body>) -> Option<LocalPage> {
+        match req.uri().authority() {
+            // absolute-form：经过代理的请求，只有目标是本机监听地址才算发给自己。
+            Some(authority) => {
+                if !self.local.is_self_authority(authority) {
+                    return None;
+                }
+            }
+            // origin-form：客户端把代理端口当成普通 HTTP 服务直连。
+            None => {
+                if let Some(host) = Self::request_host(req) {
+                    if !self.local.is_self_host(&host) {
+                        return None;
+                    }
+                }
+            }
+        }
+
+        Some(match req.uri().path() {
+            "/" | "/index.html" => LocalPage::Landing,
+            "/qingqi-ca-cert.crt" | "/qingqi-ca-cert.cer" | "/ca.crt" => {
+                LocalPage::Cert(CertFormat::Der)
+            }
+            "/qingqi-ca-cert.pem" => LocalPage::Cert(CertFormat::Pem),
+            _ => LocalPage::NotFound,
+        })
+    }
+
+    /// 兼容旧行为：判断是否是 qingqi.cert 的证书下载请求。
+    ///
+    /// 实际拦截逻辑已统一收敛到 `local_page`（支持直连局域网地址），
+    /// 这里保留给单元测试锁定 `qingqi.cert` 的历史行为。
+    #[cfg(test)]
+    fn is_cert_download_request(req: &Request<Body>) -> bool {
+        let host = Self::request_host(req)
             .unwrap_or_default()
             .to_ascii_lowercase();
 
-        if host != "qingqi.cert" {
+        if host != CERT_HOST {
             return false;
         }
 
@@ -156,16 +314,99 @@ impl ProxyHttpHandler {
         )
     }
 
-    fn cert_download_response(&self) -> Response<Body> {
+    fn local_page_response(&self, page: LocalPage) -> Response<Body> {
+        match page {
+            LocalPage::Cert(format) => self.cert_download_response(format),
+            LocalPage::Landing => self.landing_response(),
+            LocalPage::NotFound => Self::text_response(
+                hyper::StatusCode::NOT_FOUND,
+                "404 该路径不属于抓包代理，证书下载请访问 /qingqi-ca-cert.crt",
+            ),
+        }
+    }
+
+    fn text_response(status: hyper::StatusCode, message: &str) -> Response<Body> {
+        Response::builder()
+            .status(status)
+            .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .header(hyper::header::CACHE_CONTROL, "no-store")
+            .body(Body::from(message.to_string()))
+            .unwrap_or_else(|_| Response::new(Body::empty()))
+    }
+
+    fn cert_download_response(&self, format: CertFormat) -> Response<Body> {
+        let (bytes, content_type, filename) = match format {
+            CertFormat::Der if !self.ca.der.is_empty() => (
+                (*self.ca.der).clone(),
+                "application/x-x509-ca-cert",
+                "qingqi-ca-cert.crt",
+            ),
+            _ => (
+                (*self.ca.pem).clone(),
+                "application/x-pem-file",
+                "qingqi-ca-cert.pem",
+            ),
+        };
+
         Response::builder()
             .status(hyper::StatusCode::OK)
-            .header(hyper::header::CONTENT_TYPE, "application/x-x509-ca-cert")
+            .header(hyper::header::CONTENT_TYPE, content_type)
             .header(
                 hyper::header::CONTENT_DISPOSITION,
-                "attachment; filename=\"qingqi-ca-cert.crt\"",
+                format!("attachment; filename=\"{filename}\""),
             )
             .header(hyper::header::CACHE_CONTROL, "no-store")
-            .body(Body::from((*self.ca_cert).clone()))
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| Response::new(Body::empty()))
+    }
+
+    /// 手机端接入引导页 —— 打开代理地址就能看到证书下载入口与安装步骤。
+    fn landing_response(&self) -> Response<Body> {
+        let proxy = match self.local.lan_ip() {
+            Some(ip) => format!("http://{}:{}", ip, self.local.port),
+            None => format!("http://127.0.0.1:{}", self.local.port),
+        };
+        let html = format!(
+            r#"<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qingqi 抓包代理</title>
+<style>
+:root{{color-scheme:light dark}}
+body{{font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+margin:0;padding:24px;background:#f5f6f8;color:#1c1d21}}
+.card{{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:22px 20px;
+box-shadow:0 2px 12px rgba(0,0,0,.06)}}
+h1{{font-size:18px;margin:0 0 4px}}
+.sub{{color:#6b7280;font-size:13px;margin-bottom:18px}}
+.btn{{display:block;text-align:center;background:#0d99ff;color:#fff;text-decoration:none;
+padding:12px;border-radius:10px;font-weight:600;margin:14px 0}}
+ol{{padding-left:20px;margin:0}}li{{margin:6px 0}}
+code{{background:#eef1f5;border-radius:5px;padding:1px 5px;font-size:13px}}
+.tip{{margin-top:16px;padding:12px;border-radius:10px;background:#fff7e6;color:#8a5a00;font-size:13px}}
+</style></head><body><div class="card">
+<h1>Qingqi 抓包代理</h1>
+<div class="sub">当前代理地址：<code>{proxy}</code></div>
+<a class="btn" href="/qingqi-ca-cert.crt">下载根证书 (.crt)</a>
+<div class="sub" style="text-align:center;margin:-6px 0 14px">
+安装失败时改用 <a href="/qingqi-ca-cert.pem">PEM 格式</a>
+</div>
+<ol>
+<li>把手机 Wi-Fi 的 HTTP 代理设为 <code>{proxy}</code></li>
+<li>点击上方按钮下载证书</li>
+<li>iOS：设置 → 已下载描述文件 → 安装，再到 通用 → 关于本机 → 证书信任设置 打开完全信任</li>
+<li>Android：设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书，选择刚下载的文件</li>
+</ol>
+<div class="tip">Android 7 以上系统默认不信任用户证书，App 内抓包需要该 App 主动允许用户 CA；
+遇到证书固定（SSL Pinning）的 App 无法解密。</div>
+</div></body></html>"#
+        );
+
+        Response::builder()
+            .status(hyper::StatusCode::OK)
+            .header(hyper::header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .header(hyper::header::CACHE_CONTROL, "no-store")
+            .body(Body::from(html))
             .unwrap_or_else(|_| Response::new(Body::empty()))
     }
 }
@@ -178,13 +419,30 @@ impl HttpHandler for ProxyHttpHandler {
     ) -> RequestOrResponse {
         let start = Instant::now();
 
-        if Self::is_cert_download_request(&req) {
-            return RequestOrResponse::Response(self.cert_download_response());
+        // 发往代理自身的请求（证书下载 / 手机引导页）就地应答，不能转发，否则自转发死循环。
+        if matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD) {
+            if let Some(page) = self.local_page(&req) {
+                return RequestOrResponse::Response(self.local_page_response(page));
+            }
+        }
+        // CONNECT 到本机地址同样要就地拒绝，避免隧道指向自己。
+        if req.method() == hyper::Method::CONNECT {
+            if let Some(authority) = req.uri().authority() {
+                if self.local.is_self_authority(authority) {
+                    return RequestOrResponse::Response(Self::text_response(
+                        hyper::StatusCode::BAD_REQUEST,
+                        "请勿把代理指向代理自身的端口",
+                    ));
+                }
+            }
         }
 
         let method = req.method().to_string();
         let url = req.uri().to_string();
-        let host = Self::extract_host(req.uri());
+        let host = match Self::request_host(&req) {
+            Some(host) => host,
+            None => Self::extract_host(req.uri()),
+        };
         let is_https = req.uri().scheme_str() == Some("https");
         let protocol = format!("{:?}", req.version());
 
@@ -404,9 +662,54 @@ impl HttpHandler for ProxyHttpHandler {
         // 重建 Response
         Response::from_parts(parts, Body::from(body_bytes))
     }
+
+    /// 转发失败（DNS 失败、上游拒连、TLS 握手失败等）时也要落库。
+    ///
+    /// 之前直接使用默认实现：错误请求完全不出现在列表里，用户看到的是
+    /// 「代理开着但一条都抓不到」，无从判断是不是证书没装好或目标不可达。
+    fn handle_error(
+        &mut self,
+        _ctx: &HttpContext,
+        err: hyper_util::client::legacy::Error,
+    ) -> impl std::future::Future<Output = Response<Body>> + Send {
+        let message = format!("代理转发失败: {err}");
+
+        if let Some(ctx) = self.pending.take() {
+            let duration_ms = ctx.start.elapsed().as_millis() as i64;
+            self.capture_and_store(
+                &ctx.method,
+                &ctx.url,
+                &ctx.host,
+                hyper::StatusCode::BAD_GATEWAY.as_u16() as i64,
+                &ctx.protocol,
+                duration_ms,
+                ctx.request_size,
+                0,
+                &ctx.req_headers_json,
+                "[]",
+                &ctx.request_body,
+                &format!("[{message}]"),
+                ctx.is_https,
+            );
+        } else {
+            tracing::debug!("转发失败但无请求上下文: {err}");
+        }
+
+        let response = Response::builder()
+            .status(hyper::StatusCode::BAD_GATEWAY)
+            .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .body(Body::from(message))
+            .unwrap_or_else(|_| Response::new(Body::empty()));
+
+        std::future::ready(response)
+    }
 }
 
-/// 捕获上下文 — 通过 Request extensions 在 handle_request 和 handle_response 之间传递信息。
+/// 捕获上下文 — 在 handle_request 与 handle_response 之间传递信息。
+///
+/// 注意：hudsucker 每个请求都会 clone 一份 handler（`InternalProxy::clone` 在
+/// `service_fn` 内逐请求发生），因此这个字段在同一次请求的
+/// request/response 之间是有效的；不要把它改成跨请求共享的全局状态。
 #[derive(Clone)]
 struct CaptureContext {
     method: String,
@@ -475,10 +778,11 @@ mod tests {
             mock_engine,
             enhanced_mock_engine,
             AppEventBus::new(),
-            Arc::new(cert.to_vec()),
+            CaMaterial::new(cert.to_vec(), Vec::new()),
             breakpoint_manager,
             throttle_manager,
             rewrite_engine,
+            LocalAccess::new(8899, Some("192.168.1.10".to_string())),
         )
     }
 
@@ -513,15 +817,69 @@ mod tests {
         assert!(!ProxyHttpHandler::is_cert_download_request(&req));
     }
 
-    #[tokio::test]
-    async fn cert_download_response_returns_ca_bytes() {
+    #[test]
+    fn direct_request_to_lan_address_serves_landing_page() {
         let handler = handler_with_cert(b"test-ca");
-        let response = handler.cert_download_response();
+        // 手机未配置代理时直连代理端口：origin-form，URI 没有 authority。
+        let req = Request::builder()
+            .uri("/")
+            .header(hyper::header::HOST, "192.168.1.10:8899")
+            .body(Body::empty())
+            .unwrap();
+
+        assert!(matches!(handler.local_page(&req), Some(LocalPage::Landing)));
+    }
+
+    #[test]
+    fn proxied_request_to_proxy_address_is_not_forwarded_to_itself() {
+        let handler = handler_with_cert(b"test-ca");
+        // 已配置代理时访问代理自身地址：absolute-form，authority 就是本机地址。
+        let req = Request::builder()
+            .uri("http://192.168.1.10:8899/qingqi-ca-cert.crt")
+            .body(Body::empty())
+            .unwrap();
+
+        assert!(matches!(
+            handler.local_page(&req),
+            Some(LocalPage::Cert(CertFormat::Der))
+        ));
+    }
+
+    #[test]
+    fn external_host_on_proxy_port_is_still_forwarded() {
+        let handler = handler_with_cert(b"test-ca");
+        let req = Request::builder()
+            .uri("http://example.com:8899/")
+            .body(Body::empty())
+            .unwrap();
+
+        assert!(handler.local_page(&req).is_none());
+    }
+
+    #[test]
+    fn unknown_path_on_lan_address_returns_not_found() {
+        let handler = handler_with_cert(b"test-ca");
+        let req = Request::builder()
+            .uri("http://192.168.1.10:8899/api/test")
+            .body(Body::empty())
+            .unwrap();
+
+        assert!(matches!(
+            handler.local_page(&req),
+            Some(LocalPage::NotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn cert_download_response_returns_pem_when_no_der() {
+        let handler = handler_with_cert(b"test-ca");
+        // 只有 PEM、没有 DER 时，即使请求 .crt 也必须回退成 PEM，不能返回空内容。
+        let response = handler.cert_download_response(CertFormat::Der);
 
         assert_eq!(response.status(), hyper::StatusCode::OK);
         assert_eq!(
             response.headers().get(hyper::header::CONTENT_TYPE).unwrap(),
-            "application/x-x509-ca-cert"
+            "application/x-pem-file"
         );
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(&body[..], b"test-ca");

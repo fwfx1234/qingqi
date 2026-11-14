@@ -28,7 +28,7 @@ pub(super) fn build_setup_info(
 ) -> CaptureSetupInfo {
     let proxy_state = engine.proxy_state();
     let port = proxy_state.port().unwrap_or(fallback_port);
-    let lan_ip = detect_lan_ip().unwrap_or_else(|| "127.0.0.1".to_string());
+    let lan_ip = crate::net::detect_lan_ip().unwrap_or_else(|| "127.0.0.1".to_string());
 
     let (certificate_status, cert_path, mobile_cert_path, ca_dir, install_command) =
         match ca_manager.lock() {
@@ -58,21 +58,17 @@ pub(super) fn build_setup_info(
             ip: "127.0.0.1".to_string(),
             port,
         },
-        lan_endpoint: CaptureEndpoint { ip: lan_ip, port },
+        lan_endpoint: CaptureEndpoint {
+            ip: lan_ip.clone(),
+            port,
+        },
         cert_path,
         mobile_cert_path,
-        cert_download_url: "http://qingqi.cert/qingqi-ca-cert.crt".to_string(),
+        // 手机直连代理端口下载证书：不依赖 DNS，也不需要先配好代理，
+        // 代理会在本地应答 /qingqi-ca-cert.crt（见 proxy_handler::local_page）。
+        cert_download_url: format!("http://{lan_ip}:{port}/qingqi-ca-cert.crt"),
         ca_dir,
         install_command,
-    }
-}
-
-pub(super) fn detect_lan_ip() -> Option<String> {
-    let socket = UdpSocket::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))).ok()?;
-    socket.connect(SocketAddr::from(([8, 8, 8, 8], 80))).ok()?;
-    match socket.local_addr().ok()?.ip() {
-        IpAddr::V4(ip) if !ip.is_loopback() => Some(ip.to_string()),
-        _ => None,
     }
 }
 

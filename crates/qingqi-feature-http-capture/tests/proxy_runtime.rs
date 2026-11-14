@@ -1,7 +1,7 @@
 use std::{
     fs,
     io::{Read, Write},
-    net::{IpAddr, TcpListener, TcpStream},
+    net::{TcpListener, TcpStream},
     process::Command,
     sync::{Arc, Mutex},
     thread,
@@ -83,7 +83,7 @@ fn runtime(label: &str) -> TestRuntime {
     }
 }
 
-fn request_proxy(port: u16, request: &str) -> String {
+fn request_proxy_bytes(port: u16, request: &str) -> Vec<u8> {
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut last_error = None;
     while Instant::now() < deadline {
@@ -93,8 +93,8 @@ fn request_proxy(port: u16, request: &str) -> String {
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
                 stream.write_all(request.as_bytes()).unwrap();
-                let mut response = String::new();
-                stream.read_to_string(&mut response).unwrap();
+                let mut response = Vec::new();
+                stream.read_to_end(&mut response).unwrap();
                 return response;
             }
             Err(error) => {
@@ -106,6 +106,10 @@ fn request_proxy(port: u16, request: &str) -> String {
     panic!("proxy did not accept connection: {last_error:?}");
 }
 
+fn request_proxy(port: u16, request: &str) -> String {
+    String::from_utf8_lossy(&request_proxy_bytes(port, request)).to_string()
+}
+
 #[test]
 fn proxy_serves_mobile_ca_certificate() {
     let rt = runtime("cert-download");
@@ -114,12 +118,74 @@ fn proxy_serves_mobile_ca_certificate() {
 
     let response = request_proxy(
         port,
-        "GET http://qingqi.cert/qingqi-ca-cert.crt HTTP/1.1\r\nHost: qingqi.cert\r\nConnection: close\r\n\r\n",
+        "GET http://qingqi.cert/qingqi-ca-cert.pem HTTP/1.1\r\nHost: qingqi.cert\r\nConnection: close\r\n\r\n",
     );
     rt.engine.stop();
 
     assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
-    assert!(response.contains("application/x-x509-ca-cert"));
+    assert!(response.contains("application/x-pem-file"));
+    assert!(response.contains("BEGIN CERTIFICATE"));
+}
+
+#[test]
+fn proxy_serves_der_certificate_for_phone_installer() {
+    let rt = runtime("cert-der");
+    let port = free_port();
+    rt.engine.start(port).unwrap();
+
+    let response = request_proxy_bytes(
+        port,
+        "GET http://qingqi.cert/qingqi-ca-cert.crt HTTP/1.1\r\nHost: qingqi.cert\r\nConnection: close\r\n\r\n",
+    );
+    rt.engine.stop();
+
+    // DER 不是文本，不能当 UTF-8 解析：校验头部 + 首字节 0x30（ASN.1 SEQUENCE）。
+    let header_end = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("响应应包含头部结束标记");
+    let head = String::from_utf8_lossy(&response[..header_end]);
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert!(head.contains("application/x-x509-ca-cert"), "{head}");
+
+    let body = &response[header_end + 4..];
+    assert!(body.len() > 200, "DER 证书长度异常: {}", body.len());
+    assert_eq!(body[0], 0x30, "DER 证书应以 ASN.1 SEQUENCE 开头");
+}
+
+#[test]
+fn proxy_serves_landing_page_for_direct_access() {
+    let rt = runtime("landing");
+    let port = free_port();
+    rt.engine.start(port).unwrap();
+
+    // 手机未配置代理时直连代理端口：origin-form 请求。
+    let response = request_proxy(
+        port,
+        &format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
+    );
+    rt.engine.stop();
+
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+    assert!(response.contains("text/html"));
+    assert!(response.contains("qingqi-ca-cert.crt"), "{response}");
+}
+
+#[test]
+fn proxy_serves_cert_on_direct_lan_path() {
+    let rt = runtime("direct-cert");
+    let port = free_port();
+    rt.engine.start(port).unwrap();
+
+    let response = request_proxy(
+        port,
+        &format!(
+            "GET /qingqi-ca-cert.pem HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        ),
+    );
+    rt.engine.stop();
+
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
     assert!(response.contains("BEGIN CERTIFICATE"));
 }
 
@@ -136,29 +202,31 @@ fn proxy_start_reports_port_bind_failure() {
 }
 
 #[test]
-fn proxy_default_listen_addr_is_loopback() {
-    let rt = runtime("loopback-listen");
+fn proxy_default_listen_addr_covers_lan() {
+    let rt = runtime("lan-listen");
     let port = free_port();
     rt.engine.start(port).unwrap();
 
     let addr = rt.engine.listen_addr().expect("listen_addr应存在");
-    assert_eq!(addr.ip(), IpAddr::from([127, 0, 0, 1]));
+    // 手机抓包要求监听 0.0.0.0（或指定网卡），不能再只绑回环。
+    assert!(
+        addr.ip().is_unspecified(),
+        "应绑定 0.0.0.0，实际 {}",
+        addr.ip()
+    );
     assert_eq!(addr.port(), port);
     rt.engine.stop();
 }
 
 #[test]
-fn proxy_running_state_reports_loopback() {
-    let rt = runtime("loopback-state");
+fn proxy_running_state_reports_port() {
+    let rt = runtime("running-state");
     let port = free_port();
     rt.engine.start(port).unwrap();
 
     assert!(rt.engine.is_running());
     assert_eq!(rt.engine.port(), Some(port));
-    assert_eq!(
-        rt.engine.listen_addr().map(|a| a.ip()),
-        Some(IpAddr::from([127, 0, 0, 1]))
-    );
+    assert_eq!(rt.engine.listen_addr().map(|a| a.port()), Some(port));
     rt.engine.stop();
 
     assert!(!rt.engine.is_running());

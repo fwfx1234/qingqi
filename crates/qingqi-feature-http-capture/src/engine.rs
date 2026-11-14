@@ -17,7 +17,7 @@ use crate::{
     mock_engine::MockEngine,
     mock_enhanced,
     model::{CertificateStatus, ProxyState},
-    proxy_handler::ProxyHttpHandler,
+    proxy_handler::{CaMaterial, LocalAccess, ProxyHttpHandler},
     rewrite::RewriteEngine,
     store::CaptureStore,
     throttle::ThrottleManager,
@@ -129,16 +129,23 @@ impl CaptureEngine {
         let throttle_manager = Arc::clone(&self.throttle_manager);
         let rewrite_engine = Arc::clone(&self.rewrite_engine);
         let events = self.events.clone();
-        let ca_cert = {
+        let ca_material = {
             let mgr = self
                 .ca_manager
                 .lock()
                 .map_err(|e| anyhow::anyhow!("CA Manager 锁中毒: {e}"))?;
-            Arc::new(mgr.cert_pem()?)
+            // DER 解析失败不阻塞启动：下载时会回退到 PEM。
+            CaMaterial::new(mgr.cert_pem()?, mgr.cert_der().unwrap_or_default())
         };
 
-        let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let std_listener = TcpListener::bind(addr)?;
+        let lan_ip = crate::net::detect_lan_ip();
+        let local_access = LocalAccess::new(port, lan_ip.clone());
+
+        // 绑定 0.0.0.0：手机端抓包要求局域网可达。
+        // 之前绑定 127.0.0.1，界面虽然显示/复制了「移动端代理地址」，
+        // 但手机连不上任何端口 —— 这是手机抓包完全不成功的直接原因。
+        let addr = SocketAddr::from(([0, 0, 0, 0], port));
+        let std_listener = bind_with_retry(addr)?;
         std_listener.set_nonblocking(true)?;
 
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
@@ -211,15 +218,21 @@ impl CaptureEngine {
                     )
                 };
 
+                let lan_hint = match local_access.lan_ip() {
+                    Some(ip) if ip != "127.0.0.1" => format!("http://{ip}:{}", addr.port()),
+                    _ => "未检测到局域网地址，手机可能无法接入".to_string(),
+                };
+
                 let handler = ProxyHttpHandler::new(
                     store,
                     mock_engine,
                     enhanced_mock_engine,
                     events,
-                    ca_cert,
+                    ca_material,
                     breakpoint_manager,
                     throttle_manager,
                     rewrite_engine,
+                    local_access,
                 );
 
                 let proxy = match hudsucker::Proxy::builder()
@@ -241,7 +254,15 @@ impl CaptureEngine {
                     }
                 };
 
-                tracing::info!("HTTP 抓包代理已启动: http://{}", addr);
+                tracing::warn!(
+                    port = addr.port(),
+                    "抓包代理对整个局域网开放（0.0.0.0），同网络内任何设备都可使用该代理，请勿在不可信网络开启"
+                );
+                tracing::info!(
+                    local = %format!("http://127.0.0.1:{}", addr.port()),
+                    lan = %lan_hint,
+                    "HTTP 抓包代理已启动（监听 0.0.0.0，局域网设备可接入）"
+                );
                 let _ = started_tx.send(Ok(()));
                 if let Err(e) = proxy.start().await {
                     tracing::error!("代理运行错误: {e}");
@@ -395,5 +416,26 @@ impl CaptureEngine {
 impl Drop for CaptureEngine {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+/// 绑定监听端口，并对 `AddrInUse` 做短暂重试。
+///
+/// `stop()` 为了不阻塞 UI 线程，是在后台线程里 join 旧代理的，
+/// 端口可能还没释放；用户「停止 → 立刻启动」时就会撞上
+/// `Address already in use`。这里给它最多 1 秒的释放窗口。
+fn bind_with_retry(addr: SocketAddr) -> std::io::Result<TcpListener> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(1);
+    loop {
+        match TcpListener::bind(addr) {
+            Ok(listener) => return Ok(listener),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AddrInUse
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(error),
+        }
     }
 }

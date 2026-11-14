@@ -9,6 +9,7 @@ pub mod mock_enhanced;
 pub mod mock_model;
 pub mod mock_store;
 pub mod model;
+pub mod net;
 pub mod performance;
 pub mod plugin;
 pub mod proxy_handler;

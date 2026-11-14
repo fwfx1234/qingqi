@@ -129,6 +129,12 @@ impl CaManager {
         Ok(pem_str.into_bytes())
     }
 
+    /// 返回 DER 编码的证书内容（iOS/Android 系统安装器对 .crt/.cer 要求 DER）。
+    pub fn cert_der(&self) -> anyhow::Result<Vec<u8>> {
+        let pem_str = fs::read_to_string(&self.cert_path).context("读取证书文件失败")?;
+        pem_body_to_der(&pem_str).ok_or_else(|| anyhow::anyhow!("解析 CA 证书 PEM 失败"))
+    }
+
     /// 证书文件路径。
     pub fn cert_file_path(&self) -> &Path {
         &self.cert_path
@@ -282,6 +288,23 @@ impl CaManager {
     }
 }
 
+/// 从 PEM 文本中提取第一个证书的 DER 字节。
+///
+/// 只做 base64 解码，不做 ASN.1 校验；解析失败返回 `None`，由调用方回退到 PEM。
+fn pem_body_to_der(pem: &str) -> Option<Vec<u8>> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    let body: String = pem
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("-----"))
+        .flat_map(|line| line.split_whitespace())
+        .collect();
+    if body.is_empty() {
+        return None;
+    }
+    STANDARD.decode(body).ok()
+}
+
 /// 写入私钥文件并强制收紧权限到 `0o600`。
 ///
 /// Unix 上使用 `mode(0o600)` 创建并用 `set_permissions` 修正已存在文件。
@@ -376,6 +399,17 @@ mod tests {
         let mgr = CaManager::new(paths).unwrap();
         let pem = mgr.cert_pem().unwrap();
         assert!(!pem.is_empty());
+    }
+
+    #[test]
+    fn cert_der_is_decoded_from_pem() {
+        let paths = temp_paths();
+        let mgr = CaManager::new(paths).unwrap();
+        let der = mgr.cert_der().unwrap();
+
+        // DER 是二进制：以 ASN.1 SEQUENCE (0x30) 开头，且长度与 PEM 内容匹配。
+        assert_eq!(der.first().copied(), Some(0x30));
+        assert!(der.len() > 200, "DER 长度异常: {}", der.len());
     }
 
     #[cfg(unix)]

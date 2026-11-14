@@ -1,5 +1,4 @@
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -402,7 +401,7 @@ impl Render for CaptureView {
                                             .child(guide_step(
                                                 "1",
                                                 if engine_running {
-                                                    "代理已运行，保持此窗口打开"
+                                                    "代理已运行（已监听局域网，手机可接入）"
                                                 } else {
                                                     "先点击右上角启动代理"
                                                 },
@@ -410,19 +409,27 @@ impl Render for CaptureView {
                                             ))
                                             .child(guide_step(
                                                 "2",
-                                                "桌面应用填本机地址，手机需同一局域网并填移动端地址",
+                                                "手机与本机连同一个 Wi-Fi，HTTP 代理填移动端地址（端口需一致）",
                                                 cx,
                                             ))
                                             .child(guide_step(
                                                 "3",
-                                                "手机设置代理后访问下载地址，安装并信任 Qingqi CA",
+                                                "手机浏览器直接打开「手机访问」地址下载证书；iOS 还需到 通用 → 关于本机 → 证书信任设置 打开完全信任",
                                                 cx,
                                             ))
                                             .child(guide_step(
                                                 "4",
                                                 "遇到证书固定的 App 时，该请求可能无法解密",
                                                 cx,
-                                            )),
+                                            ))
+                                            .child(if setup_info.lan_endpoint.ip == "127.0.0.1" {
+                                                div()
+                                                    .text_size(px(11.0))
+                                                    .text_color(ui::warning(cx))
+                                                    .child("未检测到局域网地址：手机无法接入，请确认已连接 Wi-Fi 后重启应用")
+                                            } else {
+                                                div()
+                                            }),
                                     )
                                     .child(section_label("HTTPS 证书", cx))
                                     .child(

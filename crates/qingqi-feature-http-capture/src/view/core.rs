@@ -204,12 +204,16 @@ impl CaptureView {
 
         match self.engine.start(port) {
             Ok(()) => {
-                let url = CaptureEndpoint {
-                    ip: "127.0.0.1".to_string(),
-                    port,
-                }
-                .http_proxy_url();
-                push_notification(window, cx, Toast::success(format!("代理已启动: {url}")));
+                let lan_ip = crate::net::detect_lan_ip();
+                let message = match lan_ip.as_deref() {
+                    Some(ip) if ip != "127.0.0.1" => {
+                        format!("代理已启动：本机 127.0.0.1:{port}，手机 http://{ip}:{port}")
+                    }
+                    _ => {
+                        format!("代理已启动: 127.0.0.1:{port}（未检测到局域网地址，手机无法接入）")
+                    }
+                };
+                push_notification(window, cx, Toast::success(message));
             }
             Err(error) => {
                 push_notification(
@@ -354,16 +358,25 @@ impl CaptureView {
                     return;
                 }
                 panel.loading = false;
-                panel.selected_id = None;
-                panel.selected_detail = None;
                 match result {
                     Ok((rows, total)) => {
+                        // 保持详情选中状态：抓包时每条新请求都会触发刷新，
+                        // 之前每次都清空选中，导致详情面板在流量中根本看不住。
+                        let keep = panel
+                            .selected_id
+                            .filter(|id| rows.iter().any(|exchange| exchange.id == *id));
+                        panel.selected_id = keep;
+                        if keep.is_none() {
+                            panel.selected_detail = None;
+                        }
                         panel.exchanges = rows;
                         panel.total = total;
                     }
                     Err(error) => {
                         panel.exchanges.clear();
                         panel.total = 0;
+                        panel.selected_id = None;
+                        panel.selected_detail = None;
                         panel.notice = Some(format!("查询失败: {error}"));
                     }
                 }
