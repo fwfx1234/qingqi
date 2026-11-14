@@ -61,6 +61,10 @@ const LAUNCHER_WIDTH: f32 = 820.0;
 // 正常路径由 `WindowSpec::resolve_size` 按插件声明计算，不再固定 1000×600。
 const INLINE_WIDTH: f32 = 1100.0;
 const INLINE_HEIGHT: f32 = 720.0;
+// 内联画布下限 = 旧版固定尺寸。部分插件声明了较小比例（tray 0.46、
+// system-settings 0.72），让声明生效后小屏上反而会比原来更窄，用下限兜住。
+const INLINE_MIN_WIDTH: f32 = 1000.0;
+const INLINE_MIN_HEIGHT: f32 = 600.0;
 const EMPTY_RESULTS_HEIGHT: f32 = 180.0;
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(70);
 const COMMAND_SEARCH_LIMIT: usize = 5_000;
@@ -1302,7 +1306,14 @@ impl Render for Launcher {
                 match self.plugin_visuals.get(&plugin_id).map(|v| v.window) {
                     // 与独立窗口共用同一套尺寸规则：Ratio / Fixed / Auto +
                     // min_size 下限 + 屏幕可见区域 clamp，manifest 声明不再失效。
-                    Some(spec) => {
+                    Some(mut spec) => {
+                        // 借用 min_size 机制给内联画布兜底：resolve_size 会同时
+                        // 应用下限并 clamp 到屏幕可见区域，不会出现超出屏幕的窗口。
+                        let floor = spec.min_size.unwrap_or((0.0, 0.0));
+                        spec.min_size = Some((
+                            floor.0.max(INLINE_MIN_WIDTH),
+                            floor.1.max(INLINE_MIN_HEIGHT),
+                        ));
                         let available = qingqi_platform::display::active_display(cx)
                             .map(|d| d.default_bounds().size);
                         let (w, h) = match available {
@@ -1311,7 +1322,10 @@ impl Render for Launcher {
                                 let ah: f32 = area.height.into();
                                 spec.resolve_size(aw, ah)
                             }
-                            None => spec.fallback_size(),
+                            None => {
+                                let (w, h) = spec.fallback_size();
+                                (w.max(INLINE_MIN_WIDTH), h.max(INLINE_MIN_HEIGHT))
+                            }
                         };
                         size(px(w), px(h))
                     }
