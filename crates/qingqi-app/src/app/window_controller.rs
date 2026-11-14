@@ -24,7 +24,7 @@ use qingqi_core::lock_or_recover;
 use qingqi_core::plugin::{PluginManager, WindowView};
 use qingqi_plugin::command::{Action, Activation, CommandInvocation};
 use qingqi_plugin::events::AppEventBus;
-use qingqi_plugin::plugin_spec::{WindowBackgroundSpec, WindowSize};
+use qingqi_plugin::plugin_spec::WindowBackgroundSpec;
 use qingqi_ui::components::input::InputState;
 use qingqi_ui::ui;
 
@@ -953,14 +953,10 @@ fn plugin_window_options(
 
 /// 计算独立插件窗口的初始 bounds 与 OS 最小尺寸。
 ///
-/// 旧实现直接把 `Ratio` 乘屏幕尺寸：1280×800 的屏上 0.86 只有约 1100px，
-/// 而抓包、下载管理这类带固定左右侧栏的插件需要 1200px 以上才不挤压，
-/// 顶栏按钮也会被截断；`Auto` 同样只有固定 980×640。
-///
-/// 插件现在可通过 `WindowSpec::with_min_size` 声明内容下限，这里：
-///   1. 按比例 / 固定值算出期望尺寸；
-///   2. 抬到声明的下限，并 clamp 到屏幕可见区域的 96%（给菜单栏 / Dock 留余量）；
-///   3. 把下限（同样 clamp 过，保证 min ≤ initial）交给 OS 作为 `window_min_size`。
+/// 尺寸规则统一收敛到 `WindowSpec::resolve_size`：按比例 / 固定值算期望尺寸，
+/// 抬到插件声明的内容下限，再 clamp 到屏幕可见区域的 96%。这样 1280×800
+/// 这类小屏上，带固定侧栏的插件不会再被压到内容宽度以下；启动器内联画布
+/// 也调用同一函数，保证 manifest 里的声明在两种展示形态下语义一致。
 fn plugin_bounds(
     manifest: Option<&qingqi_plugin::plugin::Manifest>,
     cx: &App,
@@ -969,56 +965,28 @@ fn plugin_bounds(
     Bounds<gpui::Pixels>,
     Option<gpui::Size<gpui::Pixels>>,
 ) {
-    // 无可用 display 时的兜底尺寸，保持旧行为。
-    fn fallback_size(spec: WindowSize) -> (f32, f32) {
-        match spec {
-            WindowSize::Fixed { width, height } => (width, height),
-            WindowSize::Ratio { .. } => (1100.0, 760.0),
-            WindowSize::Auto => (980.0, 640.0),
-        }
-    }
-
-    let declared_min = manifest.and_then(|m| m.window.min_size);
     let Some(manifest) = manifest else {
         let (display, bounds) =
             qingqi_platform::display::centered_on_active_display(cx, size(px(980.0), px(640.0)));
         return (display, bounds, None);
     };
 
-    let spec = manifest.window.size;
+    let spec = &manifest.window;
     let Some(display) = qingqi_platform::display::active_display(cx) else {
-        let (w, h) = fallback_size(spec);
+        let (w, h) = spec.fallback_size();
         let (_, bounds) =
             qingqi_platform::display::centered_on_active_display(cx, size(px(w), px(h)));
-        // 没有屏幕信息时无法 clamp 到可用区域，至少保证 min ≤ initial。
-        let min_size = declared_min.map(|(mw, mh)| size(px(mw.min(w)), px(mh.min(h))));
+        let min_size = spec.os_min_size(w, h).map(|(mw, mh)| size(px(mw), px(mh)));
         return (None, bounds, min_size);
     };
 
     let available = display.default_bounds().size;
     let avail_w: f32 = available.width.into();
     let avail_h: f32 = available.height.into();
-    let max_w = (avail_w * 0.96).max(1.0);
-    let max_h = (avail_h * 0.96).max(1.0);
-
-    let (raw_w, raw_h) = match spec {
-        WindowSize::Fixed { width, height } => (width, height),
-        WindowSize::Ratio { width, height } => (avail_w * width, avail_h * height),
-        WindowSize::Auto => (980.0, 640.0),
-    };
-
-    // 下限不能大于屏幕上限，否则 OS 会造出超出屏幕的窗口。
-    let (floor_w, floor_h) = match declared_min {
-        Some((w, h)) => (w.min(max_w), h.min(max_h)),
-        None => (0.0, 0.0),
-    };
-    let final_w = raw_w.max(floor_w).min(max_w);
-    let final_h = raw_h.max(floor_h).min(max_h);
-    let final_size = size(px(final_w), px(final_h));
-
-    let bounds = Bounds::centered_at(display.bounds().center(), final_size);
-    let os_min = declared_min.map(|(w, h)| size(px(w.min(final_w)), px(h.min(final_h))));
-    (Some(display), bounds, os_min)
+    let (w, h) = spec.resolve_size(avail_w, avail_h);
+    let bounds = Bounds::centered_at(display.bounds().center(), size(px(w), px(h)));
+    let min_size = spec.os_min_size(w, h).map(|(mw, mh)| size(px(mw), px(mh)));
+    (Some(display), bounds, min_size)
 }
 
 #[cfg(target_os = "windows")]

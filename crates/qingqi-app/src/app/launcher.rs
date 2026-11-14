@@ -33,7 +33,7 @@ use qingqi_plugin::command::{
     Activation, Command, CommandKind, MatchScore, build_launcher_context,
 };
 use qingqi_plugin::events::{AppEventBus, AppEventKind};
-use qingqi_plugin::plugin_spec::{PluginStatus, ViewMode};
+use qingqi_plugin::plugin_spec::{PluginStatus, ViewMode, WindowSpec};
 
 // ── Design A · Deep Frost (launcher-glass-5.html), default light mode
 
@@ -57,8 +57,10 @@ const RESULTS_MAX_HEIGHT: f32 =
     RESULTS_PADDING_TOP + RESULTS_PADDING_BOTTOM + ROW_SLOT * VISIBLE_ROWS as f32 - ROW_GAP;
 const LAUNCHER_WIDTH: f32 = 820.0;
 /// 内联工具展开态（设计稿 `04`）
-const INLINE_WIDTH: f32 = 1000.0;
-const INLINE_HEIGHT: f32 = 600.0;
+// 内联画布的兜底尺寸（插件未注册 / 拿不到 manifest 时）。
+// 正常路径由 `WindowSpec::resolve_size` 按插件声明计算，不再固定 1000×600。
+const INLINE_WIDTH: f32 = 1100.0;
+const INLINE_HEIGHT: f32 = 720.0;
 const EMPTY_RESULTS_HEIGHT: f32 = 180.0;
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(70);
 const COMMAND_SEARCH_LIMIT: usize = 5_000;
@@ -81,6 +83,8 @@ enum LauncherMode {
 struct PluginVisual {
     mode: ViewMode,
     status: PluginStatus,
+    /// 插件声明的窗口尺寸；内联态也用它决定画布大小。
+    window: WindowSpec,
 }
 
 /// 执行错误条（设计稿 `19` 执行错误态）：保留列表，把刚执行的那一行
@@ -157,6 +161,7 @@ impl Launcher {
                         PluginVisual {
                             mode: manifest.mode,
                             status: manifest.status,
+                            window: manifest.window,
                         },
                     )
                 })
@@ -473,6 +478,7 @@ impl Launcher {
                         PluginVisual {
                             mode: m.mode,
                             status: m.status,
+                            window: m.window,
                         },
                     )
                 })
@@ -1291,7 +1297,28 @@ impl Render for Launcher {
                         0.0
                     }),
             ),
-            LauncherMode::InlinePlugin { .. } => size(px(INLINE_WIDTH), px(INLINE_HEIGHT)),
+            LauncherMode::InlinePlugin { view, .. } => {
+                let plugin_id = view.plugin_id().to_string();
+                match self.plugin_visuals.get(&plugin_id).map(|v| v.window) {
+                    // 与独立窗口共用同一套尺寸规则：Ratio / Fixed / Auto +
+                    // min_size 下限 + 屏幕可见区域 clamp，manifest 声明不再失效。
+                    Some(spec) => {
+                        let available = qingqi_platform::display::active_display(cx)
+                            .map(|d| d.default_bounds().size);
+                        let (w, h) = match available {
+                            Some(area) => {
+                                let aw: f32 = area.width.into();
+                                let ah: f32 = area.height.into();
+                                spec.resolve_size(aw, ah)
+                            }
+                            None => spec.fallback_size(),
+                        };
+                        size(px(w), px(h))
+                    }
+                    // 插件未注册（理论不会发生）：退回内容型画布的合理默认。
+                    None => size(px(INLINE_WIDTH), px(INLINE_HEIGHT)),
+                }
+            }
             LauncherMode::ListPlugin { items, .. } => size(
                 px(LAUNCHER_WIDTH),
                 px(Self::window_height_for_results(items.len())),
@@ -1340,8 +1367,7 @@ impl Render for Launcher {
         let search_mode = matches!(self.mode, LauncherMode::Search);
         let inline_mode = matches!(self.mode, LauncherMode::InlinePlugin { .. });
         let execution_error = self.execution_error.as_ref();
-        // 内联态顶栏（设计稿 04）：「← 返回 + 工具标题 + 内联 · 展开画布」，
-        // 右侧「在独立窗口打开」+ esc。替代搜索框形态。
+        // 内联态顶栏：「← 返回 + 工具标题 + 内联标记」+ esc，替代搜索框形态。
         let inline_title: Option<Arc<str>> = match &self.mode {
             LauncherMode::InlinePlugin { view, .. } => Some(view.title()),
             _ => None,
@@ -1420,7 +1446,6 @@ impl Render for Launcher {
             .child(if let Some(plugin_title) = inline_title.clone() {
                 // ── 内联态顶栏（设计稿 04）─────────────────────────────
                 let back_handle = handle.clone();
-                let popout_color = t.accent;
                 div()
                     .relative()
                     .h(px(HEADER_HEIGHT))
@@ -1465,13 +1490,9 @@ impl Render for Launcher {
                             .child("内联 · 展开画布"),
                     )
                     .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(popout_color)
-                            .hover(|style| style.cursor_pointer().opacity(0.75))
-                            .child("在独立窗口打开"),
-                    )
+                    // 「在独立窗口打开」曾是纯文本死 UI：内联插件返回 InlineView，
+                    // `PluginView::into_window` 必然失败，硬接线只会刷错误日志。
+                    // 需要双模式支持时再改 Plugin trait，此处先移除误导性入口。
                     .child(keycap("esc", &t))
                     .into_any_element()
             } else {
@@ -1777,8 +1798,9 @@ impl Render for Launcher {
                 let container = div()
                     .id("launcher-inline-plugin")
                     .w_full()
-                    // 内联态窗口固定 1000×600，内容区必须吃掉标题栏与状态栏之外的全部高度，
-                    // 否则插件内容按自身高度渲染，下方会留出一大片空窗。
+                    // 内联画布尺寸由 WindowSpec::resolve_size 按插件声明计算；
+                    // 内容区必须吃掉标题栏与状态栏之外的全部高度，否则插件内容
+                    // 按自身高度渲染，下方会留出一大片空窗。
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_hidden();

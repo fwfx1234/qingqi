@@ -146,7 +146,50 @@ impl PluginOverviewSection {
     }
 }
 
+/// `Auto` 的默认尺寸：内容型插件（带侧栏 / 多列表格）能完整展开的合理值。
+/// 之前内联画布写死 1000×600、独立窗口 Auto 写死 980×640，都会让这类界面被截断。
+const AUTO_WINDOW_SIZE: (f32, f32) = (1100.0, 720.0);
+
+/// 窗口尺寸占屏幕可用区域的上限比例，给菜单栏 / Dock / 窗口边框留余量。
+const WINDOW_SCREEN_USAGE: f32 = 0.96;
+
 impl WindowSpec {
+    /// 按屏幕可用区域解析期望窗口尺寸（逻辑像素）。
+    ///
+    /// `Fixed` 用声明值、`Ratio` 按比例、`Auto` 用 `AUTO_WINDOW_SIZE`；
+    /// 结果会抬到 `min_size` 下限（避免固定侧栏被挤压），并 clamp 到
+    /// 可用区域的 96%。独立窗口与启动器内联画布共用，保证 manifest 里
+    /// 的 `WindowSpec` 在两种展示形态下语义一致。
+    pub fn resolve_size(&self, available_w: f32, available_h: f32) -> (f32, f32) {
+        let max_w = (available_w * WINDOW_SCREEN_USAGE).max(1.0);
+        let max_h = (available_h * WINDOW_SCREEN_USAGE).max(1.0);
+        let (raw_w, raw_h) = match self.size {
+            WindowSize::Fixed { width, height } => (width, height),
+            WindowSize::Ratio { width, height } => (available_w * width, available_h * height),
+            WindowSize::Auto => AUTO_WINDOW_SIZE,
+        };
+        let (floor_w, floor_h) = match self.min_size {
+            Some((w, h)) => (w.min(max_w), h.min(max_h)),
+            None => (0.0, 0.0),
+        };
+        (raw_w.max(floor_w).min(max_w), raw_h.max(floor_h).min(max_h))
+    }
+
+    /// 拿不到屏幕信息时的兜底尺寸，不做屏幕 clamp。
+    pub fn fallback_size(&self) -> (f32, f32) {
+        match self.size {
+            WindowSize::Fixed { width, height } => (width, height),
+            WindowSize::Ratio { .. } => (1100.0, 760.0),
+            WindowSize::Auto => AUTO_WINDOW_SIZE,
+        }
+    }
+
+    /// 交给 OS 的最小尺寸：声明下限，且不超过最终窗口尺寸
+    /// （否则 GPUI 会把窗口强行撑大）。
+    pub fn os_min_size(&self, final_w: f32, final_h: f32) -> Option<(f32, f32)> {
+        self.min_size.map(|(w, h)| (w.min(final_w), h.min(final_h)))
+    }
+
     /// A fixed-size ordinary window (native OS titlebar + close button).
     pub const fn fixed(width: f32, height: f32) -> Self {
         Self {
@@ -276,5 +319,37 @@ mod tests {
         .expect("legacy window spec should deserialize");
 
         assert_eq!(spec.min_size, None);
+    }
+
+    #[test]
+    fn resolve_size_raises_ratio_to_declared_minimum_on_small_screen() {
+        let spec = WindowSpec::ratio(0.72, 0.72).with_min_size(1200.0, 760.0);
+        // 1280×800 屏上 0.72 只有 922×576，应被抬到内容下限。
+        let (w, h) = spec.resolve_size(1280.0, 800.0);
+        assert_eq!(w, 1200.0);
+        assert_eq!(h, 760.0);
+    }
+
+    #[test]
+    fn resolve_size_never_exceeds_screen_usable_area() {
+        let spec = WindowSpec::ratio(0.86, 0.82).with_min_size(1600.0, 1000.0);
+        let (w, h) = spec.resolve_size(1280.0, 800.0);
+        assert!((w - 1280.0 * 0.96_f32).abs() < 0.01);
+        assert!((h - 800.0 * 0.96_f32).abs() < 0.01);
+    }
+
+    #[test]
+    fn auto_uses_content_sized_default() {
+        assert_eq!(
+            WindowSpec::auto().resolve_size(1440.0, 900.0),
+            (1100.0, 720.0)
+        );
+    }
+
+    #[test]
+    fn os_min_size_never_exceeds_final_window() {
+        let spec = WindowSpec::ratio(0.86, 0.82).with_min_size(1280.0, 760.0);
+        assert_eq!(spec.os_min_size(1100.0, 700.0), Some((1100.0, 700.0)));
+        assert_eq!(WindowSpec::auto().os_min_size(1100.0, 700.0), None);
     }
 }
