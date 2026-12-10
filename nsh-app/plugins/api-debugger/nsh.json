@@ -1,0 +1,8 @@
+{
+  "name": "com.qingqi.api-debugger",
+  "id": "com.qingqi.api-debugger",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "theme": "../../theme.json"
+}

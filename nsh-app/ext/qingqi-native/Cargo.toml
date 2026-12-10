@@ -1,0 +1,61 @@
+[package]
+name = "qingqi-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+qingqi-core = { path = "../qingqi-core" }
+nsh-core = "0.8.1"
+nsh-base = "0.8.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+qrcode = "0.14"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rqrr = "0.9"
+sysinfo = "0.31"
+rusqlite = { version = "0.37", features = ["bundled"] }
+plist = "1"
+pinyin = "0.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+futures-util = "0.3"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSAttributedString",
+    "NSButton",
+    "NSCell",
+    "NSColor",
+    "NSControl",
+    "NSFont",
+    "NSResponder",
+    "NSScreen",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSText",
+    "NSView",
+    "NSWindow",
+    "NSFontDescriptor",
+    "NSParagraphStyle",
+    "NSRunningApplication",
+    "NSStringDrawing",
+    "objc2-core-foundation",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSAttributedString",
+    "NSGeometry",
+    "NSObject",
+    "NSRange",
+    "NSString",
+] }

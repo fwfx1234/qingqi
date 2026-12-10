@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>轻启 · 设计稿图片版索引</title>
+<style>
+  :root{--canvas:#F8F6F2;--card:#FFFFFF;--ink:#1A1A1A;--ink2:#5C5C5C;--ink3:#8E8A83;--line:#E9E4DA;--accent:#3E7C74;--tint:#E4EFEC}
+  *{box-sizing:border-box}
+  body{margin:0;padding:40px;background:var(--canvas);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;line-height:1.6}
+  .wrap{max-width:1200px;margin:0 auto}
+  h1{font-size:26px;font-weight:600;margin:4px 0 6px}
+  .lede{color:var(--ink2);max-width:70ch}
+  .note{background:var(--tint);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:18px 0 30px;color:var(--ink2)}
+  h2{font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--accent);margin:34px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+  a.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;text-decoration:none;color:inherit;transition:box-shadow .2s,transform .2s}
+  a.card:hover{box-shadow:0 8px 24px -8px rgba(0,0,0,.15);transform:translateY(-2px)}
+  a.card img{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}
+  a.card .cap{padding:10px 12px;font-size:12px;font-weight:500}
+  a.card .cap small{display:block;color:var(--ink3);font-weight:400;margin-top:2px}
+  .full{display:flex;gap:16px;flex-wrap:wrap}
+  .full a{flex:1;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;text-decoration:none;color:inherit}
+  .full a b{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow" style="font-size:11px;letter-spacing:.14em;color:var(--ink3)">轻启 · 图片版设计稿</div>
+  <h1>设计稿图片版</h1>
+  <p class="lede">与可交互 HTML 同源导出的静态 PNG，布局已锁定，不受浏览器/预览面板宽度影响。每个平台 6 张分区图 + 1 张整页长图 + 41 张逐卡截图（final-audit-v4/）。</p>
+  <div class="note">本版按最新要求重做：<b>04 JSON 解析</b>改为默认 JSONPath 工作区、压缩/格式化/校验为按钮、无 Tab；<b>05 API 调试器</b>去掉与下方四卡重复的顶部 Tab，前置/后置/断言改为轻量按钮行；<b>07 远程管理</b>删除 Commander 双栏卡与所有分屏/展开双栏入口，保留会话树+终端+文件栏三栏一体。需要切换平台/主题对照请用 <b>03-ui-design.html</b>。</div>
+
+  <h2>整页长图</h2>
+  <div class="full">
+    <a href="macOS-full.png"><b>macOS 整页</b><br><small>全部 41 张图卡 · 含 Mac 键位</small></a>
+    <a href="Windows-full.png"><b>Windows 整页</b><br><small>全部 41 张图卡 · 含 Win 键位与差异注释</small></a>
+  </div>
+
+  <h2>macOS · 分区图</h2>
+  <div class="grid">
+    <a class="card" href="macOS-01-启动器族.png"><img src="macOS-01-启动器族.png"><div class="cap">01 启动器族<small>03 搜索 / 04 内联（默认 JSONPath）/ 19 三态 / 30 命令面板</small></div></a>
+    <a class="card" href="macOS-02-插件-网络与连接.png"><img src="macOS-02-插件-网络与连接.png"><div class="cap">02 插件主窗<small>05 API（无重复 Tab）/ 06 抓包 / 07 SSH（三栏一体，无双栏）/ 24 树 / 21 新建</small></div></a>
+    <a class="card" href="macOS-04-插件-工具与设置.png"><img src="macOS-04-插件-工具与设置.png"><div class="cap">04 工具与设置<small>11 压缩 / 12 二维码 / 23 识别 / 14 设置 / 17 外接屏</small></div></a>
+    <a class="card" href="macOS-05-新增与特殊界面.png"><img src="macOS-05-新增与特殊界面.png"><div class="cap">05 新增与特殊<small>28 工作台 / 29 托盘 pill / 20 托盘设置 / 22 cURL</small></div></a>
+    <a class="card" href="macOS-06-通用族.png"><img src="macOS-06-通用族.png"><div class="cap">06 通用族<small>25 确认框 / 26 三态 / 27 深色</small></div></a>
+    <a class="card" href="macOS-07-设计系统.png"><img src="macOS-07-设计系统.png"><div class="cap">07 设计系统<small>色卡 / 字体 / 图标 / 键位表</small></div></a>
+  </div>
+
+  <h2>Windows · 分区图</h2>
+  <div class="grid">
+    <a class="card" href="Windows-01-启动器族.png"><img src="Windows-01-启动器族.png"><div class="cap">01 启动器族<small>含 Ctrl+K / Alt+Enter / Enter 差异注释</small></div></a>
+    <a class="card" href="Windows-02-插件-网络与连接.png"><img src="Windows-02-插件-网络与连接.png"><div class="cap">02 插件主窗<small>标题栏右 140px 系统按钮占位 · 无双栏入口</small></div></a>
+    <a class="card" href="Windows-04-插件-工具与设置.png"><img src="Windows-04-插件-工具与设置.png"><div class="cap">04 工具与设置<small>外框圆角 8(Win11)/0(Win10)</small></div></a>
+    <a class="card" href="Windows-05-新增与特殊界面.png"><img src="Windows-05-新增与特殊界面.png"><div class="cap">05 新增与特殊<small>28/29/30 + 托盘 pill</small></div></a>
+    <a class="card" href="Windows-06-通用族.png"><img src="Windows-06-通用族.png"><div class="cap">06 通用族<small>25/26/27 双平台同稿</small></div></a>
+    <a class="card" href="Windows-07-设计系统.png"><img src="Windows-07-设计系统.png"><div class="cap">07 设计系统<small>mac↔win 键位双列</small></div></a>
+  </div>
+
+  <h2>逐卡截图 · final-audit-v4/（41 张 × 双平台）</h2>
+  <div class="full">
+    <a href="final-audit-v4/"><b>macOS 逐卡（01–41）</b><br><small>macOS-01.png … macOS-41.png</small></a>
+    <a href="final-audit-v4/"><b>Windows 逐卡（01–41）</b><br><small>Windows-01.png … Windows-41.png</small></a>
+  </div>
+</div>
+</body>
+</html>

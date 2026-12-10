@@ -2,9 +2,13 @@
 
 > 本目录是设计稿 `Qingqi 界面视觉重构` 的落地版本，**不是灵感板，是施工图**。
 > 任何涉及插件 UI 的改动，先读本文档的 §2 变量 / §3 度量 / §4 玻璃 / §5 交互，
-> 再打开 `reference/` 下对应截图看结构，最后才动 `view.rs`。
+> 再打开 `reference/` 下对应截图看结构，最后才动对应的 `view.tsx`。
 >
 > 设计文件（在线原件）：https://ardot.tencent.com/file/743681241929296
+
+> **代码路径说明**：下文「代码」一列指向的是 GPUI 时期的实现（`crates/qingqi-feature-*`），
+> 现已整体归档到 `archive/gpui/`，不参与构建。当前实现按同一职责拆在
+> `nsh-app/plugins/<id>/`、`nsh-app/src/builtin/`、`nsh-app/src/core/` 与 `nsh-app/ext/qingqi-native/`。
 
 ---
 

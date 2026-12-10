@@ -1,0 +1,1235 @@
+[
+  {
+    "mock": "01",
+    "size": "561x685",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "02",
+    "size": "561x469",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "03",
+    "size": "561x435",
+    "issueCount": 10,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "ss",
+        "txt": "刚刚 · 文本 14 字",
+        "sw": 56,
+        "cw": 56,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "pill",
+        "txt": "常用",
+        "sw": 0,
+        "cw": 0,
+        "h": 36,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ss",
+        "txt": "格式化 / 校验 / 查询",
+        "sw": 90,
+        "cw": 90,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "cnt",
+        "txt": "0 个结果",
+        "sw": 11,
+        "cw": 11,
+        "h": 76,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "cnt",
+        "txt": "执行失败",
+        "sw": 36,
+        "cw": 36,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ss",
+        "txt": "代理抓包 · HTTPS MITM",
+        "sw": 90,
+        "cw": 90,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "err-card",
+        "txt": "HTTP 抓包 执行失败\n           ",
+        "sw": 233,
+        "cw": 120,
+        "h": 178,
+        "fs": 13,
+        "overflowX": true,
+        "tallText": false
+      },
+      {
+        "tag": "DIV",
+        "cls": "e2",
+        "txt": "代理端口 8899 已被占用，无法启动。",
+        "sw": 94,
+        "cw": 94,
+        "h": 57,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "acts",
+        "txt": "↵ 重试Enter 重试\n           ",
+        "sw": 220,
+        "cw": 94,
+        "h": 20,
+        "fs": 11,
+        "overflowX": true,
+        "tallText": false
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "错误就地展开，列表与其他条目保留",
+        "sw": 115,
+        "cw": 115,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "04",
+    "size": "561x565",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "05",
+    "size": "561x557",
+    "issueCount": 16,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "body3",
+        "txt": "⌕ 筛选接口\n                导",
+        "sw": 620,
+        "cw": 505,
+        "h": 402,
+        "fs": 13,
+        "overflowX": true,
+        "tallText": false
+      },
+      {
+        "tag": "DIV",
+        "cls": "",
+        "txt": "GET\n                  ht",
+        "sw": 404,
+        "cw": 289,
+        "h": 402,
+        "fs": 13,
+        "overflowX": true,
+        "tallText": false
+      },
+      {
+        "tag": "DIV",
+        "cls": "",
+        "txt": "GET\n                  ht",
+        "sw": 404,
+        "cw": 289,
+        "h": 73,
+        "fs": 13,
+        "overflowX": true,
+        "tallText": false
+      },
+      {
+        "tag": "SPAN",
+        "cls": "pill ok",
+        "txt": "GET",
+        "sw": 32,
+        "cw": 32,
+        "h": 32,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn btn-pri",
+        "txt": "发送",
+        "sw": 36,
+        "cw": 36,
+        "h": 48,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "active",
+        "txt": "参数",
+        "sw": 21,
+        "cw": 21,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "请求头",
+        "sw": 31,
+        "cw": 31,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "请求体",
+        "sw": 31,
+        "cw": 31,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "鉴权",
+        "sw": 21,
+        "cw": 21,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "脚本",
+        "sw": 21,
+        "cw": 21,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "3 个参数",
+        "sw": 41,
+        "cw": 41,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "active",
+        "txt": "响应",
+        "sw": 12,
+        "cw": 12,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "耗时",
+        "sw": 12,
+        "cw": 12,
+        "h": 38,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "06",
+    "size": "561x568",
+    "issueCount": 10,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "active",
+        "txt": "全部 218",
+        "sw": 51,
+        "cw": 51,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "XHR 86",
+        "sw": 47,
+        "cw": 47,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "文档 42",
+        "sw": 46,
+        "cw": 46,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "媒体 31",
+        "sw": 46,
+        "cw": 46,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "状态 全部",
+        "sw": 51,
+        "cw": 51,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "ghost",
+        "txt": "隐藏静态资源",
+        "sw": 49,
+        "cw": 49,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn-txt",
+        "txt": "清空",
+        "sw": 29,
+        "cw": 29,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "07",
+    "size": "561x548",
+    "issueCount": 3,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "08",
+    "size": "561x489",
+    "issueCount": 4,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "mini-table",
+        "txt": "logs/releases/\n         ",
+        "sw": 299,
+        "cw": 299,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "09",
+    "size": "561x471",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "10",
+    "size": "561x508",
+    "issueCount": 7,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "t",
+        "txt": "订单 ORD-20481 已发货，预计 11 月",
+        "sw": 105,
+        "cw": 105,
+        "h": 95,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "m",
+        "txt": "42 字 · 来源 Chrome · 刚刚",
+        "sw": 105,
+        "cw": 105,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn btn-pri",
+        "txt": "复制回剪贴板",
+        "sw": 61,
+        "cw": 61,
+        "h": 66,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn",
+        "txt": "粘贴到前台",
+        "sw": 54,
+        "cw": 54,
+        "h": 66,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "11",
+    "size": "561x566",
+    "issueCount": 1,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "field mono",
+        "txt": "// 每行一条，命中跳过",
+        "sw": 340,
+        "cw": 340,
+        "h": 46,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "12",
+    "size": "561x524",
+    "issueCount": 3,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "13",
+    "size": "561x760",
+    "issueCount": 1,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "mini-table",
+        "txt": "User-AgentMozilla/5.0 (M",
+        "sw": 362,
+        "cw": 362,
+        "h": 57,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "14",
+    "size": "561x468",
+    "issueCount": 5,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "ghost",
+        "txt": "启动器可见开关",
+        "sw": 74,
+        "cw": 74,
+        "h": 32,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "mini-table",
+        "txt": "动作关键词命令启动器可见\n           ",
+        "sw": 486,
+        "cw": 477,
+        "h": 38,
+        "fs": 11,
+        "overflowX": true,
+        "tallText": false
+      }
+    ]
+  },
+  {
+    "mock": "15",
+    "size": "561x447",
+    "issueCount": 3,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "16",
+    "size": "561x522",
+    "issueCount": 5,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "field",
+        "txt": "输入文本或粘贴图片…",
+        "sw": 218,
+        "cw": 218,
+        "h": 78,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ghost",
+        "txt": "支持文本 · URL · WiFi · 名片，粘",
+        "sw": 220,
+        "cw": 220,
+        "h": 38,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "17",
+    "size": "561x461",
+    "issueCount": 4,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "",
+        "txt": "▧",
+        "sw": 38,
+        "cw": 38,
+        "h": 40,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "18",
+    "size": "561x640",
+    "issueCount": 4,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "dangerbar",
+        "txt": "Alt+V 被浏览器占用，当前未生效 · 可点此",
+        "sw": 243,
+        "cw": 243,
+        "h": 54,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "19",
+    "size": "561x424",
+    "issueCount": 3,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "20",
+    "size": "561x267",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "21",
+    "size": "561x369",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "22",
+    "size": "1148x625",
+    "issueCount": 5,
+    "issues": [
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "—",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "□",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "txt": "✕",
+        "sw": 46,
+        "cw": 46,
+        "h": 44,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "field mono",
+        "txt": "{ \"id\": \"com.example.my-",
+        "sw": 487,
+        "cw": 487,
+        "h": 64,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "dangerbar",
+        "txt": "加载错误：com.broken.plugin —",
+        "sw": 487,
+        "cw": 487,
+        "h": 35,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "23",
+    "size": "561x273",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "24",
+    "size": "561x672",
+    "issueCount": 0,
+    "issues": []
+  },
+  {
+    "mock": "25",
+    "size": "561x401",
+    "issueCount": 1,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "warnbar",
+        "txt": "解析成功：POST /v1/orders · 2",
+        "sw": 467,
+        "cw": 467,
+        "h": 37,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "26",
+    "size": "561x398",
+    "issueCount": 7,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "dlg-b",
+        "txt": "当前有 2 个未保存的窗口。关机后未保存的内容会",
+        "sw": 115,
+        "cw": 115,
+        "h": 57,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ghost",
+        "txt": "按住 Option 点击关机可跳过确认",
+        "sw": 115,
+        "cw": 115,
+        "h": 38,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "dlg-b",
+        "txt": "已下载的 840 MB 分片会被一起删除，之后需",
+        "sw": 115,
+        "cw": 115,
+        "h": 57,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "dlg-b",
+        "txt": "POST /v1/orders 已暂停，可修改请",
+        "sw": 115,
+        "cw": 115,
+        "h": 57,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ghost",
+        "txt": "拦截期间其他请求不受影响",
+        "sw": 115,
+        "cw": 115,
+        "h": 38,
+        "fs": 10,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn",
+        "txt": "停止拦截",
+        "sw": 51,
+        "cw": 51,
+        "h": 48,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "btn btn-pri",
+        "txt": "继续发送",
+        "sw": 51,
+        "cw": 51,
+        "h": 48,
+        "fs": 12,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "27",
+    "size": "561x303",
+    "issueCount": 1,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "ss",
+        "txt": "无法连接到 10.0.1.32:8080，请检查",
+        "sw": 127,
+        "cw": 127,
+        "h": 57,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  },
+  {
+    "mock": "28",
+    "size": "561x632",
+    "issueCount": 2,
+    "issues": [
+      {
+        "tag": "DIV",
+        "cls": "dangerbar",
+        "txt": "Dark 主按钮文字用深墨 #141413（对青",
+        "sw": 246,
+        "cw": 246,
+        "h": 54,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      },
+      {
+        "tag": "DIV",
+        "cls": "ghost",
+        "txt": "跟随系统 / 浅色 / 深色三态在 14 设置；",
+        "sw": 248,
+        "cw": 248,
+        "h": 38,
+        "fs": 11,
+        "overflowX": false,
+        "tallText": true
+      }
+    ]
+  }
+]

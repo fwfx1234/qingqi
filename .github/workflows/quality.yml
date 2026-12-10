@@ -3,7 +3,7 @@ name: Quality
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "refactor/**"]
 
 permissions:
   contents: read
@@ -16,135 +16,45 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  fmt:
-    name: Format (ubuntu-latest)
-    runs-on: ubuntu-latest
+  check-and-test:
+    name: 类型检查与插件测试（macOS）
+    runs-on: macos-14
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain
-        run: rustup show
-
-      - name: Fmt check
-        run: cargo fmt --all -- --check
-
-  ui-rules:
-    name: UI layer rules (ubuntu-latest)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # 需要 diff 基线才能只检查新增行
-          fetch-depth: 0
-
-      # docs/conventions.md §7.5 / §7.6：弹层只能走 LayerScope + layer_host，
-      # 已删除的旧 API 不允许回流。只检查本次改动的新增行，零历史负担。
-      - name: Check layer / component rules
+      - name: 安装 nsh
         run: |
-          chmod +x scripts/check-ui-rules.sh
-          BASE="${{ github.event.pull_request.base.sha }}"
-          if [ -z "$BASE" ]; then
-            BASE="HEAD^"
-          fi
-          UI_RULES_BASE="$BASE" ./scripts/check-ui-rules.sh
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-  check-linux:
-    name: Check (ubuntu-latest)
+      - name: 生成宿主插件清单（开发版：全部插件随宿主）
+        run: python3 scripts/gen-registry.py
+
+      - name: 类型检查（含 Rust 原生模块的 cargo check）
+        working-directory: nsh-app
+        run: nsh check
+
+      - name: 单元测试（原生模块 + 插件）
+        working-directory: nsh-app
+        run: nsh test
+
+  rust-fmt:
+    name: Rust 格式
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: fmt
+        working-directory: nsh-app/ext/qingqi-native
+        run: cargo fmt -- --check
 
-      - name: Setup Rust toolchain
-        run: rustup show
-
-      - name: Cache Rust
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git
-            target
-          key: ubuntu-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ubuntu-${{ runner.arch }}-cargo-
-
-      - name: Check
-        run: cargo check --workspace --all-targets --locked
-
-      - name: Test
-        run: cargo test --workspace --locked
-
-  check-macos:
-    name: Check (macos-latest)
-    runs-on: macos-latest
+  scripts:
+    name: 打包脚本自检
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        run: rustup show
-
-      - name: Cache Rust
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git
-            target
-          key: macos-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            macos-${{ runner.arch }}-cargo-
-
-      - name: Check
-        run: cargo check --workspace --all-targets --locked
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked
-
-      - name: Test
-        run: cargo test --workspace --locked
-
-  check-windows:
-    name: Check (windows-latest)
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        run: rustup show
-
-      - name: Cache Rust
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git
-            target
-          key: windows-x86_64-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            windows-x86_64-cargo-
-
-      - name: Configure GPUI shader compiler
-        shell: pwsh
+      - uses: actions/checkout@v4
+      - name: 校验插件元数据可解析、清单生成可用
         run: |
-          $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Filter fxc.exe -Recurse |
-            Where-Object { $_.FullName -match "\\x64\\fxc\.exe$" } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1 -ExpandProperty FullName
-          if (-not $fxc) {
-            throw "fxc.exe not found in Windows SDK"
-          }
-          "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Check
-        run: cargo check --workspace --all-targets --locked
-
-      - name: Test
-        run: cargo test --workspace --locked
+          python3 scripts/tsmeta.py nsh-app/plugins > /dev/null
+          python3 scripts/gen-registry.py --release
+          test -f nsh-app/src/core/registry.generated.ts
+          grep -q "HOST_PLUGINS: PluginDefinition\[\] = \[\]" nsh-app/src/core/registry.generated.ts

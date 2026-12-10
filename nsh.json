@@ -1,0 +1,80 @@
+{
+  "name": "青柒",
+  "id": "com.qingqi.launcher",
+  "version": "0.9.2",
+  "icon": "nsh-app/assets/app-icon.png",
+  "build": 1,
+  "entry": "nsh-app/App.tsx",
+  "theme": "nsh-app/theme.json",
+  "dependencies": {
+    "qingqi-native": {
+      "path": "nsh-app/ext/qingqi-native"
+    }
+  },
+  "capabilities": {
+    "process": {
+      "execute": [
+        "open",
+        "ssh",
+        "sftp",
+        "networksetup",
+        "which",
+        "chmod",
+        "python3",
+        "node",
+        "git",
+        "/bin/sh"
+      ],
+      "exit": true
+    },
+    "fs": {
+      "read": [
+        "${homeDir}",
+        "${dataDir}",
+        "/tmp",
+        "/Applications"
+      ],
+      "write": [
+        "${homeDir}",
+        "${dataDir}",
+        "/tmp"
+      ]
+    },
+    "clipboard": true,
+    "notifications": true,
+    "application": true,
+    "homeDir": true,
+    "openUrl": true,
+    "windows": {
+      "kinds": [
+        "normal",
+        "dialog",
+        "panel",
+        "popup",
+        "overlay"
+      ],
+      "levels": [
+        "normal",
+        "floating",
+        "aboveDock"
+      ],
+      "max": 8,
+      "overlay": true
+    },
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "webview": {
+      "hosts": [
+        "127.0.0.1"
+      ],
+      "input": true,
+      "runtimeOrigin": true
+    }
+  },
+  "macos": {
+    "activationPolicy": "regular"
+  }
+}

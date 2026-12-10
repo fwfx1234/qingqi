@@ -1,0 +1,2285 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-platform="macos" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻启 · 高保真界面设计稿（双平台 / 双主题）</title>
+<style>
+/* ============================================================
+   轻启 · 高保真界面设计稿
+   契约来源：01-visual-system.md（视觉）/ 02-feature-audit.md（体验）
+   规则：语义层统一、宿主层原生；内容层一份稿，宿主层两套壳，token 是接缝。
+   切换：根 data-platform=macos|windows / data-theme=light|dark
+   ============================================================ */
+:root{
+  /* —— 既有 20 色 token（Light）—— 不动 —— */
+  --canvas:#F8F6F2; --card:#FFFFFF; --rail:#F3F0EA; --hover:#EFEBE4;
+  --line:#E9E4DA; --line-strong:#D9D2C6;
+  --ink:#1A1A1A; --ink-2:#5C5C5C; --ink-3:#8E8A83;
+  --accent:#3E7C74; --tint:#E4EFEC;
+  --danger:#C0695A; --success:#5E8C6E; --warn:#C99A4E;
+  /* —— 新增语义前景 token —— */
+  --on-accent:#FFFFFF; --on-tint:#1A1A1A; --focus:#3E7C74;
+  /* —— 圆角 token —— */
+  --r-ctl:6px; --r-card:10px; --r-panel:14px; --r-win:16px;
+  --r-outer:16px;              /* 仅插件窗口外框；启动器浮层恒 16 */
+  /* —— 材质 token（浮层）—— */
+  --glass-base:rgba(255,255,255,0.56);
+  --glass-tint:rgba(228,239,236,0.20);
+  --glass-stroke:rgba(255,255,255,0.85);
+  --glass-shadow:0 28px 70px -16px rgba(41,43,41,0.20);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,0.70);
+  --win-base:#F8F6F2;
+  /* —— 信号底色（8%）—— */
+  --danger-bg:rgba(192,105,90,0.08);
+  --success-bg:rgba(94,140,110,0.10);
+  --warn-bg:rgba(201,154,78,0.10);
+  /* —— 平台相关：默认 macOS —— */
+  /* —— 固定 px 行高阶梯（01 §2）：抵消 SF / YaHei ascender 差异 —— */
+  --lh-11:16px; --lh-12:17px; --lh-13:19px; --lh-15:22px; --lh-20:28px;
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Noto Sans SC",sans-serif;
+  --font-mono:"SF Mono",Menlo,Consolas,monospace;
+  --weight-emphasis:600;
+  --caption-lead:78px;
+  --caption-trail:16px;
+  --scrollbar-gutter:0px;
+  --card-shadow:0 8px 24px -12px rgba(41,43,41,0.10);
+  --win-shadow:0 22px 60px -24px rgba(41,43,41,0.30);
+}
+[data-theme="dark"]{
+  --canvas:#141413; --card:#1C1C1A; --rail:#171716; --hover:#272623;
+  --line:#2C2B27; --line-strong:#403E38;
+  --ink:#F2EFE9; --ink-2:#A6A29A; --ink-3:#6F6B64;
+  --accent:#8BBDB4; --tint:#283836;
+  --danger:#D47B6A; --success:#7AA887; --warn:#DAAD60;
+  --on-accent:#141413; --on-tint:#F2EFE9; --focus:#8BBDB4;
+  --glass-base:rgba(28,28,26,0.85);
+  --glass-tint:rgba(40,56,54,0.20);
+  --glass-stroke:rgba(255,255,255,0.12);
+  --glass-shadow:0 28px 70px -16px rgba(0,0,0,0.55);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,0.06);
+  --win-base:#141413;
+  --danger-bg:rgba(212,123,106,0.12);
+  --success-bg:rgba(122,168,135,0.12);
+  --warn-bg:rgba(218,173,96,0.12);
+  --card-shadow:0 8px 24px -12px rgba(0,0,0,0.45);
+  --win-shadow:0 22px 60px -24px rgba(0,0,0,0.65);
+}
+[data-platform="windows"]{
+  --font-ui:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --font-mono:"Cascadia Mono",Consolas,monospace;
+  --weight-emphasis:600;                 /* CJK 禁用 500 合成 */
+  --caption-lead:16px;
+  --caption-trail:140px;                 /* 3×46 + 余量；Win10 135 亦可覆盖 */
+  --r-outer:8px;                         /* Win11；Win10 见下方 .win10 注记 */
+  --scrollbar-gutter:12px;               /* scrollbar-gutter: stable */
+  --win-shadow:0 8px 24px -8px rgba(0,0,0,0.18);
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--canvas); color:var(--ink);
+  font-family:var(--font-ui); font-size:13px; line-height:19px;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  font-variant-numeric:tabular-nums;
+}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--font-mono);font-size:12px;line-height:var(--lh-12)}
+
+/* ——— 固定控制栏 ——— */
+.ctrlbar{
+  position:sticky; top:0; z-index:200; display:flex; align-items:center; gap:18px;
+  height:60px; padding:0 28px; background:var(--card);
+  border-bottom:1px solid var(--line); box-shadow:0 2px 12px -8px rgba(0,0,0,.25);
+}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:250px}
+.brand b{font-size:15px;font-weight:600;letter-spacing:.06em}
+.brand span{font-size:11px;line-height:var(--lh-11);color:var(--ink-3);letter-spacing:.14em;text-transform:uppercase}
+.ctrlgrp{display:flex;align-items:center;gap:8px}
+.ctrlgrp .lbl{font-size:11px;line-height:var(--lh-11);color:var(--ink-3);letter-spacing:.08em;text-transform:uppercase;margin-right:2px}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-ctl);overflow:hidden;background:var(--rail)}
+.seg button{
+  appearance:none;border:0;background:transparent;color:var(--ink-2);cursor:pointer;
+  font-family:inherit;font-size:12px;padding:6px 12px;line-height:var(--lh-12);white-space:nowrap;
+}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:var(--weight-emphasis)}
+.ctrl-note{margin-left:auto;font-size:11px;color:var(--ink-3)}
+.ctrl-note code{font-family:var(--font-mono);background:var(--rail);padding:2px 6px;border-radius:4px;color:var(--ink-2)}
+
+/* ——— 页面骨架 ——— */
+.layout{display:grid;grid-template-columns:212px minmax(0,1fr);max-width:1680px;margin:0 auto}
+.nav{
+  position:sticky;top:60px;height:calc(100vh - 60px);overflow:auto;
+  padding:22px 14px 40px 24px;border-right:1px solid var(--line);background:var(--canvas)
+}
+.nav .nav-t{font-size:11px;line-height:var(--lh-11);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:16px 0 8px}
+.nav a{display:block;padding:5px 10px;border-radius:6px;color:var(--ink-2);text-decoration:none;font-size:12px}
+.nav a:hover{background:var(--hover);color:var(--ink)}
+.nav a .n{display:inline-block;width:26px;color:var(--accent);font-weight:600;font-size:11px}
+.nav a .badge-new{font-size:11px;line-height:var(--lh-11);color:var(--on-accent);background:var(--accent);border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+.main{padding:36px 40px 120px;min-width:0}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+h1.doc{font-size:26px;line-height:34px;font-weight:600;letter-spacing:-.01em;margin:8px 0 10px}
+.lede{color:var(--ink-2);max-width:82ch;margin:0 0 6px;line-height:20px}
+.meta{color:var(--ink-3);font-size:11px;margin:6px 0 0}
+.meta code{font-family:var(--font-mono);background:var(--rail);padding:1px 5px;border-radius:4px;color:var(--ink-2)}
+section.doc{margin-top:52px;scroll-margin-top:76px}
+h2.doc{font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--ink-2);margin:0 0 4px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+h2.doc .cnt{float:right;font-size:11px;color:var(--ink-3);font-weight:400;letter-spacing:0}
+.sec-note{font-size:12px;line-height:var(--lh-12);color:var(--ink-3);margin:10px 0 20px;max-width:90ch}
+
+/* ——— 图卡 ——— */
+/* §4.4 方案 A：治本——不再把每张图压进 560px 网格列。
+   单列后每张图可用宽度约 1094px（1440 视口），设计稿 820 / 900 / 1000px 可原尺寸渲染；
+   宽度超出舞台的稿用 .mock-canvas 定宽 + scale 等比缩放，transform-origin 左上，
+   外层 height 用 calc 跟随缩放比，避免底部被裁或留大片空白。 */
+.figs{display:grid;grid-template-columns:1fr;gap:26px;align-items:start}
+.figs.one{grid-template-columns:1fr}
+figure.mock{margin:0;min-width:0;width:100%}
+.mockstage{
+  border:1px solid var(--line);border-radius:var(--r-panel);background:var(--rail);
+  padding:26px;display:flex;align-items:flex-start;justify-content:safe center;min-height:150px;
+  overflow-x:auto;overflow-y:hidden;position:relative;
+}
+/* 06 §6.2 比例机制：canvas 布局尺寸 = 视觉尺寸（--dw/--dh × --s）。
+   窗内按 --dw/--dh 定尺寸后整体 scale；transform 不影响布局，舞台不产生横向滚动，
+   画布高度恰好等于缩放后视觉高度，底部既不裁切也不留白。 */
+.mock-canvas{
+  width:calc(var(--dw,1000px) * var(--s,1));
+  height:calc(var(--dh,600px) * var(--s,1));
+  flex:0 0 auto;position:relative;
+}
+.mock-canvas > *{transform:scale(var(--s,1));transform-origin:top left;max-width:none}
+.mock-canvas > .window{width:var(--dw,1000px);max-width:none;height:var(--dh,600px)}
+.mock-canvas > .window > :not(.titlebar):not(.statusbar){flex:0 0 auto;min-height:0}
+.mock-canvas > .window > :not(.titlebar):not(.statusbar):nth-last-child(2){flex:1 1 auto;min-height:0}
+.mock-canvas > .launcher{width:var(--dw,1000px);max-width:none;height:var(--dh,604px)}
+.mock-canvas > .launcher > :not(.lc-input):not(.lc-status){flex:1 1 auto;min-height:0}
+.mock-canvas > .popover,
+.mock-canvas > .dialog{width:var(--dw,1000px);max-width:none;min-height:var(--dh,600px);display:flex;flex-direction:column}
+.mock-canvas > .popover > .pop-body,
+.mock-canvas > .dialog > .pop-body{flex:1 1 auto;min-height:0;overflow:auto}
+.mock-canvas > .tray-scene{width:var(--dw,1000px);max-width:none;height:var(--dh,190px)}
+.mock-canvas > .card-grid{width:var(--dw,1000px);max-width:none}
+.mockstage.flush{padding:0;background:transparent;border:0;min-height:0}
+figcaption{display:flex;align-items:baseline;gap:9px;padding:10px 2px 0;flex-wrap:wrap}
+figcaption .no{font-size:11px;color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+figcaption .nm{font-size:12px;color:var(--ink);font-weight:600}
+figcaption .sub{font-size:11px;color:var(--ink-3);margin-left:auto;text-align:right}
+.capline{font-size:11px;color:var(--ink-3);margin:4px 2px 0;line-height:17px}
+
+/* 角标：新增 / 调整 / 双平台同稿 */
+.tag{display:inline-block;font-size:11px;line-height:var(--lh-11);padding:0 6px;border-radius:5px;font-weight:600;letter-spacing:.02em;vertical-align:1px;white-space:nowrap}
+.tag-new{background:var(--accent);color:var(--on-accent)}
+.tag-adj{background:var(--warn-bg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
+.tag-same{background:var(--rail);color:var(--ink-3);border:1px solid var(--line)}
+.tag-hc{background:var(--tint);color:var(--accent)}
+
+/* 差异标注条：Windows 变体下显示，克制呈现 */
+.diffs{display:none;margin-top:10px;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:var(--r-ctl);background:var(--card);font-size:11px;color:var(--ink-2);line-height:var(--lh-11)}
+.diffs b{color:var(--accent);font-weight:600}
+[data-platform="windows"] .diffs{display:block}
+.diffs .dm{display:inline-block;margin-right:12px;white-space:nowrap}
+.win-only{display:none}
+[data-platform="windows"] .win-only{display:inline}
+[data-platform="windows"] .win-only-block{display:block!important}
+.mac-only{display:inline}
+[data-platform="windows"] .mac-only{display:none}
+/* kbd 双文案：符号随平台，语义不变 */
+.kbd-win,.win-kbd{display:none}
+/* 平台文案容器按整体参与 flex 布局，不把「⌘V / Ctrl+V」拆成竖排 */
+.mac-kbd,.win-kbd,.kbd-mac,.kbd-win{white-space:nowrap;flex:0 0 auto}
+[data-platform="windows"] .kbd-mac,[data-platform="windows"] .mac-kbd{display:none}
+[data-platform="windows"] .kbd-win,[data-platform="windows"] .win-kbd{display:inline}
+
+/* ——— 窗口外壳（插件窗口）———— */
+.window{
+  width:100%;max-width:100%;background:var(--card);
+  border:1px solid var(--line-strong);border-radius:var(--r-outer);
+  box-shadow:var(--win-shadow);overflow:hidden;display:flex;flex-direction:column;
+  color:var(--ink);transition:border-radius .15s ease;
+}
+[data-platform="windows"] .window{border-color:color-mix(in srgb,var(--line-strong) 80%,transparent)}
+.win10 .window{border-radius:0}
+.titlebar{
+  height:44px;min-height:44px;display:flex;align-items:center;gap:10px;
+  padding-left:var(--caption-lead);padding-right:var(--caption-trail);
+  border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--card) 96%,var(--rail)));
+}
+.tb-title{font-size:13px;font-weight:var(--weight-emphasis);white-space:nowrap}
+.tb-sub{font-size:11px;color:var(--ink-3);white-space:nowrap}
+.tb-spacer{flex:1}
+.lights{display:flex;gap:8px;position:absolute;left:13px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;border:1px solid rgba(0,0,0,.10)}
+.lights i:nth-child(1){background:#F0655A}.lights i:nth-child(2){background:#F2BF4E}.lights i:nth-child(3){background:#5BC556}
+.winbtns{display:flex;gap:0;position:absolute;right:0;height:44px}
+.winbtns span{width:46px;display:flex;align-items:center;justify-content:center;color:var(--ink-2);font-size:12px}
+.winbtns span:hover{background:var(--hover)}
+.titlebar{position:relative}
+
+/* ===== 05 §1.3 P0 修复：标题栏窗口控件平台显隐（组件级，杜绝与 L170–174 通用规则互相覆盖） ===== */
+/* 默认 / macOS：隐藏 Windows 按钮，显示交通灯 */
+.winbtns.win-only{display:none}                            /* (0,2,0) > .winbtns(0,1,0) → mac 隐藏 */
+.lights.mac-only{display:flex}                             /* (0,2,0)；显式 flex，避免被 inline 化 */
+/* Windows：仅此处显示系统按钮并强制 flex（覆盖 L171 的 inline），隐藏交通灯 */
+[data-platform="windows"] .winbtns.win-only{display:flex}  /* (0,3,0) 最高 → flex，三按钮并排 */
+[data-platform="windows"] .lights.mac-only{display:none}   /* (0,3,0) → 隐藏 */
+/* Windows 系统按钮区显式定宽，抗内容塌缩；trail 140px 留 2px 安全边 */
+[data-platform="windows"] .winbtns.win-only{flex:0 0 auto;width:138px}
+
+/* §1.3② 双平台共存布局：flex 三段式，pill 不进系统按钮区 */
+.titlebar{position:relative;min-width:0}
+.tb-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tb-spacer{flex:1 1 auto;min-width:0}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;min-width:0}
+
+/* §1.3③ 复合 env-pill：nowrap/flex + ellipsis，文字与下拉/关闭不重叠 */
+.env-pill{display:inline-flex;align-items:center;gap:5px;max-width:240px;
+          padding:2px 8px;line-height:var(--lh-11);white-space:nowrap;flex:0 0 auto;
+          color:var(--accent);background:var(--tint);border-radius:var(--r-ctl)}
+.env-pill .dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--success)}
+.env-pill .env-name{flex:0 1 auto;min-width:0;max-width:160px;
+                    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.env-pill .env-caret,.env-pill .env-close{flex:0 0 auto;display:inline-flex;align-items:center;line-height:var(--lh-11);font-size:11px}
+.statusbar{
+  height:26px;min-height:26px;display:flex;align-items:center;gap:12px;padding:0 14px;
+  border-top:1px solid var(--line);background:var(--rail);
+  font-size:11px;color:var(--ink-3);line-height:var(--lh-11);white-space:nowrap;
+}
+.statusbar .sb-r{margin-left:auto;display:flex;align-items:center;gap:10px;flex:0 0 auto;white-space:nowrap}
+.statusbar .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:5px}
+
+/* ——— 启动器浮层（双平台同稿，恒 16 圆角）———— */
+.launcher{
+  width:100%;max-width:820px;min-height:340px;display:flex;flex-direction:column;
+  border-radius:16px;overflow:hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, var(--glass-tint) 0%, transparent 58%),
+    var(--glass-base);
+  border:1px solid var(--glass-stroke);
+  box-shadow:var(--glass-shadow),var(--glass-inner);
+  backdrop-filter:blur(30px) saturate(150%);-webkit-backdrop-filter:blur(30px) saturate(150%);
+  color:var(--ink);
+}
+.lc-input{height:68px;min-height:68px;display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.lc-input .q{color:var(--ink-3);flex:0 0 auto}
+/* P0-1/2：主输入单行完整，图标/光标不抢占宽度 */
+.lc-input .kw{font-size:20px;line-height:var(--lh-20);font-weight:400;color:var(--ink);white-space:nowrap;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lc-input .caret{width:1.5px;height:20px;background:var(--accent);display:inline-block;animation:blink 1.1s step-end infinite;margin-left:2px;flex:0 0 auto}
+@keyframes blink{50%{opacity:0}}
+.lc-input .badge{font-size:11px;line-height:var(--lh-11);color:var(--accent);background:var(--tint);border-radius:5px;padding:2px 7px;font-weight:600;white-space:nowrap;flex:0 0 auto}
+/* P0-3：0 个结果 / 执行失败 不再竖排 */
+.lc-input .cnt{margin-left:auto;font-size:11px;line-height:var(--lh-11);color:var(--ink-3);white-space:nowrap;flex:0 0 auto}
+.lc-input .esc{font-size:11px;line-height:var(--lh-11);color:var(--ink-3);border:1px solid var(--line-strong);border-radius:5px;padding:2px 6px;background:var(--card);white-space:nowrap;flex:0 0 auto}
+.lc-list{padding:8px 10px;max-height:500px;overflow:auto;scrollbar-gutter:stable}
+.lc-row{height:60px;display:flex;align-items:center;gap:13px;padding:0 12px;border-radius:var(--r-card);position:relative}
+.lc-row.sel{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.lc-row.sel::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+.lc-row .ico{width:20px;text-align:center;color:var(--ink-2);flex:0 0 auto}
+.lc-row.sel .ico{color:var(--accent)}
+/* P0-6：标题 / 副标题均单行，超长用 ellipsis，不逐字折行 */
+.lc-row>div:not(.rt){min-width:0;flex:1 1 auto}
+.lc-row .tt{font-size:15px;line-height:var(--lh-15);font-weight:var(--weight-emphasis);color:var(--on-tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lc-row .ss{font-size:11px;line-height:var(--lh-11);color:var(--ink-2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* P0-4：右侧「常用 / 窗口」徽章不被 flex 压成竖排 */
+.lc-row .rt{margin-left:auto;text-align:right;flex:0 0 auto;white-space:nowrap}
+.lc-row .kind{font-size:11px;line-height:var(--lh-11);color:var(--ink-2);background:var(--rail);border-radius:4px;padding:2px 7px;white-space:nowrap;display:inline-block}
+.lc-row.sel .kind{background:var(--tint);color:var(--accent)}
+.lc-status{
+  height:36px;min-height:36px;display:flex;align-items:center;gap:16px;padding:0 22px;
+  border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);
+  font-size:11px;line-height:var(--lh-11);color:var(--ink-2);white-space:nowrap;
+}
+.lc-status .r{margin-left:auto;color:var(--ink-3);letter-spacing:.04em;flex:0 0 auto;white-space:nowrap}
+kbd{font-family:var(--font-mono);font-size:11px;line-height:var(--lh-11);color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;padding:1px 5px;white-space:nowrap;display:inline-block}
+/* P1-2：ghost 标签（如「启动器可见开关」）不折行 */
+.ghost{color:var(--ink-3);font-size:11px;line-height:var(--lh-11);white-space:nowrap;flex:0 0 auto}
+
+/* 无结果态 / 错误态 */
+.lc-empty{height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.lc-empty .ring{width:28px;height:28px;border-radius:50%;border:1px solid var(--line-strong);color:var(--ink-3);display:flex;align-items:center;justify-content:center;font-size:13px;line-height:var(--lh-13)}
+.lc-empty .t{font-size:15px;line-height:var(--lh-15);font-weight:var(--weight-emphasis);white-space:nowrap}
+.lc-empty .s{font-size:12px;line-height:var(--lh-12);color:var(--ink-2);white-space:nowrap}
+.lc-empty .web{font-size:12px;line-height:var(--lh-12);color:var(--accent);margin-top:4px;white-space:nowrap}
+.err-card{margin:10px 12px;border:1px solid color-mix(in srgb,var(--danger) 28%,transparent);border-left:2px solid var(--danger);background:var(--danger-bg);border-radius:var(--r-ctl);padding:11px 13px;display:flex;flex-direction:column;gap:5px}
+.err-card .e1{font-size:13px;line-height:var(--lh-13);font-weight:var(--weight-emphasis);color:var(--ink)}
+.err-card .e2{font-size:12px;line-height:var(--lh-12);color:var(--ink-2)}
+.err-card .e3{font-size:11px;line-height:var(--lh-11);color:var(--ink-3)}
+/* P0-5：错误态三动作允许换行，「复制详情」不再被裁切 */
+.err-card .acts{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:5px;font-size:11px;line-height:var(--lh-11);color:var(--accent)}
+.err-card .acts span{flex:0 0 auto;white-space:nowrap}
+
+/* ——— 通用控件 ——— */
+/* P0-12/13：所有按钮单行、不收缩 */
+.btn{border:1px solid var(--line-strong);background:var(--card);color:var(--ink);border-radius:var(--r-ctl);padding:5px 12px;font-size:12px;cursor:default;font-family:inherit;line-height:var(--lh-12);white-space:nowrap;flex:0 0 auto}
+.btn-pri{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:var(--weight-emphasis)}
+.btn-dan{background:var(--danger);color:#fff;border-color:var(--danger)}
+/* P0-10：「清空」等文字按钮不竖排 */
+.btn-txt{border:0;background:transparent;color:var(--accent);padding:4px 6px;white-space:nowrap;flex:0 0 auto}
+.btn-txt.dan{color:var(--danger)}
+.switch{width:30px;height:17px;display:inline-block;vertical-align:middle;line-height:normal;border-radius:9px;background:var(--line-strong);position:relative;flex:none;transition:background .15s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch.on{background:var(--accent)}
+.switch.on::after{left:15px}
+.field{border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--card);padding:6px 10px;font-size:12px;color:var(--ink-2);height:32px;display:flex;align-items:center}
+/* P0-9：筛选 chip「全部 218 / XHR 86」数字不再掉到第二行 */
+.segmented{display:inline-flex;background:var(--rail);border-radius:var(--r-ctl);padding:2px;gap:2px;flex-wrap:wrap;white-space:nowrap}
+.segmented span{font-size:11px;line-height:var(--lh-11);padding:4px 10px;border-radius:4px;color:var(--ink-2);display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap}
+.segmented span.active{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+/* P0-7：7 个 tab 不再竖排；窄屏可横向滚动 */
+.tabs{display:flex;align-items:center;gap:12px;padding:0 16px;height:36px;border-bottom:1px solid var(--line);font-size:12px;line-height:var(--lh-12);color:var(--ink-2);overflow-x:auto;white-space:nowrap}
+.tabs span,.tabs .active{white-space:nowrap;flex:0 0 auto}
+.tabs .active{color:var(--ink);font-weight:var(--weight-emphasis);box-shadow:inset 0 -2px 0 var(--accent)}
+/* P0-4：「常用」徽章不竖排 */
+.pill{font-size:11px;line-height:var(--lh-11);color:var(--ink-2);background:var(--rail);border-radius:4px;padding:2px 6px;white-space:nowrap;flex:0 0 auto;display:inline-block}
+.pill.acc{color:var(--accent);background:var(--tint)}
+.pill.dan{color:var(--danger);background:var(--danger-bg)}
+.pill.ok{color:var(--success);background:var(--success-bg)}
+.sec-label{font-size:11px;line-height:var(--lh-11);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);font-weight:600;white-space:nowrap}
+.hr{height:1px;background:var(--line)}
+
+/* 三栏 / 双栏内容区 */
+.body3{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:300px;flex:1}
+[data-platform="windows"] .body3{grid-template-columns:204px minmax(0,1fr)}
+.body3 .rail{border-right:1px solid var(--line);background:var(--rail);padding:10px 8px;font-size:12px}
+.body3 .rail.wide{width:232px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px}
+.row.sel{background:var(--tint)}
+.row.sel .t{color:var(--on-tint)}
+.row .t{font-size:12px;line-height:var(--lh-12)}
+.row .m{font-size:11px;line-height:var(--lh-11);color:var(--ink-3)}
+.content{padding:14px 16px;min-width:0}
+/* P2：CODE 12px / 17px（01 §2 契约） */
+.code{font-family:var(--font-mono);font-size:12px;line-height:var(--lh-12);color:var(--ink-2);white-space:pre;overflow:auto}
+.code .k{color:var(--accent)}.code .s{color:var(--success)}.code .n{color:var(--danger)}
+.ln{color:var(--ink-3);display:inline-block;width:26px;user-select:none}
+.mini-table{width:100%;border-collapse:collapse;font-size:11px}
+.mini-table th{text-align:left;color:var(--ink-3);font-weight:500;font-size:11px;line-height:var(--lh-11);letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line)}
+.mini-table td{padding:7px 8px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+.mini-table tr:last-child td{border-bottom:0}
+.mini-table td.k{color:var(--ink)}
+.mini-table td.code{font-family:var(--font-mono);font-size:12px;line-height:var(--lh-12)}
+/* P0-11 / P1-1：窄栏表格固定布局，单元格内容不互相覆盖 */
+.mini-table.fixed{table-layout:fixed}
+.mini-table.fixed td{word-break:break-all;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-table.ellipsis td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* P2-2：结果行标签与值之间留出明确间距 */
+.mini-table.spaced td,.mini-table.spaced th{padding-left:12px;padding-right:12px}
+.progress{height:4px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.warnbar{background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:var(--r-ctl);padding:8px 12px;font-size:12px;line-height:var(--lh-12);color:var(--ink-2)}
+.dangerbar{background:var(--danger-bg);border-left:2px solid var(--danger);border-radius:var(--r-ctl);padding:8px 12px;font-size:12px;line-height:var(--lh-12);color:var(--ink-2)}
+
+/* 弹层 / 对话框 */
+.popover{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r-panel);box-shadow:var(--card-shadow);overflow:hidden}
+.pop-head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.pop-head .t{font-size:13px;line-height:var(--lh-13);font-weight:var(--weight-emphasis);white-space:nowrap}
+.pop-body{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.pop-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.form-row{display:flex;align-items:center;gap:12px;font-size:12px;line-height:var(--lh-12)}
+.form-row .lb{width:92px;color:var(--ink-2);flex:none}
+.form-row .val{flex:1;color:var(--ink)}
+.dialog{width:100%;max-width:420px;background:var(--card);border-radius:var(--r-panel);border:1px solid var(--line);box-shadow:var(--win-shadow);padding:22px;display:flex;flex-direction:column;gap:14px}
+.dlg-ico{width:36px;height:36px;border-radius:50%;background:var(--danger-bg);color:var(--danger);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600}
+.dlg-ico.ok{background:var(--success-bg);color:var(--success)}
+.dlg-t{font-size:15px;font-weight:var(--weight-emphasis)}
+.dlg-b{font-size:12px;color:var(--ink-2);line-height:var(--lh-12)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:10px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
+
+/* 三态卡 */
+.state-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:26px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;min-height:170px;justify-content:center}
+.state-card .sic{width:30px;height:30px;border-radius:50%;background:var(--rail);color:var(--ink-3);display:flex;align-items:center;justify-content:center;font-size:13px;line-height:var(--lh-13)}
+.state-card .sic.dan{background:var(--danger-bg);color:var(--danger)}
+.state-card .st{font-size:13px;line-height:var(--lh-13);font-weight:var(--weight-emphasis)}
+.state-card .ss{font-size:11px;line-height:var(--lh-11);color:var(--ink-2)}
+.skeleton{display:flex;flex-direction:column;gap:9px;width:80%}
+.skeleton i{height:9px;border-radius:5px;background:var(--rail);display:block}
+.skeleton i:nth-child(2){width:80%}.skeleton i:nth-child(3){width:65%}
+
+/* 托盘 pill */
+.tray-scene{width:100%;max-width:640px;height:190px;border-radius:var(--r-panel);background:linear-gradient(160deg,#dfe9e4,#cddcd6 60%,#e9e2d6);border:1px solid var(--line);position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+[data-theme="dark"] .tray-scene{background:linear-gradient(160deg,#202825,#181c1a 60%,#26231e)}
+.tray-bar{position:absolute;bottom:0;left:0;right:0;height:34px;background:rgba(245,245,245,.78);backdrop-filter:blur(12px);border-top:1px solid rgba(0,0,0,.08);display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 14px}
+[data-theme="dark"] .tray-bar{background:rgba(30,30,30,.8);border-top-color:rgba(255,255,255,.08)}
+.pill-tray{display:flex;align-items:center;gap:8px;background:var(--glass-base);border:1px solid var(--glass-stroke);border-radius:16px;padding:5px 12px;font-size:11px;color:var(--ink);box-shadow:var(--glass-shadow);backdrop-filter:blur(20px)}
+.pill-tray .sp{display:flex;gap:4px;align-items:center}
+.tray-ico{width:14px;height:14px;color:var(--ink-2)}
+
+/* 设计系统：色卡 / 字体 / 图标 / 键位表 */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px}
+.sw{border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;background:var(--card)}
+.sw .chip{height:42px;border-bottom:1px solid var(--line)}
+.sw .i{padding:7px 9px}
+.sw .nm{font-size:11px;line-height:var(--lh-11);color:var(--ink);font-weight:600}
+.sw .hx{font-family:var(--font-mono);font-size:11px;line-height:var(--lh-11);color:var(--ink-3)}
+.type-row{display:flex;align-items:baseline;gap:18px;padding:9px 0;border-bottom:1px solid var(--line)}
+.type-row:last-child{border-bottom:0}
+.type-row .sp{width:88px;color:var(--ink-3);font-size:11px;line-height:var(--lh-11);flex:none}
+.type-row .sample{color:var(--ink)}
+.icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.ic-cell{border:1px solid var(--line);border-radius:var(--r-ctl);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:7px;background:var(--card);color:var(--ink-2)}
+.ic-cell .nm{font-size:11px;line-height:var(--lh-11);color:var(--ink-3)}
+table.keymap{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;font-size:12px;line-height:var(--lh-12)}
+table.keymap th{background:var(--rail);color:var(--ink-3);font-size:11px;line-height:var(--lh-11);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600}
+table.keymap td{padding:7px 12px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+table.keymap tr:last-child td{border-bottom:0}
+table.keymap td.sem{color:var(--ink)}
+table.keymap td.risk{color:var(--danger);font-size:11px;line-height:var(--lh-11)}
+
+/* 焦点环演示 */
+.focus-demo{border:2px solid var(--focus);outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-ctl);padding:6px 10px;font-size:12px;display:inline-block}
+
+/* 页脚 */
+footer.doc{margin-top:64px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:11px;line-height:18px}
+footer.doc code{font-family:var(--font-mono);background:var(--rail);padding:1px 5px;border-radius:4px}
+
+
+/* Phase C2 P1-①：API 四小卡 mini-table 固定布局，长等宽串省略不溢出 */
+.quad-cards .mini-table{table-layout:fixed;width:100%}
+.quad-cards .mini-table td,.quad-cards .mini-table th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quad-cards .hdr-table td:first-child{width:28px}
+/* Phase C2 P1-②：表格内开关完整显示（17px 轨道 + 13px 滑块），行高兜底 */
+.mini-table td{line-height:19px}
+.mini-table td:has(.switch){height:26px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}.nav{display:none}.main{padding:28px 20px 80px}.figs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="ctrlbar">
+  <div class="brand"><b>轻启</b><span>UI Design · Phase 3</span></div>
+  <div class="ctrlgrp"><span class="lbl">平台</span>
+    <div class="seg" id="seg-platform">
+      <button data-plat="macos" aria-pressed="true">macOS</button>
+      <button data-plat="windows" aria-pressed="false">Windows 11</button>
+    </div>
+  </div>
+  <div class="ctrlgrp"><span class="lbl">主题</span>
+    <div class="seg" id="seg-theme">
+      <button data-theme-v="light" aria-pressed="true">Light</button>
+      <button data-theme-v="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+  <div class="ctrl-note">切换后全稿实时联动 · <code>data-platform</code> / <code>data-theme</code> · Win10 回退见分区说明</div>
+</div>
+
+<div class="layout">
+<nav class="nav">
+  <div class="nav-t">总览</div>
+  <a href="#intro"><span class="n">·</span>设计契约与读法</a>
+  <div class="nav-t">启动器族</div>
+  <a href="#s03"><span class="n">03</span>搜索</a>
+  <a href="#s04"><span class="n">04</span>内联画布</a>
+  <a href="#s19"><span class="n">19</span>三态 <span class="tag tag-adj">A2 A3</span></a>
+  <a href="#s30"><span class="n">30</span>命令面板 <span class="badge-new">N3</span></a>
+  <div class="nav-t">主插件窗</div>
+  <a href="#s05"><span class="n">05</span>API 调试器</a>
+  <a href="#s05a"><span class="n">05a</span>环境抽屉 <span class="badge-new">NEW</span></a>
+  <a href="#s05b"><span class="n">05b</span>环境管理·展开 <span class="tag tag-adj">⌥↵</span></a>
+  <a href="#s05c"><span class="n">05c</span>脚本断言 <span class="badge-new">◇</span></a>
+  <a href="#s05d"><span class="n">05d</span>Mock <span class="badge-new">◇</span></a>
+  <a href="#s05e"><span class="n">05e</span>响应对比 <span class="badge-new">◇</span></a>
+  <a href="#s05f"><span class="n">05f</span>请求历史 <span class="badge-new">◇</span></a>
+  <a href="#s05g"><span class="n">05g</span>生成 cURL <span class="badge-new">◇</span></a>
+  <a href="#s06"><span class="n">06</span>HTTP 抓包</a>
+  <a href="#s06b"><span class="n">06b</span>代理设置 <span class="badge-new">◇</span></a>
+  <a href="#s06c"><span class="n">06c</span>规则层 <span class="badge-new">◇</span></a>
+  <a href="#s24"><span class="n">24</span>抓包树（06 切换态）</a>
+  <a href="#s24"><span class="n">24</span>抓包树 <span class="tag tag-adj">A-树</span></a>
+  <a href="#s07"><span class="n">07</span>远程管理</a>
+  <a href="#s07b"><span class="n">07b</span>密钥管理 <span class="badge-new">◇</span></a>
+  <a href="#s07c"><span class="n">07c</span>会话设置 <span class="badge-new">◇</span></a>
+  <a href="#s21"><span class="n">21</span>新建连接</a>
+  <a href="#s08"><span class="n">08</span>剪贴板</a>
+  <a href="#s08b"><span class="n">08b</span>剪贴板设置</a>
+  <a href="#s09"><span class="n">09</span>下载管理</a>
+  <a href="#s09b"><span class="n">09b</span>下载设置 <span class="tag tag-adj">A1</span></a>
+  <a href="#s09c"><span class="n">09c</span>分段进度 <span class="badge-new">◇</span></a>
+  <a href="#s10"><span class="n">10</span>快速启动</a>
+  <a href="#s11"><span class="n">11</span>图片压缩</a>
+  <a href="#s12"><span class="n">12</span>二维码生成</a>
+  <a href="#s23"><span class="n">23</span>二维码识别 <span class="tag tag-same">已并入 12</span></a>
+  <a href="#s14"><span class="n">14</span>系统设置 <span class="tag tag-adj">A-键</span></a>
+  <a href="#s14b"><span class="n">14b</span>五个高级分区 <span class="badge-new">NEW</span></a>
+  <a href="#s17"><span class="n">17</span>外接屏优化</a>
+  <a href="#s18"><span class="n">18</span>关于</a>
+  <a href="#s15"><span class="n">15</span>轻量插件卡</a>
+  <a href="#s15a"><span class="n">15a</span>防窥设置 <span class="badge-new">NEW</span></a>
+  <a href="#s15b"><span class="n">15b</span>防窥遮罩 <span class="badge-new">NEW</span></a>
+  <div class="nav-t">新增 / 特殊</div>
+  <a href="#s28"><span class="n">28</span>插件工作台 <span class="badge-new">N1</span></a>
+  <a href="#s29"><span class="n">29</span>Win 托盘 pill <span class="badge-new">N2</span></a>
+  <a href="#s20"><span class="n">20</span>托盘设置 <span class="tag tag-adj">A-win</span></a>
+  <a href="#s22"><span class="n">22</span>cURL 导入</a>
+  <div class="nav-t">通用族</div>
+  <a href="#s25"><span class="n">25</span>确认对话框</a>
+  <a href="#s26"><span class="n">26</span>通用三态</a>
+  <a href="#s27"><span class="n">27</span>深色模式</a>
+  <div class="nav-t">设计系统</div>
+  <a href="#ds-color"><span class="n">◈</span>色卡 Token</a>
+  <a href="#ds-type"><span class="n">◈</span>字体阶梯</a>
+  <a href="#ds-icon"><span class="n">◈</span>图标网格</a>
+  <a href="#ds-key"><span class="n">◈</span>快捷键映射</a>
+</nav>
+
+<main class="main">
+
+<section class="doc" id="intro">
+  <p class="eyebrow">轻启 · High-Fidelity UI Spec</p>
+  <h1 class="doc">高保真界面设计稿</h1>
+  <p class="lede">一套完整、可落地的界面设计：覆盖启动器 + 14 插件 + 5 内置工具的全部界面，逐屏标注 macOS 与 Windows 差异。内容层一份稿（色 / 圆角 / 间距 / 图标 / 状态逻辑统一），宿主层两套壳（系统字体 / 标题栏控件 / 材质 / 滚动条 / 快捷键符号原生）。</p>
+  <p class="meta">契约：<code>01-visual-system.md</code> + <code>02-feature-audit.md</code> · 30 张界面稿（27 既有 + 3 新增）+ 设计系统 · 度量按 02 §1.3 定稿 · 唯一强调色青瓷 <code>#3E7C74</code></p>
+  <div class="figs one" style="margin-top:22px">
+    <div>
+      <div class="mockstage">
+        <div class="mock-canvas" style="--dw:1000px;--dh:600px;--s:1">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:100%;max-width:900px">
+          <div class="state-card"><div class="sic">✓</div><div class="st">语义层统一</div><div class="ss">20 色 token · 4 圆角 · 4px 标尺 · 16 枚图标 · 状态逻辑</div></div>
+          <div class="state-card"><div class="sic">◇</div><div class="st">宿主层原生</div><div class="ss">系统字体 · 标题栏控件 · Mica/Acrylic · 滚动条 · DWM</div></div>
+          <div class="state-card"><div class="sic">⌘</div><div class="st">符号随平台</div><div class="ss">语义不变：⌘K ↔ Ctrl+K、↵ ↔ Enter、⌥↵ ↔ Alt+Enter</div></div>
+        </div>
+        </div>
+      </div>
+      <div class="capline">读法：用顶栏切换 <b>平台</b> 与 <b>主题</b> 观察同一界面差异。Windows 变体下每屏下方出现四处差异注释条；<span class="tag tag-new">新增 N</span> 为三张新稿，<span class="tag tag-adj">调整 A</span> 为八张调整稿，<span class="tag tag-same">同稿</span> 为双平台共用。</div>
+    </div>
+  </div>
+</section>
+
+<section class="doc" id="launcher">
+  <h2 class="doc">启动器族 <span class="cnt">浮层 820×604 · 无标题栏 · 16px 圆角双平台一致 · 输入 68 / 行 60 / 状态栏 36</span></h2>
+  <p class="sec-note">03 / 04 / 19 双平台同稿（浮层恒 16px 圆角、系统材质承载宣纸色）；差异只在列表 12px gutter 与状态栏两套键位文案。30 命令面板复用 03 行模板，只改 placeholder 与类型标。</p>
+  <div class="figs">
+    <!-- 03 搜索 -->
+    <div id="s03">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:604px;--s:1">
+          <div class="launcher">
+            <div class="lc-input">
+              <span class="q">⌕</span>
+              <span class="kw">抓包</span><span class="caret"></span>
+              <span class="badge">#L</span>
+              <span class="cnt">8 个结果</span><span class="esc kbd-mac">esc</span><span class="esc kbd-win">Esc</span>
+            </div>
+            <div class="lc-list">
+              <div class="lc-row sel">
+                <span class="ico">⌁</span>
+                <div><div class="tt">HTTP 抓包</div><div class="ss">代理抓包 · HTTPS MITM · 按域名与状态码筛选</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">⌘</span>
+                <div><div class="tt">API 调试器</div><div class="ss">集合 · 环境变量 · 请求编排与响应对比</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">▣</span>
+                <div><div class="tt">远程管理</div><div class="ss">SSH / SFTP / FTP 多会话标签与文件传输</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">▤</span>
+                <div><div class="tt">剪贴板历史</div><div class="ss">搜索、固定与批量清理文本 / 图片 / 链接</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">{ }</span>
+                <div><div class="tt">JSON 解析</div><div class="ss">格式化、校验与 JSONPath 查询</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">↓</span>
+                <div><div class="tt">下载管理器</div><div class="ss">多任务、断点续传与速度监控</div></div>
+                <div class="rt"><span class="kind">窗口</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">▧</span>
+                <div><div class="tt">图片压缩</div><div class="ss">PNG / JPEG / WebP 批量压缩与目录导出</div></div>
+                <div class="rt"><span class="kind">内联</span></div>
+              </div>
+              <div class="lc-row">
+                <span class="ico">▦</span>
+                <div><div class="tt">二维码</div><div class="ss">文本生成二维码，或从剪贴板截图识别</div></div>
+                <div class="rt"><span class="kind">内联</span></div>
+              </div>
+            </div>
+            <div class="lc-status">
+              <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+              <span class="mac-kbd"><kbd>↵</kbd> 打开 · <kbd>⌥↵</kbd> 独立窗口 · <kbd>⌘K</kbd> 全部命令</span>
+              <span class="win-kbd"><kbd>Enter</kbd> 打开 · <kbd>Alt+Enter</kbd> 独立窗口 · <kbd>Ctrl+K</kbd> 全部命令</span>
+              <span class="r">轻启 0.9.2</span>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">03</span><span class="nm">启动器 · 搜索</span><span class="tag tag-same">双平台同稿</span><span class="sub">不分组 · 不预览 · 8 行等高</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b>
+        <span class="dm">②列表 <b>12px</b> 滚动条 gutter</span>
+        <span class="dm">④状态栏 <kbd>Alt+Enter</kbd>/<kbd>Ctrl+K</kbd>，`↵` 写 <b>Enter</b></span>
+        <span class="dm">③浮层恒 <b>16px</b> 不走外框变量</span>
+      </div>
+    </div>
+
+    <!-- 04 内联 -->
+    <div id="s04">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:604px;--s:1">
+          <div class="launcher">
+            <div class="lc-input" style="height:52px;min-height:52px">
+              <span class="q">‹</span>
+              <span class="tt" style="font-size:13px;font-weight:600">JSON 解析</span>
+              <span class="ghost">内联 · 展开画布</span>
+              <span class="r" style="margin-left:auto;color:var(--accent);font-size:11px">在独立窗口打开</span>
+              <span class="esc kbd-mac">esc</span><span class="esc kbd-win">Esc</span>
+            </div>
+            <!-- 04 重做：默认 JSONPath 工作区，压缩/格式化/校验为按钮，无 Tab。
+                 工具栏与工作区包在同一 wrapper 内，避免被 .mock-canvas 的 flex:1 规则拉伸出空白。 -->
+            <div style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column">
+              <div style="flex:0 0 auto;height:46px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line)">
+                <span class="btn" style="padding:3px 9px;font-size:11px">压缩</span>
+                <span class="btn" style="padding:3px 9px;font-size:11px">格式化</span>
+                <span class="btn" style="padding:3px 9px;font-size:11px">校验</span>
+                <span class="field mono" style="margin-left:6px;flex:1 1 auto;min-width:0;height:30px;padding:4px 10px">$.items[*]</span>
+                <span class="btn btn-pri" style="padding:3px 10px;font-size:11px">查询</span>
+                <span class="btn-txt" style="font-size:11px;margin-left:6px">清空</span>
+                <span class="btn-txt" style="font-size:11px">复制结果</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1.1fr 1fr;flex:1 1 auto;min-height:0">
+                <div style="padding:12px 16px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--card) 82%,transparent);min-width:0">
+                  <div class="sec-label">JSON 源</div>
+                  <div class="code" style="margin-top:8px"><span class="ln">1</span>{
+<span class="ln">2</span>  <span class="k">"order_id"</span>: <span class="s">"ORD-20481"</span>,
+<span class="ln">3</span>  <span class="k">"status"</span>: <span class="s">"paid"</span>,
+<span class="ln">4</span>  <span class="k">"total"</span>: <span class="n">1280.5</span>,
+<span class="ln">5</span>  <span class="k">"items"</span>: [
+<span class="ln">6</span>    { <span class="k">"sku"</span>: <span class="s">"SKU-77"</span>, <span class="k">"qty"</span>: <span class="n">2</span> },
+<span class="ln">7</span>    { <span class="k">"sku"</span>: <span class="s">"SKU-12"</span>, <span class="k">"qty"</span>: <span class="n">1</span> }
+<span class="ln">8</span>  ]
+<span class="ln">9</span>}</div>
+                  <div class="ghost" style="margin-top:10px;font-size:11px"><span class="mac-kbd">⌘V</span><span class="win-kbd">Ctrl+V</span> 粘入 · 支持 50 MB 以内</div>
+                </div>
+                <div style="padding:12px 16px;min-width:0;display:flex;flex-direction:column">
+                  <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto">
+                    <div class="sec-label">JSONPath 结果</div>
+                    <span class="pill acc" style="margin-left:auto">$.items[*] · 命中 2 项</span>
+                  </div>
+                  <div class="code" style="margin-top:8px">[<span class="ln" style="width:14px">0</span>{ <span class="k">"sku"</span>: <span class="s">"SKU-77"</span>, <span class="k">"qty"</span>: <span class="n">2</span> },
+ <span class="ln" style="width:14px">1</span>{ <span class="k">"sku"</span>: <span class="s">"SKU-12"</span>, <span class="k">"qty"</span>: <span class="n">1</span> }
+]</div>
+                  <div class="sec-label" style="margin-top:14px">常用路径</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                    <span class="pill mono">$.order_id</span>
+                    <span class="pill mono">$.status</span>
+                    <span class="pill mono acc">$.items[*]</span>
+                    <span class="pill mono">$..sku</span>
+                  </div>
+                  <div class="ghost" style="margin-top:auto;font-size:11px"><span class="mac-kbd">⌘↵</span><span class="win-kbd">Ctrl+Enter</span> 运行查询 · 结果自动复制</div>
+                </div>
+              </div>
+            </div>
+            <div class="lc-status">
+              <span><span class="dot" style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent);margin-right:5px"></span>有效 JSON · 10 行</span>
+              <span style="margin-left:auto"><span class="mac-kbd">⌘↵</span><span class="win-kbd">Ctrl+Enter</span> 运行查询</span>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">04</span><span class="nm">启动器 · 内联画布</span><span class="tag tag-same">双平台同稿</span><span class="sub">默认 JSONPath · 压缩/格式化/校验为按钮 · 无 Tab</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b>
+        <span class="dm">④ <kbd>⌥↵</kbd> → <b>Alt+Enter</b>、<kbd>⌘↵</kbd> → <b>Ctrl+Enter</b></span>
+        <span class="dm">②JSON 长文本区 12px gutter</span>
+        <span class="dm">③浮层恒 16px</span>
+      </div>
+    </div>
+
+    <!-- 19 三态 -->
+    <div id="s19">
+      <!-- 三态改为三张独立 820px 卡：2484px 横排缩到 0.2 后文字不可读，
+           拆卡后每态按设计原尺寸渲染，「抓包 / 常用 / 复制详情」均单行完整。 -->
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:604px;--s:1">
+          <div class="launcher" style="min-height:300px">
+            <div class="lc-input" style="height:52px;min-height:52px"><span class="q">⌕</span><span class="kw ghost" style="font-size:13px">输入命令或搜索</span><span class="caret"></span></div>
+            <div class="lc-list" style="padding:6px">
+              <div class="lc-row sel" style="height:52px"><span class="ico">▤</span><div><div class="tt" style="font-size:13px">剪贴板</div><div class="ss">刚刚 · 文本 14 字</div></div><div class="rt"><span class="pill">常用</span></div></div>
+              <div class="lc-row" style="height:52px"><span class="ico">{ }</span><div><div class="tt" style="font-size:13px">JSON 解析</div><div class="ss">格式化 / 校验 / 查询</div></div></div>
+              <div class="lc-row" style="height:52px"><span class="ico">⌁</span><div><div class="tt" style="font-size:13px">HTTP 抓包</div><div class="ss">代理与断点</div></div></div>
+            </div>
+            <div class="lc-status"><span class="mac-kbd"><kbd>↑↓</kbd> 选择 · <kbd>↵</kbd> 打开</span><span class="win-kbd"><kbd>↑↓</kbd> 选择 · <kbd>Enter</kbd> 打开</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">19-A</span><span class="nm">启动器 · 三态 / 空态</span><span class="tag tag-adj">调整 A2 / A3</span><span class="sub">无输入 · 三行最近项</span></figcaption>
+      </figure>
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:604px;--s:1">
+          <div class="launcher" style="min-height:300px">
+            <div class="lc-input" style="height:52px;min-height:52px"><span class="q">⌕</span><span class="kw">xyazbc</span><span class="caret"></span><span class="cnt">0 个结果</span></div>
+            <div class="lc-empty" style="height:200px">
+              <div class="ring">○</div>
+              <div class="t">没有匹配结果</div>
+              <div class="s" id="nores-note">“xyazbc” 没有对应的命令</div>
+              <div class="web"><span class="mac-kbd">↵</span><span class="win-kbd">Enter</span> 联网搜索</div>
+            </div>
+            <div class="lc-status"><span class="mac-kbd"><kbd>Esc</kbd> 清空并返回</span><span class="win-kbd"><kbd>Esc</kbd> 清空并返回</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">19-B</span><span class="nm">启动器 · 三态 / 无结果</span><span class="tag tag-adj">调整 A3</span><span class="sub">状态栏右侧单行，不竖排</span></figcaption>
+      </figure>
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:604px;--s:1">
+          <div class="launcher" style="min-height:300px">
+            <div class="lc-input" style="height:52px;min-height:52px"><span class="q">⌕</span><span class="kw">抓包</span><span class="caret"></span><span class="cnt" style="color:var(--danger)">执行失败</span></div>
+            <div class="lc-list" style="padding:6px">
+              <div class="lc-row" style="height:52px;opacity:.6"><span class="ico">⌁</span><div><div class="tt" style="font-size:13px">HTTP 抓包</div><div class="ss">代理抓包 · HTTPS MITM</div></div></div>
+              <div class="err-card">
+                <div class="e1">HTTP 抓包 执行失败</div>
+                <div class="e2">代理端口 8899 已被占用，无法启动。</div>
+                <div class="e3">详情已写入日志</div>
+                <div class="acts">
+                  <span class="mac-kbd"><kbd>↵</kbd> 重试</span><span class="win-kbd"><kbd>Enter</kbd> 重试</span>
+                  <span class="mac-kbd"><kbd>⇧⌘C</kbd> 复制详情</span><span class="win-kbd"><kbd>Ctrl+Shift+C</kbd> 复制详情</span>
+                  <span class="mac-kbd"><kbd>⌘O</kbd> 打开日志</span><span class="win-kbd"><kbd>Ctrl+O</kbd> 打开日志</span>
+                </div>
+              </div>
+            </div>
+            <div class="lc-status"><span>错误就地展开，列表与其他条目保留</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">19-C</span><span class="nm">启动器 · 三态 / 执行错误</span><span class="tag tag-adj">调整 A2</span><span class="sub">三动作完整可读 · danger 8% 底 + 2px 左条</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b>
+        <span class="dm">②列表 12px gutter</span>
+        <span class="dm">④错误态三动作写 <b>Enter / Ctrl+Shift+C / Ctrl+O</b></span>
+        <span class="dm">③浮层恒 16px · 无结果态文案统一为“没有对应的命令”（A3）</span>
+      </div>
+      <p class="capline"><b>调整 A2（E04）</b>：执行错误态不整页替换——就地展开被执行行，danger 8% 底 + 左 2px 条，三行文案（标题 13/600 / 原因 12 / “详情已写入日志” 11），三动作绑定 <span class="mac-kbd">⇧⌘C / ⌘O</span><span class="win-kbd">Ctrl+Shift+C / Ctrl+O</span>。<b>选中行左条 3px 与错误态 2px 语义不同，不得混用。</b> <b>调整 A3</b>：无结果副文案由“换一个关键词…”统一为“&lt;query&gt; 没有对应的命令”。</p>
+    </div>
+
+    <!-- 30 命令面板 新增 N3 -->
+    <div id="s30">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:568px;--s:1">
+          <div class="launcher">
+            <div class="lc-input">
+              <span class="q">⌕</span>
+              <span class="kw ghost" style="font-size:20px">全部命令</span><span class="caret"></span>
+              <span class="badge">全部 · 36</span>
+              <span class="cnt"><span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span> 面板</span>
+            </div>
+            <div class="lc-list">
+              <div class="lc-row sel"><span class="ico">⌁</span><div><div class="tt">HTTP 抓包</div><div class="ss">启动代理并开始记录</div></div><div class="rt"><span class="kind">命令</span></div></div>
+              <div class="lc-row"><span class="ico">{ }</span><div><div class="tt">格式化 JSON</div><div class="ss">粘入并格式化剪贴板内容</div></div><div class="rt"><span class="kind">命令</span></div></div>
+              <div class="lc-row"><span class="ico">▤</span><div><div class="tt">清空剪贴板历史</div><div class="ss">危险操作 · 需二次确认</div></div><div class="rt"><span class="kind">命令</span></div></div>
+              <div class="lc-row"><span class="ico">↻</span><div><div class="tt">刷新命令目录</div><div class="ss">重扫插件与应用索引</div></div><div class="rt"><span class="kind">命令</span></div></div>
+              <div class="lc-row"><span class="ico">⚙</span><div><div class="tt">打开系统设置</div><div class="ss">主题 / 快捷键 / 插件管理</div></div><div class="rt"><span class="kind">命令</span></div></div>
+              <div class="lc-row"><span class="ico">◐</span><div><div class="tt">切换深色模式</div><div class="ss">浅色 ↔ 深色 ↔ 跟随系统</div></div><div class="rt"><span class="kind">命令</span></div></div>
+            </div>
+            <div class="lc-status">
+              <span class="mac-kbd"><kbd>↑↓</kbd> 选择 · <kbd>↵</kbd> 执行 · <kbd>Esc</kbd> 关闭（保留启动器输入）</span>
+              <span class="win-kbd"><kbd>↑↓</kbd> 选择 · <kbd>Enter</kbd> 执行 · <kbd>Esc</kbd> 关闭（保留启动器输入）</span>
+              <span class="r">全部命令 · 36</span>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">30</span><span class="nm">命令面板</span><span class="tag tag-new">新增 N3</span><span class="sub">挂 03 / 16 · 复用 03 行模板</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b>
+        <span class="dm">②列表 12px gutter</span>
+        <span class="dm">④ <kbd>Ctrl+K</kbd> 呼出、<kbd>Enter</kbd> 执行文案</span>
+        <span class="dm">③浮层恒 16px</span>
+      </div>
+      <p class="capline"><b>新增 N3</b>：忽略搜索词展示全部命令（搜索空串）；右侧类型标统一为「命令」；标题显示「全部命令 · N」；Esc 关闭面板但保留启动器输入。不新建列表结构。</p>
+    </div>
+  </div>
+</section>
+
+<section class="doc" id="plugins-a">
+  <h2 class="doc">主插件窗 · 网络与连接 <span class="cnt">标题栏 44 / 状态栏 26 / 行高 44·58 · 外框 mac16·win11 8·win10 0</span></h2>
+  <p class="sec-note">三栏屏按 Windows 少 12px 复核：集合树 232→220、导航 232→220、SFTP 332→320。Windows 下标题文字不进入右侧 140px 系统按钮占位区，覆盖 DWM 默认蓝 caption。</p>
+  <div class="figs">
+
+    <!-- 05 API 调试器 -->
+    <div id="s05">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1200px;--dh:740px;--s:0.911">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">⌘ API 调试器</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span class="env-pill" title="点击切换环境 · staging"><i class="dot"></i><span class="env-name">staging</span><span class="env-caret">⌄</span></span><span class="btn-txt" style="font-size:11px" title="生成 cURL / Mock / 文档 / 历史 / 导入">⋯</span></span>
+  </div>
+  <div class="body3" style="grid-template-columns:232px minmax(0,1fr)">
+    <aside class="rail" style="padding:10px 8px">
+      <div class="field" style="height:30px;margin-bottom:6px">⌕ 筛选接口</div>
+      <div style="display:flex;gap:8px;margin-bottom:6px"><span class="btn-txt" style="font-size:11px">＋ 新建接口</span><span class="btn-txt dan" style="font-size:11px">删除</span></div>
+      <div class="ghost" style="font-size:11px;padding:2px 4px">导入 OpenAPI / Postman / cURL</div>
+      <div class="sec-label" style="margin:10px 4px 4px">订单服务 <span style="float:right">4</span></div>
+      <div class="row sel"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/orders</span></div>
+      <div class="row"><span class="pill" style="font-size:11px;color:var(--warn)">POST</span><span class="t mono">/orders</span></div>
+      <div class="row"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/orders/:id</span></div>
+      <div class="row"><span class="pill" style="font-size:11px;color:var(--accent)">PUT</span><span class="t mono">/orders/:id/status</span></div>
+      <div class="sec-label" style="margin:10px 4px 4px">用户中心 <span style="float:right">2</span></div>
+      <div class="row"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/users/me</span></div>
+      <div class="row"><span class="pill" style="font-size:11px;color:var(--accent)">PATCH</span><span class="t mono">/users/me/profile</span></div>
+      <div class="ghost" style="font-size:11px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">6 个接口 · 环境 22 个变量</div>
+    </aside>
+    <div style="display:flex;flex-direction:column;min-width:0">
+      <div style="display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)">
+        <span class="pill ok" style="height:32px;display:flex;align-items:center">GET</span>
+        <div class="field mono" style="flex:1">https://api.staging.shop.com/v1/orders?status=paid&amp;page=1</div>
+        <span class="btn btn-pri">发送</span>
+      </div>
+      <div class="warnbar" style="font-size:11px;margin:6px 14px 0;padding:5px 10px">实际 URL：https://api.staging.shop.com/v1/orders?status=paid&amp;page=1&amp;token=••••</div>
+      <!-- 05 重做：去掉与下方四卡重复的顶部 tab；参数/请求头/请求体/鉴权/变量直接平铺，
+           前置/后置/断言改为轻量按钮行，功能点不丢但入口不重复。 -->
+      <div class="sec-label" style="padding:7px 14px 2px">请求参数 <span class="num" style="margin-left:4px">3</span> <span style="color:var(--ink-3);font-weight:400;letter-spacing:0">· 3 个参数 / 2 个请求头</span></div>
+      <div style="padding:8px 14px">
+        <table class="mini-table"><thead><tr><th style="width:20px"></th><th>键</th><th>值</th><th style="width:60px"></th></tr></thead><tbody>
+          <tr><td>☑</td><td class="k mono">status</td><td class="mono">paid</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+          <tr><td>☑</td><td class="k mono">page</td><td class="mono">1</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+          <tr><td>☐</td><td class="mono" style="color:var(--ink-3)">sort</td><td class="mono" style="color:var(--ink-3)">created_at:desc</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+        </tbody></table>
+        <div class="btn-txt" style="font-size:11px;margin-top:4px">+ 添加参数</div>
+      </div>
+      <div class="quad-cards" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 14px 8px;font-size:11px">
+          <div style="border:1px solid var(--line);border-radius:var(--r-ctl);padding:6px 8px">
+            <div class="sec-label">请求头 · 2</div>
+            <table class="mini-table hdr-table" style="margin-top:4px"><tbody>
+              <tr><td>☑</td><td class="mono" title="Authorization">Auth…</td><td class="mono">Bearer ••••</td></tr>
+              <tr><td>☑</td><td class="mono" title="Content-Type">C-Type</td><td class="mono" title="application/json">json</td></tr>
+            </tbody></table>
+            <div class="btn-txt" style="font-size:11px;margin-top:2px">+ 添加请求头</div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:var(--r-ctl);padding:6px 8px">
+            <div class="sec-label">请求体</div>
+            <div class="field mono" style="height:44px;align-items:flex-start;padding:5px 8px;margin-top:4px;font-size:12px;line-height:17px">{ "status": "paid" }</div>
+            <div class="ghost" style="font-size:11px;margin-top:2px">GET/HEAD 不发请求体</div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:var(--r-ctl);padding:6px 8px">
+            <div class="sec-label">鉴权</div>
+            <div class="segmented" style="margin-top:4px"><span class="active">Bearer</span><span>Basic</span><span>无</span></div>
+            <div class="form-row" style="margin-top:4px"><span class="field mono" style="height:26px;flex:1">••••••••</span></div>
+            <div class="ghost" style="font-size:11px;margin-top:2px">Basic = 用户名 + 密码(masked)</div>
+          </div>
+          <div style="border:1px solid var(--line);border-radius:var(--r-ctl);padding:6px 8px">
+            <div class="sec-label">变量 → 工作区</div>
+            <div class="ghost" style="font-size:11px;margin-top:3px">{{var}} 插值</div>
+            <table class="mini-table" style="margin-top:3px"><tbody>
+              <tr><td class="mono k">token</td><td class="mono">••••</td></tr>
+              <tr><td class="mono k">base_url</td><td class="mono">…/v1</td></tr>
+            </tbody></table>
+            <div class="btn-txt" style="font-size:11px;margin-top:2px">+ 添加变量</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;padding:0 14px 8px;font-size:11px;border-bottom:1px solid var(--line)">
+          <span class="sec-label">脚本与断言</span>
+          <span class="btn-txt" style="font-size:11px">前置脚本</span>
+          <span class="btn-txt" style="font-size:11px">后置脚本</span>
+          <span class="btn-txt" style="font-size:11px">断言</span>
+          <span class="ghost" style="margin-left:auto">Apifox 式 · 可折叠</span>
+        </div>
+        <div class="tabs" style="border-top:1px solid var(--line)"><span class="active">Body</span><span>Headers</span><span>耗时</span><span>测试</span><span>对比</span><span style="margin-left:auto;padding-right:14px">200 OK · <span class="num">142ms</span> · <span class="num">2.4 KB</span> · <span class="btn-txt" style="font-size:11px">格式化 ✓</span> · <span class="btn-txt" style="font-size:11px">存为示例</span> · <span class="btn-txt" style="font-size:11px">对比</span></span></div>
+      <div class="content code" style="padding:10px 14px;min-height:150px">{
+  <span class="k">"data"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"ORD-20481"</span>, <span class="k">"status"</span>: <span class="s">"paid"</span>, <span class="k">"total"</span>: <span class="n">1280.5</span> },
+    { <span class="k">"id"</span>: <span class="s">"ORD-20479"</span>, <span class="k">"status"</span>: <span class="s">"paid"</span>, <span class="k">"total"</span>: <span class="n">646.0</span> }
+  ],
+  <span class="k">"page"</span>: <span class="n">1</span>, <span class="k">"total"</span>: <span class="n">42</span>
+}</div>
+      <div class="ghost" style="font-size:11px;padding:0 14px 6px">Headers：content-type application/json · x-request-id 8f3a… · 耗时：DNS 6ms / TCP 18ms / TLS 42ms / 首字节 76ms</div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span>GET /orders · 200 OK · 自动保存 · <span class="mac-kbd">⌘↵</span><span class="win-kbd">Ctrl+Enter</span> 发送</span><span class="sb-r"><span class="mac-kbd">⌘G</span><span class="win-kbd">Ctrl+G</span> 切环境 · <span class="mac-kbd">⌘B</span><span class="win-kbd">Ctrl+B</span> 格式化 · <span class="mac-kbd">⌘L</span><span class="win-kbd">Ctrl+L</span> 聚焦 URL</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">05</span><span class="nm">API 调试器</span><span class="sub">集合 / 请求 / 响应</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 系统按钮占位（环境切换不进该区）</span><span class="dm">②集合树 <b>232→220</b></span><span class="dm">③外框 <b>8px</b>（Win10 0）</span><span class="dm">④状态栏 <span class="win-kbd">Ctrl+R</span> 等文案</span></div>
+    </div>
+
+<div id="s05a">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1200px;--dh:740px;--s:0.911">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">⌘ API 调试器</span><span class="tb-spacer"></span><span class="tb-right"><span class="env-pill" title="点开环境抽屉 · ⌘⇧E / Ctrl+Shift+E"><i class="dot"></i><span class="env-name">staging</span><span class="env-caret">⌄</span></span><span class="btn-txt" style="font-size:11px">⋯</span></span></div>
+            <div class="body3" style="grid-template-columns:232px minmax(0,1fr) 360px;min-height:300px">
+              <aside class="rail" style="padding:10px 8px"><div class="field" style="height:30px">⌕ 筛选接口</div><div class="sec-label" style="margin:10px 4px 4px">订单服务 4</div><div class="row sel"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/orders</span></div><div class="row"><span class="pill" style="font-size:11px;color:var(--warn)">POST</span><span class="t mono">/orders</span></div><div class="row"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/orders/:id</span></div><div class="sec-label" style="margin:10px 4px 4px">用户中心 2</div><div class="row"><span class="pill ok" style="font-size:11px">GET</span><span class="t mono">/users/me</span></div><div class="ghost" style="font-size:11px;margin-top:10px">6 接口 · 22 变量</div></aside>
+              <div style="padding:14px;display:flex;flex-direction:column"><div style="display:flex;gap:8px"><span class="pill ok" style="height:30px;display:flex;align-items:center">GET</span><div class="field mono" style="flex:1">https://api.staging.shop.com/v1/orders</div><span class="btn btn-pri">发送</span></div><div class="tabs" style="margin-top:10px"><span class="active">参数</span><span>请求头</span><span>鉴权</span><span>变量</span><span>前置</span><span>后置</span><span>断言</span></div><table class="mini-table" style="margin-top:8px"><tbody><tr><td>☑</td><td class="mono">status</td><td class="mono">paid</td></tr><tr><td>☑</td><td class="mono">page</td><td class="mono">1</td></tr></tbody></table><div class="code" style="margin-top:12px;flex:1;background:var(--win-base);border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px">200 OK · 142ms · 2.4 KB
+{ "data": [ … ] }</div></div>
+              <aside style="border-left:1px solid var(--line);background:var(--card);padding:10px 12px;display:flex;flex-direction:column;font-size:11px">
+                <div style="display:flex;align-items:center"><span class="sec-label">环境抽屉 <span class="pill acc" style="margin-left:4px">360px</span></span><span class="btn-txt" style="margin-left:auto;font-size:11px">✕ Esc</span></div>
+                <div class="form-row" style="margin-top:10px"><span class="val" style="flex:1">环境 ▾ staging</span></div>
+                <div class="ghost" style="font-size:11px;margin-top:4px">点环境即切换 + notice，抽屉保持打开</div>
+                <div class="form-row" style="margin-top:10px"><span class="lb" style="width:64px">base_url</span><span class="field mono" style="flex:1;height:26px">…shop.com/v1</span></div>
+                <div class="sec-label" style="margin-top:12px">变量 <span class="num">22</span><span class="btn-txt" style="margin-left:auto;font-size:11px">+ 添加</span></div>
+                <table class="mini-table" style="margin-top:4px"><tbody><tr><td>☑</td><td class="mono">token</td><td class="mono">••••</td></tr><tr><td>☑</td><td class="mono">region</td><td class="mono">cn-east-1</td></tr></tbody></table>
+                <div class="sec-label" style="margin-top:12px">请求头 <span class="num">2</span></div>
+                <table class="mini-table" style="margin-top:4px"><tbody><tr><td>☑</td><td class="mono">Authorization</td><td class="mono">Bearer {{token}}</td></tr></tbody></table>
+                <div style="display:flex;gap:8px;margin-top:auto;padding-top:10px"><span class="btn" style="font-size:11px">重置</span><span class="btn btn-pri" style="font-size:11px">保存</span></div>
+                <div class="ghost" style="font-size:11px;margin-top:6px"><span class="mac-kbd">⌥↵</span><span class="win-kbd">Alt+Enter</span> 展开为 05b 独立窗 · 同一份 qingqi.api.workspace.v2</div>
+              </aside>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>环境 staging · 22 变量 · 自动保存</span><span class="sb-r"><span class="mac-kbd">⌘⇧E</span><span class="win-kbd">Ctrl+Shift+E</span> 开/关抽屉 · <span class="mac-kbd">⌘G</span><span class="win-kbd">Ctrl+G</span> 切换</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05a</span><span class="nm">API 调试器 · 环境抽屉（默认态）</span><span class="tag tag-new">新增 P0</span><span class="sub">主窗右侧 360px · ⌘⇧E 开 / Esc 收</span></figcaption>
+      </figure>
+      <p class="capline">按 08 §7.2 主理人裁定：环境管理默认做成 05 主窗右抽屉（点 pill 或 <span class="mac-kbd">⌘⇧E</span><span class="win-kbd">Ctrl+Shift+E</span>），点环境即切换 + notice，Esc 收起；<span class="mac-kbd">⌥↵</span><span class="win-kbd">Alt+Enter</span> 展开为 05b 独立窗（900×560）承接大批量编辑。两态共用同一份环境数据，只收纳不删除。</p>
+    </div>
+
+
+<div id="s05b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:560px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">⚙ 环境管理</span><span class="tb-spacer"></span>
+              <span class="tb-right"><span class="env-pill"><i class="dot"></i><span class="env-name">staging 已启用</span></span></span>
+            </div>
+            <div class="body3" style="grid-template-columns:240px minmax(0,1fr)">
+              <aside class="rail" style="padding:10px 8px">
+                <div class="sec-label" style="margin:2px 6px 8px">环境列表</div>
+                <div class="row sel"><span style="color:var(--success)">●</span><span class="t">staging</span><span class="m" style="margin-left:auto">当前</span></div>
+                <div class="row"><span style="color:var(--ink-3)">●</span><span class="t">production</span></div>
+                <div class="row"><span style="color:var(--ink-3)">●</span><span class="t">local</span></div>
+                <div class="hr" style="margin:12px 4px"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 4px"><span class="btn" style="font-size:11px;padding:3px 8px">＋ 新建</span><span class="btn" style="font-size:11px;padding:3px 8px">复制</span><span class="btn-txt dan" style="font-size:11px">删除</span></div>
+                <div style="display:flex;gap:6px;padding:8px 4px 0"><span class="btn-txt" style="font-size:11px">导入 JSON</span><span class="btn-txt" style="font-size:11px">导出 JSON</span></div>
+              </aside>
+              <div style="padding:14px 16px;display:flex;flex-direction:column">
+                <div class="form-row"><span class="lb" style="width:92px">环境名</span><span class="field" style="flex:1">staging</span></div>
+                <div class="form-row" style="margin-top:8px"><span class="lb" style="width:92px">base_url</span><span class="field mono" style="flex:1">https://api.staging.shop.com/v1</span></div>
+                <div class="sec-label" style="margin:14px 0 6px">变量 <span class="pill acc" style="margin-left:4px">22 个</span><span class="btn-txt" style="margin-left:auto;font-size:11px">+ 添加变量</span></div>
+                <table class="mini-table"><thead><tr><th style="width:24px"></th><th>键</th><th>值</th><th style="width:56px"></th></tr></thead><tbody>
+                  <tr><td>☑</td><td class="mono k">base_url</td><td class="mono">https://api.staging.shop.com/v1</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☑</td><td class="mono k">token</td><td class="mono">••••••••••</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☐</td><td class="mono k" style="color:var(--ink-3)">page</td><td class="mono" style="color:var(--ink-3)">1</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☑</td><td class="mono k">page_size</td><td class="mono">20</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☑</td><td class="mono k">region</td><td class="mono">cn-east-1</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☑</td><td class="mono k">locale</td><td class="mono">zh-CN</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                </tbody></table>
+                <div class="sec-label" style="margin:14px 0 6px">请求头 <span class="btn-txt" style="margin-left:auto;font-size:11px">+ 添加请求头</span></div>
+                <table class="mini-table"><thead><tr><th style="width:24px"></th><th>键</th><th>值</th><th style="width:56px"></th></tr></thead><tbody>
+                  <tr><td>☑</td><td class="mono k">Authorization</td><td class="mono">Bearer {{token}}</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                  <tr><td>☑</td><td class="mono k">X-Region</td><td class="mono">{{region}}</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr>
+                </tbody></table>
+                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:auto;padding-top:12px"><span class="btn">重置</span><span class="btn btn-pri">保存环境</span></div>
+              </div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>● 已切换到 staging · 22 个变量</span><span class="sb-r">保存于 14:32 · <span class="mac-kbd">⌘S</span><span class="win-kbd">Ctrl+S</span> 保存</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05b</span><span class="nm">API 调试器 · 环境管理</span><span class="tag tag-new">新增 P1-1</span><span class="sub">⌥↵ 展开态 · 大批量编辑（默认用 05a 抽屉）</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">②编辑区 12px gutter</span><span class="dm">④<kbd>⌘S</kbd>→<b>Ctrl+S</b></span></div>
+      <p class="capline">按 05 §2.2 线框：点 05 标题栏环境 pill → 打开独立插件窗（实底）。左栏新建/复制/删除/导入导出；右栏环境名 + base_url + 变量表（☑ 启用）+ 请求头表；保存/重置带 notice。关闭回到 05，pill 与状态栏同步。<b>只收纳不删除</b>：原「变量」编辑 tab 仍保留。</p>
+    </div>
+
+<div id="s05c">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:680px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">API 调试器 · 前置 / 后置 / 断言</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">⌘1–4 切面板</span></div>
+            <div class="tabs"><span class="active">前置脚本</span><span>后置脚本</span><span>可视化断言</span><span>运行结果</span><span style="margin-left:auto">脚本执行敬请期待</span></div>
+            <div class="body3" style="grid-template-columns:minmax(0,1fr) 320px;min-height:320px">
+              <div style="padding:10px 14px"><div class="code" style="min-height:260px;background:var(--win-base);border:1px solid var(--line);border-radius:var(--r-ctl);padding:10px"><span class="c">// pre-request · 每次发送前执行</span>
+<span class="k">pm</span>.environment.set(<span class="s">"ts"</span>, Date.now());
+<span class="k">pm</span>.request.headers.set(<span class="s">"X-Trace"</span>, <span class="k">pm</span>.environment.get(<span class="s">"token"</span>));</div></div>
+              <div style="padding:10px 14px;border-left:1px solid var(--line)"><div class="sec-label">可视化断言 · 免代码</div><table class="mini-table" style="margin-top:6px"><tbody><tr><td>☑</td><td>状态码 = 200</td><td style="color:var(--success)">通过</td></tr><tr><td>☑</td><td>响应时间 &lt; 1000ms</td><td style="color:var(--success)">通过</td></tr><tr><td>☑</td><td>JSON data.length &gt; 0</td><td style="color:var(--danger)">失败</td></tr></tbody></table><div class="btn-txt" style="font-size:11px;margin-top:6px">+ 添加断言</div><div class="ghost" style="font-size:11px;margin-top:8px">运行结果：2 通过 / 1 失败 · 本地执行</div></div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>断言 3 条 · 2 通过 / 1 失败</span><span class="sb-r">◇ 先画·代码待补 · 未接引擎前标「敬请期待」</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05c</span><span class="nm">API · 脚本断言</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">前置/后置脚本 + 可视化断言 + 运行结果</span></figcaption>
+      </figure>
+    </div>
+
+<div id="s05d">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:800px;--dh:520px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">API · Mock 规则</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">Esc 关闭</span></div>
+            <div style="padding:12px 16px"><div class="sec-label">Mock 规则 · 命中即返回，不发网络请求</div><table class="mini-table" style="margin-top:6px"><thead><tr><th style="width:52px">启用</th><th>方法</th><th>URL 匹配</th><th>状态码</th><th style="width:70px">操作</th></tr></thead><tbody><tr><td>☑</td><td class="k">GET</td><td class="mono">*/orders</td><td class="k" style="color:var(--success)">200</td><td><span class="btn-txt" style="font-size:11px">编辑</span></td></tr><tr><td>☑</td><td class="k">POST</td><td class="mono">*/orders</td><td class="k" style="color:var(--warn)">201</td><td><span class="btn-txt" style="font-size:11px">编辑</span></td></tr><tr><td>☐</td><td class="k">GET</td><td class="mono">*/orders/:id</td><td class="k" style="color:var(--danger)">404</td><td><span class="btn-txt" style="font-size:11px">编辑</span></td></tr></tbody></table><div class="btn-txt" style="font-size:11px;margin-top:6px">+ 新建 Mock</div><div class="hr" style="margin:14px 0"></div><div class="sec-label">Preview · 响应体</div><div class="code" style="margin-top:6px;background:var(--win-base);border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px">{ "data": [], "total": 0 }</div><div class="ghost" style="font-size:11px;margin-top:8px"><span class="tag tag-new">◇ 先画·代码待补</span> · Mock 仅本次调试生效</div></div>
+            <div class="statusbar"><span><span class="dot"></span>3 条规则 · 2 启用</span><span class="sb-r"><span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span> 直达</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05d</span><span class="nm">API · Mock</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">800×520 · 规则表 + 响应体预览</span></figcaption>
+      </figure>
+    </div>
+
+
+    <div id="s05e">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:560px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">API · 响应对比</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">Esc 关闭</span></div>
+            <div style="padding:12px 16px"><div class="form-row"><span class="lb" style="width:100px">基准快照</span><span class="field mono" style="flex:1">2026-11-02 14:32 · 200 OK</span><span class="btn-txt" style="font-size:11px">存为基准</span></div><div class="form-row" style="margin-top:8px"><span class="lb" style="width:100px">当前响应</span><span class="field mono" style="flex:1">2026-11-04 10:41 · 200 OK</span></div><div class="hr" style="margin:14px 0"></div><div class="sec-label">Diff · 差异 3 处</div><table class="mini-table" style="margin-top:6px"><thead><tr><th>路径</th><th>基准</th><th>当前</th><th>状态</th></tr></thead><tbody><tr><td class="mono">data[0].status</td><td class="mono">paid</td><td class="mono">shipped</td><td style="color:var(--warn)">已变更</td></tr><tr><td class="mono">data[0].total</td><td class="mono">1280.5</td><td class="mono">1280.5</td><td style="color:var(--success)">一致</td></tr><tr><td class="mono">total</td><td class="mono">42</td><td class="mono">43</td><td style="color:var(--warn)">已变更</td></tr></tbody></table><div class="ghost" style="font-size:11px;margin-top:8px"><span class="tag tag-new">◇ 先画·代码待补</span> · 本地快照对比</div></div>
+            <div class="statusbar"><span><span class="dot"></span>3 处差异 · 2 变更 1 一致</span><span class="sb-r"><span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span> 直达</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05e</span><span class="nm">API · 响应对比</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">900×560 · 基准快照 vs 当前响应 diff</span></figcaption>
+      </figure>
+    </div>
+
+
+    <div id="s05f">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:520px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">API · 请求历史</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">清空历史</span></div>
+            <div style="padding:12px 16px"><div class="sec-label">本地历史 · 最近 50 条</div><table class="mini-table" style="margin-top:6px"><thead><tr><th>时间</th><th>方法</th><th>URL</th><th>状态</th><th>耗时</th></tr></thead><tbody><tr><td class="mono">11-04 10:41</td><td class="k" style="color:var(--success)">GET</td><td class="mono">/v1/orders</td><td class="k" style="color:var(--success)">200</td><td>142 ms</td></tr><tr><td class="mono">11-04 10:38</td><td class="k" style="color:var(--warn)">POST</td><td class="mono">/v1/orders</td><td class="k" style="color:var(--success)">201</td><td>186 ms</td></tr><tr><td class="mono">11-04 09:12</td><td class="k" style="color:var(--success)">GET</td><td class="mono">/v1/users/me</td><td class="k" style="color:var(--danger)">401</td><td>92 ms</td></tr><tr><td class="mono">11-03 22:04</td><td class="k" style="color:var(--danger)">DELETE</td><td class="mono">/v1/orders/99</td><td class="k" style="color:var(--success)">204</td><td>64 ms</td></tr></tbody></table><div class="ghost" style="font-size:11px;margin-top:8px">单击回灌到请求编辑区 · <span class="tag tag-new">◇ 先画·代码待补</span> · 本地保存</div></div>
+            <div class="statusbar"><span><span class="dot"></span>50 条历史 · 本地保存</span><span class="sb-r"><span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span> 直达</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05f</span><span class="nm">API · 请求历史</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">820×520 · 本地历史，可回灌</span></figcaption>
+      </figure>
+    </div>
+
+
+    <div id="s05g">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:700px;--dh:480px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">生成 / 复制 cURL</span><span style="margin-left:auto" class="ghost">Esc 关闭</span></div>
+            <div class="pop-body" style="gap:10px"><div class="sec-label">当前请求 → cURL</div><div class="field mono" style="height:120px;align-items:flex-start;padding:8px 10px;font-size:12px;line-height:17px">curl -X POST 'https://api.staging.shop.com/v1/orders' \<br>&nbsp;&nbsp;-H 'Authorization: Bearer {{token}}'<br>&nbsp;&nbsp;-H 'Content-Type: application/json'<br>&nbsp;&nbsp;-d '{"status":"paid"}'</div><div class="ghost" style="font-size:11px">变量以 {{var}} 保留，可切换「展开变量」复制</div><div class="form-row"><span class="val" style="flex:1">展开变量</span><span class="switch"></span></div><div class="ghost" style="font-size:11px"><span class="tag tag-new">◇ 先画·代码待补</span></div></div>
+            <div class="pop-foot"><span class="btn">复制</span><span class="btn btn-pri">写入剪贴板并关闭</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">05g</span><span class="nm">API · 生成 / 复制 cURL</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">700×480 · 保留/展开变量</span></figcaption>
+      </figure>
+    </div>
+
+
+
+
+    <!-- 06 HTTP 抓包 -->
+    <div id="s06">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1200px;--dh:800px;--s:0.911">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">⌁ HTTP 抓包</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span style="font-size:11px;color:var(--danger)">● 录制中 · <span class="num">218</span></span><span class="field mono" style="height:26px;width:132px">127.0.0.1:8899</span><span class="btn-txt" style="font-size:11px">复制地址</span></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:11px;flex-wrap:wrap">
+    <span class="btn btn-pri" style="padding:3px 10px;font-size:11px">■ 停止</span><span class="switch on"></span><span>系统代理已开启</span>
+    <span class="pill dan" style="font-size:11px">HTTPS 仅记录隧道 · 不解密</span>
+    <span class="btn" style="padding:3px 9px;font-size:11px" title="⌘⇧B / Ctrl+Shift+B">断点 0</span>
+    <span class="btn" style="padding:3px 9px;font-size:11px">重写 2 条</span>
+    <span class="btn" style="padding:3px 9px;font-size:11px" title="⌘⇧T / Ctrl+Shift+T">弱网 4G</span>
+    <span class="win-only btn" style="padding:3px 9px;font-size:11px">⋯ 更多</span>
+    <span style="margin-left:auto;color:var(--accent)">导出 HAR</span><span class="btn-txt dan" style="font-size:11px">清空</span>
+  </div>
+  <div class="warnbar" style="font-size:11px;padding:6px 14px;border-radius:0;border-width:1px 0 0">代理自动配置失败 → 手动指引：<b>系统设置 › 网络 › 代理</b>（输入端口 <span class="mono">8899</span>）· <span class="btn-txt" style="font-size:11px">打开 06b 代理设置</span></div>
+  <div style="padding:8px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)">
+    <span class="segmented"><span class="active">全部 218</span><span>XHR 86</span><span>文档 42</span><span>媒体 31</span><span>错误 9</span></span>
+    <span class="ghost" style="font-size:11px">⌄ 可折叠代理条</span>
+    <div class="field" style="margin-left:auto;height:28px;width:150px">⌕ Host / 路径过滤</div><span class="btn-txt" style="font-size:11px">清空</span>
+  </div>
+  <div class="body3" style="grid-template-columns:minmax(0,64fr) minmax(0,36fr);min-height:300px">
+    <div style="display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)">
+      <div style="flex:1;min-height:0;overflow:auto">
+        <table class="mini-table"><thead><tr><th>#</th><th>方法</th><th>域名</th><th>路径</th><th>状态</th><th>大小</th><th>耗时</th></tr></thead><tbody>
+          <tr><td class="mono">1</td><td class="k" style="color:var(--success)">GET</td><td class="mono">api.shop.com</td><td class="mono k">/v1/orders</td><td class="k" style="color:var(--success)">200</td><td>2.4 KB</td><td class="num">142 ms</td></tr>
+          <tr><td class="mono">2</td><td class="k" style="color:var(--warn)">POST</td><td class="mono">api.shop.com</td><td class="mono k">/v1/cart/items</td><td class="k" style="color:var(--success)">201</td><td>1.1 KB</td><td class="num">86 ms</td></tr>
+          <tr style="background:var(--tint)"><td class="mono">3</td><td class="k" style="color:var(--success)">GET</td><td class="mono">cdn.shop.com</td><td class="mono k">/img/hero@2x.webp</td><td class="k" style="color:var(--success)">200</td><td>386 KB</td><td class="num">312 ms</td></tr>
+          <tr><td class="mono">4</td><td class="k" style="color:var(--warn)">POST</td><td class="mono">api.shop.com</td><td class="mono k">/v1/auth/refresh</td><td class="k" style="color:var(--danger)">ERR 401</td><td>0.3 KB</td><td class="num">1,204 ms</td></tr>
+          <tr><td class="mono">5</td><td class="k" style="color:var(--success)">GET</td><td class="mono">api.shop.com</td><td class="mono k">/v1/users/me</td><td class="k" style="color:var(--success)">200</td><td>1.8 KB</td><td class="num">64 ms</td></tr>
+          <tr><td class="mono">6</td><td class="k" style="color:var(--accent)">DELETE</td><td class="mono">api.shop.com</td><td class="mono k">/v1/cart/items/7</td><td class="k" style="color:var(--success)">204</td><td>0 B</td><td class="num">48 ms</td></tr>
+          <tr><td class="mono">7</td><td class="k" style="color:var(--success)">GET</td><td class="mono">ws.shop.com</td><td class="mono k">/socket.io/?EIO=4</td><td class="k" style="color:var(--success)">101</td><td>—</td><td class="num">2,180 ms</td></tr>
+          <tr><td class="mono">8</td><td class="k" style="color:var(--warn)">POST</td><td class="mono">api.shop.com</td><td class="mono k">/v1/auth/login</td><td class="k" style="color:var(--success)">200</td><td>2.6 KB</td><td class="num">236 ms</td></tr>
+          <tr style="background:var(--danger-bg)"><td class="mono">9</td><td class="k" style="color:var(--success)">GET</td><td class="mono">api.shop.com</td><td class="mono k">/v1/inventory/sync</td><td class="k" style="color:var(--danger)">500</td><td>0.4 KB</td><td class="num">1,860 ms</td></tr>
+          <tr><td class="mono">10</td><td class="k" style="color:var(--success)">GET</td><td class="mono">cdn.shop.com</td><td class="mono k">/static/app.css</td><td class="k" style="color:var(--success)">200</td><td>148 KB</td><td class="num">28 ms</td></tr>
+        </tbody></table>
+        <div class="ghost" style="font-size:11px;padding:10px 12px">空态：点「启动代理」并把系统代理指向 <span class="mono">127.0.0.1:8899</span></div>
+      </div>
+      <div style="height:28px;min-height:28px;display:flex;align-items:center;padding:0 12px;border-top:1px solid var(--line);font-size:11px;color:var(--ink-3)">显示 <span class="num" style="margin:0 3px">10</span> / <span class="num" style="margin:0 3px">218</span> 条 · 最多保留 1000 条 · 平均耗时 <span class="num">286 ms</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;min-width:0;padding:8px 10px">
+      <div class="tabs" style="padding:0;height:28px;font-size:11px;gap:10px;flex:none"><span class="active">请求</span><span>响应</span><span>Headers</span><span>构造</span><span style="margin-left:auto">⌄ 树状/列表</span></div>
+      <div style="margin-top:8px;font-size:11px;color:var(--ink-3)">概览</div>
+      <table class="mini-table" style="margin-top:4px"><tbody>
+        <tr><td>SCHEME</td><td class="mono k">HTTPS</td></tr><tr><td>METHOD</td><td class="mono k">GET</td></tr>
+        <tr><td>HOST</td><td class="mono k">api.shop.com</td></tr><tr><td>TLS</td><td class="mono k">1.3 · 仅隧道</td></tr>
+      </tbody></table>
+      <div class="sec-label" style="margin-top:10px">Raw 原文 <span class="btn-txt" style="font-size:11px;margin-left:4px">解码</span><span class="btn-txt" style="font-size:11px;margin-left:4px">Preview</span></div>
+      <div class="code" style="flex:1;min-height:100px;background:var(--win-base);border:1px solid var(--line);border-radius:var(--r-ctl);padding:6px 8px;margin-top:4px;overflow:auto">GET /v1/orders?status=paid HTTP/1.1
+Host: api.shop.com
+Authorization: Bearer ••••
+Accept: application/json
+User-Agent: Qingqi/0.9.2</div>
+      <div style="display:flex;gap:8px;margin-top:8px"><span class="btn-txt" style="font-size:11px">⌘⇧C 复制 cURL ✓</span><span class="btn-txt" style="font-size:11px" title="R">重放</span><span class="btn-txt" style="font-size:11px">存为示例</span></div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">空态：选择一条请求查看详情</div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span>代理运行中 · <span class="num">218</span>/<span class="num">218</span> · 最多 1000 条</span><span class="sb-r"><span class="mac-kbd">⌥P</span><span class="win-kbd">Alt+P</span> 代理 · <span class="mac-kbd">⌘F</span><span class="win-kbd">Ctrl+F</span> 过滤 · <span class="mac-kbd">R</span> 重放 · <span class="mac-kbd">⇧R</span><span class="win-kbd">Shift+R</span> 高级重放 · <span class="mac-kbd">⌘⇧C</span><span class="win-kbd">Ctrl+Shift+C</span> 复制 cURL · <span class="mac-kbd">⌘⇧B</span><span class="win-kbd">Ctrl+Shift+B</span> 断点 · <span class="mac-kbd">⌘⇧T</span><span class="win-kbd">Ctrl+Shift+T</span> 弱网</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">06</span><span class="nm">HTTP 抓包</span><span class="sub">代理 · 断点 · 重写 · 弱网</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">②列表 12px gutter · 详情栏 −12px</span><span class="dm">③外框 8/0</span><span class="dm">④Control Bar 按钮过多 → <b>⋯ 溢出收纳</b>（只收纳不删除）</span></div>
+    </div>
+
+<div id="s06b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:440px;--dh:580px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">代理设置</span><span style="margin-left:auto" class="ghost">Esc 关闭 · ⌘K 直达</span></div>
+            <div class="pop-body" style="gap:0;padding-top:8px;padding-bottom:8px">
+              <div style="padding:8px 0"><div class="sec-label">端口 · 1024–65535</div><div class="field mono" style="margin-top:6px">8899</div><div class="ghost" style="font-size:11px;margin-top:4px" role="alert">自动配置失败 → 手动：系统设置 › 网络 › 代理（HTTP/HTTPS 填 127.0.0.1:8899）</div></div>
+              <div class="hr"></div>
+              <div style="padding:8px 0"><div class="sec-label">系统代理</div><div class="form-row" style="margin-top:6px"><span class="val" style="flex:1">启动时自动设置</span><span class="switch on"></span></div></div>
+              <div class="hr"></div>
+              <div style="padding:8px 0"><div class="sec-label">捕获模式</div><div class="segmented" style="margin-top:6px"><span class="active">系统代理</span><span>浏览器沙箱</span><span>终端</span></div><div class="ghost" style="font-size:11px;margin-top:4px">浏览器沙箱不改系统代理</div></div>
+              <div class="hr"></div>
+              <div style="padding:8px 0"><div class="sec-label">HTTPS 解密 · 证书</div><div class="pill dan" style="margin-top:6px;font-size:11px">HTTPS 仅记录隧道，不解密</div><div class="ghost" style="font-size:11px;margin-top:4px">根证书状态：未安装 <span class="btn-txt" style="font-size:11px">安装指引</span></div></div>
+              <div class="hr"></div>
+              <div style="padding:8px 0"><div class="sec-label">白名单 host:port</div><table class="mini-table" style="margin-top:6px"><tbody><tr><td class="mono">api.shop.com:443</td><td><span class="btn-txt dan" style="font-size:11px">移除</span></td></tr></tbody></table><div class="btn-txt" style="font-size:11px;margin-top:4px">+ 添加</div></div>
+              <div class="hr"></div>
+              <div style="padding:8px 0"><div class="ghost" style="font-size:11px">本地保存 · 仅本机生效</div></div>
+            </div>
+            <div class="pop-foot"><span class="ghost" style="font-size:11px;margin-right:auto"><span class="tag tag-new">◇ 先画·代码待补</span></span><span class="btn">取消</span><span class="btn btn-pri">保存设置</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">06b</span><span class="nm">抓包 · 代理设置</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">440×560 · 端口/系统代理/证书/捕获模式/白名单</span></figcaption>
+      </figure>
+      <p class="capline">按 07 §2.2 / §4.2 C33：端口、系统代理、证书状态、捕获模式、HTTPS 白名单与失败手动指引统一收纳落盘；<b>单人本地生效</b>，全本地单机，无协同项。</p>
+    </div>
+
+
+    <div id="s06c">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:680px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">规则层 · 断点 / 重写 / Mock / 弱网</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">Esc 关闭</span></div>
+            <div class="tabs"><span class="active">断点</span><span>重写</span><span>Map Local</span><span>Map Remote</span><span>弱网</span><span>重放</span><span style="margin-left:auto"><span class="mac-kbd">⌘⇧B</span><span class="win-kbd">Ctrl+Shift+B</span> 断点 · <span class="mac-kbd">⌘⇧T</span><span class="win-kbd">Ctrl+Shift+T</span> 弱网</span></div>
+            <div style="padding:12px 16px">
+              <div class="sec-label">断点规则 · 请求前 / 响应后</div>
+              <table class="mini-table" style="margin-top:6px"><thead><tr><th style="width:52px">启用</th><th>阶段</th><th>匹配 URL</th><th>命中态</th><th style="width:110px">操作</th></tr></thead><tbody>
+                <tr><td>☑</td><td class="k">请求前</td><td class="mono">*/v1/orders</td><td><span class="pill dan">已命中 2 次</span></td><td><span class="btn-txt" style="font-size:11px">Execute/Abort</span></td></tr>
+                <tr><td>☑</td><td class="k">响应后</td><td class="mono">*/v1/auth/*</td><td><span class="pill" style="font-size:11px">待命中</span></td><td><span class="btn-txt" style="font-size:11px">编辑</span></td></tr>
+              </tbody></table>
+              <div class="btn-txt" style="font-size:11px;margin-top:6px">+ 添加断点</div>
+              <div class="hr" style="margin:14px 0"></div>
+              <div class="sec-label">弱网预设</div>
+              <div class="segmented" style="margin-top:6px"><span>2G</span><span>3G</span><span class="active">4G</span><span>自定义</span></div>
+              <div class="ghost" style="font-size:11px;margin-top:4px">带宽 4 Mbps · 延迟 40 ms · 丢包 0% · 可只对选定 host 生效</div>
+              <div class="hr" style="margin:14px 0"></div>
+              <div class="sec-label">重放 · Repeat Advanced</div>
+              <div class="form-row" style="margin-top:6px"><span class="field" style="width:80px;height:28px">次数 10</span><span class="field" style="width:100px;height:28px">延迟 500 ms</span><span class="btn btn-pri" style="font-size:11px">开始重放 <span class="mac-kbd">⇧R</span><span class="win-kbd">Shift+R</span></span></div>
+              <div class="ghost" style="font-size:11px;margin-top:8px">◇ 先画·代码待补 · 规则仅本机生效</div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>2 条断点 · 1 条重写 · 弱网 4G</span><span class="sb-r"><span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span> 直达规则 · Esc 逐层退</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">06c</span><span class="nm">抓包 · 规则层</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">断点 / 重写 / Map Local / Map Remote / 弱网 / 重放</span></figcaption>
+      </figure>
+    </div>
+
+
+    <!-- 24 抓包树 调整稿 -->
+    <div id="s24">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:520px;--dh:680px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">抓包树 · 请求列表</span><span class="tb-spacer"></span>
+              <span class="segmented"><span class="active">树状</span><span>列表</span></span>
+            </div>
+            <div style="padding:10px 14px;display:flex;gap:10px;border-bottom:1px solid var(--line)">
+              <div class="field" style="width:280px">域名 / 路径 / 状态码</div>
+              <span class="segmented"><span class="active">全部</span></span>
+            </div>
+            <div style="padding:6px 0;min-height:340px">
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:12px;background:var(--rail)"><span>⌄</span><b>api.example.com</b><span class="num" style="color:var(--ink-3)">12</span></div>
+              <div style="border-left:1px solid var(--line-strong);margin-left:24px">
+                <table class="mini-table"><tbody>
+                  <tr><td style="color:var(--success);width:52px">GET</td><td class="mono k">/v1/orders</td><td style="color:var(--success)">200</td><td style="text-align:right">42 ms</td></tr>
+                  <tr><td style="color:var(--warn)">POST</td><td class="mono k">/v1/orders</td><td style="color:var(--success)">201</td><td style="text-align:right">118 ms</td></tr>
+                  <tr><td style="color:var(--success)">GET</td><td class="mono k">/v1/orders/1024</td><td style="color:var(--danger)">404</td><td style="text-align:right">31 ms</td></tr>
+                </tbody></table>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:12px;background:var(--rail)"><span>⌄</span><b>cdn.example.com</b><span class="num" style="color:var(--ink-3)">8</span></div>
+              <div style="border-left:1px solid var(--line-strong);margin-left:24px">
+                <table class="mini-table"><tbody>
+                  <tr><td style="color:var(--success);width:52px">GET</td><td class="mono k">/static/app.css</td><td style="color:var(--success)">200</td><td style="text-align:right">12 ms</td></tr>
+                  <tr><td style="color:var(--success)">GET</td><td class="mono k">/static/vendor.js</td><td style="color:var(--success)">200</td><td style="text-align:right">86 ms</td></tr>
+                </tbody></table>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:12px;color:var(--ink-2)"><span>›</span>auth.example.com <span class="num" style="color:var(--ink-3)">3</span><span style="margin-left:auto;font-size:11px;color:var(--ink-3)">已折叠 · 点击展开</span></div>
+              <div style="display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:12px;color:var(--ink-2)"><span>›</span>img.example.com <span class="num" style="color:var(--ink-3)">5</span></div>
+              <div style="display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:12px;color:var(--ink-2)"><span>›</span>ws.example.com <span class="num" style="color:var(--ink-3)">2</span></div>
+              <div style="display:flex;align-items:center;gap:8px;padding:9px 16px;font-size:12px;color:var(--ink-2)"><span>›</span>localhost:3000 <span class="num" style="color:var(--ink-3)">6</span></div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span><span class="num">6</span> 个域名 · <span class="num">36</span> 条请求</span><span class="sb-r">按域名聚合</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">24</span><span class="nm">抓包 · 树状视图（06 切换态）</span><span class="tag tag-adj">调整 · 补实现</span><span class="sub">按域名聚合 · 树形/列表切换</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">②树列表 12px gutter</span><span class="dm">③外框 8/0</span><span class="dm">④状态栏文案双平台</span></div>
+      <p class="capline"><b>调整（P05-10）</b>：当前平铺列表 → 按域名聚合；组头 = 折叠符 + 域名 + 计数，子行缩进 + 左侧细引导线；右上角「树状 / 列表」切换。软件缺口（稿有软件无），需在 http-capture view 补聚合视图。</p>
+    </div>
+
+    <!-- 07 远程管理 -->
+    <div id="s07">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1200px;--dh:820px;--s:0.911">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">▣ 远程管理</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span class="btn-txt" style="font-size:11px" aria-label="新建连接">＋ 新建连接</span><span style="font-size:11px;color:var(--success)">● prod-web-01 已连接</span><span class="field" style="height:24px;width:110px">协议 SSH ▾</span></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);font-size:11px">
+    <span class="btn" style="padding:3px 10px;font-size:11px">连接</span><span class="btn" style="padding:3px 10px;font-size:11px">断开</span>
+    <div class="field" style="width:180px;height:26px">⌕ 会话 / 分组</div><span class="pill" style="font-size:11px">全部 ▾</span>
+    <span style="margin-left:auto;color:var(--ink-3)">⌘K 跳会话 · <span class="mac-kbd">⌘L</span><span class="win-kbd">Ctrl+L</span> 清屏</span>
+  </div>
+  <div class="body3" style="grid-template-columns:220px minmax(0,1fr) 320px;min-height:290px">
+    <aside class="rail" style="padding:8px 6px">
+      <div class="sec-label" style="margin:4px 6px">生产环境 <span class="num">3</span></div>
+      <div class="row sel" style="display:block;padding:6px 8px"><div style="display:flex"><span style="color:var(--success)">●</span><span class="t">prod-web-01</span><span class="pill ok" style="margin-left:auto;font-size:11px">SSH</span></div><div class="m">已连接 · 24 ms</div></div>
+      <div class="row" style="display:block;padding:6px 8px"><div style="display:flex"><span style="color:var(--danger)">●</span><span class="t">prod-db-01</span><span class="pill dan" style="margin-left:auto;font-size:11px">SSH</span></div><div class="m" style="color:var(--danger)">失败 · 认证超时（可展开）</div></div>
+      <div class="row" style="display:block;padding:6px 8px"><div style="display:flex"><span style="color:var(--warn)">●</span><span class="t">assets-ftp</span><span class="pill" style="margin-left:auto;font-size:11px">FTP</span></div><div class="m">连接中</div></div>
+      <div class="sec-label" style="margin:10px 6px 4px">测试环境 <span class="num">2</span></div>
+      <div class="row"><span style="color:var(--ink-3)">●</span><span class="t">staging-web</span></div>
+      <div class="row"><span style="color:var(--ink-3)">●</span><span class="t">local shell</span></div>
+      <div class="hr" style="margin:8px 4px"></div>
+      <div style="display:flex;gap:6px;padding:0 4px"><span class="btn-txt" style="font-size:11px">＋ 新建</span><span class="btn-txt" style="font-size:11px">⋯ 管理密钥</span></div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">空态：新建连接后双击即连</div>
+    </aside>
+    <div style="display:flex;flex-direction:column;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px"><span class="pill ok" style="font-size:11px">prod-web-01</span><span class="btn-txt" style="font-size:11px">多执行</span><span class="btn-txt" style="font-size:11px">清屏</span><span class="btn-txt" style="font-size:11px">重连</span><span style="margin-left:auto;color:var(--accent)">cd /var/www → 文件栏已联动</span></div>
+      <div class="code" style="flex:1;min-height:200px;background:var(--win-base);padding:10px 12px">Last login: Tue Nov 4 09:12:04 on ttys002
+deploy@prod-web-01:~$ <span class="k">cd /var/www</span>
+deploy@prod-web-01:/var/www$ <span class="k">uptime</span>
+ 10:41:22 up 18 days, 3:07, 2 users, load average: 0.42
+deploy@prod-web-01:/var/www$ <span class="k">systemctl status nginx</span>
+● nginx.service - A high performance web server
+     Active: active (running)
+<span class="s">[cd 联动] 右文件栏 → /var/www</span>
+deploy@prod-web-01:/var/www$ ▮</div>
+      <div style="display:flex;gap:8px;padding:6px 10px;border-top:1px solid var(--line)"><span class="field mono" style="flex:1;height:28px">输入命令…</span><span class="btn btn-pri" style="font-size:11px">执行</span><span class="btn" style="font-size:11px">片段</span></div>
+    </div>
+    <div style="border-left:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;min-width:0">
+      <div class="segmented" style="flex:none"><span class="active">SSH-SFTP</span><span>FTP</span><span>FTPS</span></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><div class="field mono" style="flex:1;height:26px">/var/www</div><span class="btn-txt" style="font-size:11px">刷新</span></div>
+      <table class="mini-table fixed" style="margin-top:6px"><tbody>
+        <tr><td>drwx</td><td>logs/</td><td></td></tr><tr><td>drwx</td><td>releases/</td><td></td></tr>
+        <tr><td>-rw</td><td>config.yml</td><td>1.2 KB</td></tr><tr><td>-rw</td><td>deploy.sh</td><td>408 B</td></tr>
+        <tr style="background:var(--tint)"><td>★</td><td>app-v0.9.2.tgz</td><td>62%</td></tr><tr><td>-rw</td><td>.env</td><td>512 B</td></tr>
+      </tbody></table>
+      <div class="progress"><i style="width:62%"></i></div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">传输队列 <span class="num">2</span> · <span class="num">1</span> 进行中 · 断点续传</div>
+      <div style="display:flex;gap:6px;margin-top:6px"><span class="btn-txt" style="font-size:11px">上传</span><span class="btn-txt" style="font-size:11px">下载</span><span class="btn-txt" style="font-size:11px">新建目录</span></div>
+      <div class="warnbar" style="font-size:11px;margin-top:8px">FTP / FTPS 需要引擎支持（敬请期待）· SSH-SFTP 为主路径</div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">空态：连接后点刷新，或输入路径回车</div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span><span class="num">5</span> 连接 · <span class="num">2</span> 已连接 · SFTP 同隧道</span><span class="sb-r"><span class="mac-kbd">⌘T</span><span class="win-kbd">Ctrl+T</span> 新建 · <span class="mac-kbd">⌘J</span><span class="win-kbd">Ctrl+J</span> 跳会话 · <span class="mac-kbd">⌘⇧↵</span><span class="win-kbd">Ctrl+Shift+Enter</span> 多执行 · <span class="mac-kbd">⌘L</span><span class="win-kbd">Ctrl+L</span> 清屏</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">07</span><span class="nm">远程管理</span><span class="sub">1200×820 · 无连接 tab、无双栏模式 · 会话树 + 终端 + 文件栏一体</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">②SFTP <b>332→320</b></span><span class="dm">③外框 8/0</span><span class="dm">④<kbd>⌘O</kbd>→<b>Ctrl+O</b></span></div>
+    </div>
+
+<!-- 07a Commander 双栏卡已删除：按用户要求远程管理不做双栏模式，保留 07 三栏一体（会话树+终端+文件栏）。 -->
+
+<div id="s08">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1100px;--dh:720px;--s:0.99">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">▤ 剪贴板</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">设置</span>
+            </div>
+            <div style="padding:10px 14px;display:flex;gap:8px;border-bottom:1px solid var(--line);font-size:11px;align-items:center">
+              <span style="color:var(--ink);font-weight:600">全部 <span class="num">248</span></span>
+              <span class="ghost">文本 <span class="num">186</span></span><span class="ghost">图片 <span class="num">34</span></span><span class="ghost">链接 <span class="num">28</span></span><span class="ghost">文件 <span class="num">6</span></span><span class="ghost">代码 <span class="num">12</span></span><span class="ghost">置顶 <span class="num">5</span></span>
+              <div class="field" style="margin-left:auto;height:28px;width:170px">⌕ 搜索历史内容</div>
+            </div>
+            <div class="body3" style="grid-template-columns:340px minmax(0,1fr);min-height:290px">
+              <div style="border-right:1px solid var(--line);padding:6px 0">
+                <div class="row sel" style="display:block;padding:8px 12px"><div class="t" style="font-size:12px">订单 ORD-20481 已发货，预计 11 月 6 日送达…</div><div class="m" style="margin-top:3px">文本 · 刚刚 · 已置顶</div></div>
+                <div class="row" style="display:block;padding:8px 12px"><div class="t mono" style="font-size:12px">https://github.com/fwfx1234/qingqi/pull/128</div><div class="m" style="margin-top:3px">链接 · 2 分钟前 · github.com</div></div>
+                <div class="row" style="display:block;padding:8px 12px"><div class="t mono" style="font-size:12px">screenshot-2026-11-04-1032.png</div><div class="m" style="margin-top:3px">图片 · 8 分钟前 · 1440×900 · 486 KB</div></div>
+                <div class="row" style="display:block;padding:8px 12px"><div class="t mono" style="font-size:12px">curl -POST api.staging.shop.com/v1/auth</div><div class="m" style="margin-top:3px">代码 · 12 分钟前</div></div>
+              </div>
+              <div style="padding:14px 18px;display:flex;flex-direction:column">
+                <div style="display:flex;align-items:center"><span class="pill acc">文本</span><span style="margin-left:auto"><span class="btn-txt" style="font-size:11px">取消置顶</span><span class="btn-txt dan" style="font-size:11px">删除</span></span></div>
+                <div class="row sel" style="display:block;margin-top:12px;padding:12px"><div class="t" style="font-size:12px">订单 ORD-20481 已发货，预计 11 月 6 日送达，签收后请核对发票信息。</div><div class="m" style="margin-top:8px">42 字 · 来源 Chrome · 刚刚</div></div>
+                <div style="margin-top:auto;display:flex;gap:10px"><span class="btn btn-pri">复制回剪贴板</span><span class="btn">粘贴到前台</span></div>
+              </div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>已加载 <span class="num">248</span> 条 · 继续滚动加载更多</span><span class="sb-r">采集 文本 / 图片 / 文件 · 上限 20k · <span class="mac-kbd">⌥V</span><span class="win-kbd">Alt+V</span></span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">08</span><span class="nm">剪贴板</span><span class="sub">7 类筛选 + 双栏预览</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">②列表 12px gutter</span><span class="dm">③外框 8/0</span><span class="dm">④<kbd>⌥V</kbd>→<b>Alt+V</b></span></div>
+    </div>
+
+    <!-- 08b 剪贴板设置 -->
+    <div id="s08b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:420px;--dh:680px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">剪贴板设置</span><span style="margin-left:auto" class="ghost">esc</span></div>
+            <div class="pop-body" style="gap:14px">
+              <div><div class="sec-label">采集</div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">文本</span><span class="switch on"></span></div>
+                <div class="form-row"><span class="val" style="flex:1">图片</span><span class="switch on"></span></div>
+                <div class="form-row"><span class="val" style="flex:1">文件</span><span class="switch"></span></div>
+              </div>
+              <div class="hr"></div>
+              <div><div class="sec-label">长度上限</div><div class="segmented" style="margin-top:8px"><span>4k</span><span class="active">20k</span><span>100k</span></div><div class="ghost" style="font-size:11px;margin-top:4px">超出部分省略标记</div></div>
+              <div class="hr"></div>
+              <div><div class="sec-label">过滤规则</div><div class="field mono" style="margin-top:8px;height:auto;min-height:46px;padding:6px 10px;font-size:12px;line-height:17px">// 每行一条，命中跳过</div></div>
+              <div class="hr"></div>
+              <div class="form-row"><span class="val" style="flex:1">打开快捷键</span><span class="mac-kbd"><kbd>⌥V</kbd></span><span class="win-kbd"><kbd>Alt+V</kbd></span><span class="btn-txt" style="font-size:11px">保存快捷键</span></div>
+              <div class="ghost" style="font-size:11px">点按后进入重绑，Esc 取消</div>
+              <div class="hr"></div>
+              <div class="form-row"><span class="val" style="flex:1">历史记录 <span class="num">248</span> 条 · 占用 <span class="num">12.4 MB</span></span><span class="btn-txt dan" style="font-size:11px">清空全部</span></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">08b</span><span class="nm">剪贴板 · 设置层</span><span class="sub">420×680 · 含保存快捷键按钮</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">④打开快捷键两套文案 <b>⌥V / Alt+V</b>，键位重绑可见</span><span class="dm">③外框随宿主</span></div>
+    </div>
+
+    <!-- 09 下载管理 -->
+    <div id="s09">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1160px;--dh:760px;--s:0.943">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">↓ 下载管理器</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span style="font-size:11px;color:var(--ink-3)">总速度 <span class="num">4.2 MB/s</span></span><span class="btn-txt" style="font-size:11px">设置</span></span>
+  </div>
+  <div style="padding:8px 14px;display:flex;gap:8px;border-bottom:1px solid var(--line)">
+    <div class="field" style="flex:1">粘贴下载链接，支持多行批量导入（⌘V / Ctrl+V）</div><span class="btn-txt" style="font-size:11px">粘贴</span><span class="btn btn-pri" style="font-size:11px">开始下载</span><span class="btn-txt" style="font-size:11px">▸ 分类树</span>
+  </div>
+  <div style="padding:6px 14px;display:flex;gap:12px;font-size:11px;border-bottom:1px solid var(--line)">
+    <span style="color:var(--ink);font-weight:600">全部 <span class="num">12</span></span><span class="ghost">进行中 <span class="num">3</span></span><span class="ghost">已完成 <span class="num">8</span></span><span class="ghost">失败 <span class="num">1</span></span>
+    <span style="margin-left:auto" class="ghost">全部暂停 · 清空已完成（走 25 确认）</span>
+  </div>
+  <div class="body3" style="grid-template-columns:minmax(0,1fr) 200px;min-height:360px">
+    <div style="padding:6px 14px;overflow:auto">
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>macOS-15.2-Sequoia.dmg</b><span style="margin-left:auto;color:var(--ink-3)"><span class="num">4.2 MB/s</span> · 剩 2 分</span></div><div class="m" style="font-size:11px;color:var(--ink-3)">cdn.apple.com · 1.8 GB / 2.9 GB</div><div class="progress"><i style="width:62%"></i></div><div style="display:flex;gap:8px;font-size:11px;color:var(--accent);margin-top:3px"><span>暂停</span><span>打开目录</span><span>删除</span></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line);display:flex;font-size:12px"><span>node-v22.11.0.pkg</span><span style="margin-left:auto;color:var(--accent)">置顶队列 · 排队中</span></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>ubuntu-24.04-arm.iso</b><span style="margin-left:auto;color:var(--ink-3)"><span class="num">1.4 MB/s</span></span></div><div class="progress"><i style="width:38%"></i></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>report-q3-finance.pdf</b><span style="margin-left:auto;color:var(--success)">已完成</span></div><div class="progress"><i style="width:100%"></i></div></div>
+      <div class="dangerbar" style="margin-top:8px"><div style="display:flex"><b>dataset-train-v3.zip</b><span style="margin-left:auto">重试 R · 删除 Delete</span></div><div style="font-size:11px;margin-top:3px">storage.internal · 连接超时（已重试 2 次）· 优先级 高</div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>Figma-Design-Kit.zip</b><span style="margin-left:auto;color:var(--ink-3)">38%</span></div><div class="progress"><i style="width:38%"></i></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>VSCode-arm64.dmg</b><span style="margin-left:auto;color:var(--ink-3)">81%</span></div><div class="progress"><i style="width:81%"></i></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>design-assets-Q4.tar.gz</b><span style="margin-left:auto;color:var(--ink-3)">53%</span></div><div class="progress"><i style="width:53%"></i></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>chrome-stable.pkg</b><span style="margin-left:auto;color:var(--success)">已完成</span></div><div class="progress"><i style="width:100%"></i></div></div>
+      <div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;font-size:12px"><b>model-weights-part1.bin</b><span style="margin-left:auto;color:var(--ink-3)">排队中</span></div></div>
+      <div class="ghost" style="font-size:11px;padding:8px 0">空态：还没有下载任务 / 该筛选里没有任务</div>
+    </div>
+    <aside style="border-left:1px solid var(--line);background:var(--rail);padding:10px 10px;font-size:11px">
+      <div class="sec-label">传输控制 <span class="pill acc" style="margin-left:4px">常驻</span></div>
+      <div style="margin-top:10px">并发数 <span class="ghost" style="float:right">←/→ 调档</span></div>
+      <div class="segmented" style="margin-top:5px"><span>1</span><span>2</span><span class="active">3</span><span>5</span></div>
+      <div style="margin-top:12px">下载限速</div>
+      <div class="segmented" style="margin-top:5px"><span class="active">不限</span><span>1 MB/s</span><span>5 MB/s</span></div>
+      <div style="margin-top:12px">保存目录</div>
+      <div class="mono" style="margin-top:5px;color:var(--ink-2);word-break:break-all">~/Downloads/Qingqi</div>
+      <div style="display:flex;gap:8px;margin-top:5px"><span class="btn-txt" style="font-size:11px">更改</span><span class="btn-txt" style="font-size:11px">打开</span></div>
+      <div class="hr" style="margin:12px 0"></div>
+      <div class="ghost" style="font-size:11px">更多设置见 09b（<span class="mac-kbd">⌘K</span><span class="win-kbd">Ctrl+K</span>）</div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">◇ 先画·代码待补</div>
+    </aside>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span><span class="num">12</span> 任务 · <span class="num">3</span> 进行中 · 总速度 <span class="num">4.2 MB/s</span></span><span class="sb-r"><span class="mac-kbd">⌘↵</span><span class="win-kbd">Ctrl+Enter</span> 下载 · <span class="mac-kbd">Space</span> 暂停 · <span class="mac-kbd">R</span> 重试 · <span class="mac-kbd">⌘J</span><span class="win-kbd">Ctrl+J</span> 目录 · <span class="mac-kbd">Delete</span> 删除（走 25）</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">09</span><span class="nm">下载管理器</span><span class="sub">四态齐全 · 批量导入</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">②列表 12px gutter</span><span class="dm">③外框 8/0</span><span class="dm">④状态栏文案双平台</span></div>
+    </div>
+
+    <!-- 09b 下载设置 调整 A1 -->
+    <div id="s09b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:440px;--dh:800px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">下载设置</span><span style="margin-left:auto" class="ghost">添加栏 · 设置 · 打开</span></div>
+            <div class="pop-body" style="gap:0;padding-top:6px;padding-bottom:6px">
+              <div style="padding:10px 0"><div class="sec-label">并发数 <span class="pill acc" style="margin-left:4px">补 C8</span></div><div class="segmented" style="margin-top:7px"><span>1</span><span>2</span><span class="active">3</span><span>5</span></div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">保存目录</div><div style="display:flex;gap:8px;margin-top:7px"><div class="field" style="flex:1">~/Downloads/Qingqi</div><span class="btn-txt" style="font-size:11px">更改</span></div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">下载限速</div><div class="segmented" style="margin-top:7px"><span class="active">不限</span><span>1 MB/s</span><span>5 MB/s</span></div><div class="ghost" style="font-size:11px;margin-top:4px">也可直接输入 KB/s 自定义</div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">新任务默认优先级 <span class="pill acc" style="margin-left:4px">补 A1</span></div><div class="segmented" style="margin-top:7px"><span>高</span><span class="active">普通</span><span>低</span></div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">计划任务 <span class="pill acc" style="margin-left:4px">补 A1</span></div><div class="segmented" style="margin-top:7px"><span class="active">立即开始</span><span>夜间 22:00 – 06:00</span></div><div class="ghost" style="font-size:11px;margin-top:4px">到点自动开始 · 暂停/队列跨天延续</div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">代理 URL</div><div class="field mono" style="margin-top:7px">socks5://127.0.0.1:7890</div><div class="ghost" style="font-size:11px;margin-top:4px">留空为直连 · 支持 http / https / socks5</div></div>
+              <div class="hr"></div>
+              <div style="padding:10px 0"><div class="sec-label">全局请求头 <span class="pill acc" style="margin-left:4px">补 A1</span></div>
+                <table class="mini-table ellipsis" style="margin-top:6px"><tbody>
+                  <tr><td style="width:78px">User-Agent</td><td class="mono" style="font-size:12px">Mozilla/5.0 (Macintosh…)</td></tr>
+                  <tr><td>Referer</td><td class="mono" style="font-size:12px">https://www.example.com/</td></tr>
+                  <tr><td>Cookie</td><td class="mono" style="font-size:12px">session_id=8f3a…; lang=zh-CN</td></tr>
+                </tbody></table>
+              </div>
+            </div>
+            <div class="pop-foot" style="justify-content:space-between"><span><span class="btn-txt" style="font-size:11px">导入任务</span><span class="btn-txt" style="font-size:11px">导出任务</span> <span class="ghost" style="font-size:11px">.txt / .json 批量</span></span><span class="btn-txt dan" style="font-size:11px">清空失败 1</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">09b</span><span class="nm">下载 · 设置层</span><span class="tag tag-adj">调整 A1</span><span class="sub">440×800 · 并发数 + 限速 + 计划任务 + 全局请求头</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">③设置层外框随宿主 8/0</span><span class="dm">②字段区 12px gutter</span><span class="dm">—目录选择走原生对话框</span></div>
+      <p class="capline"><b>调整 A1（P04-7~9）</b>：原「并发/限速」设置条升级为独立设置层；保留保存目录 / 限速 / 代理 / UA / Referer / Cookie 全部原字段；新增「新任务默认优先级」「计划任务（立即/夜间）」「全局请求头」「导入导出 .txt/.json」。软件缺口需补实现。</p>
+    </div>
+
+<div id="s09c">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:800px;--dh:460px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span><span class="tb-title">下载 · 分段进度</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">Esc 关闭</span></div>
+            <div style="padding:14px 16px"><div class="form-row"><span class="lb" style="width:96px">文件</span><span class="mono" style="flex:1">macOS-15.2-Sequoia.dmg · 2.9 GB</span></div><div class="form-row" style="margin-top:6px"><span class="lb" style="width:96px">分段</span><span class="pill acc" style="font-size:11px">8/8 段</span><span class="ghost" style="font-size:11px;margin-left:8px">单段 362.5 MB · 断点续传</span></div><div class="hr" style="margin:14px 0"></div><div class="sec-label">各段状态</div><table class="mini-table" style="margin-top:6px"><tbody><tr><td class="mono">段 1</td><td style="color:var(--success)">完成</td><td class="mono">362.5 MB</td></tr><tr><td class="mono">段 2</td><td style="color:var(--success)">完成</td><td class="mono">362.5 MB</td></tr><tr><td class="mono">段 3</td><td style="color:var(--accent)">下载中 78%</td><td class="mono">282.8 MB</td></tr><tr><td class="mono">段 4–8</td><td style="color:var(--ink-3)">排队</td><td class="mono">—</td></tr></tbody></table><div class="ghost" style="font-size:11px;margin-top:8px"><span class="tag tag-new">◇ 先画·代码待补</span> · 分段下载引擎待补</div></div>
+            <div class="statusbar"><span><span class="dot"></span>2 完成 · 1 下载中 · 5 排队</span><span class="sb-r"><span class="mac-kbd">Space</span> 暂停/继续</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">09c</span><span class="nm">下载 · 分段进度</span><span class="tag tag-new">◇ 先画·代码待补</span><span class="sub">800×460 · 8 段状态 + 断点续传</span></figcaption>
+      </figure>
+    </div>
+
+
+    <!-- 10 快速启动 -->
+    <div id="s10">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1000px;--dh:740px;--s:1">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">↗ 快速启动</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span class="btn-txt" style="font-size:11px">＋ 新建动作</span><span class="btn-txt dan" style="font-size:11px">删除</span></span>
+  </div>
+  <div class="body3" style="grid-template-columns:240px minmax(0,1fr)">
+    <aside class="rail" style="padding:10px 8px">
+      <div class="field" style="height:30px;margin-bottom:8px">⌕ 搜索动作</div>
+      <div class="sec-label" style="margin:2px 6px 6px">动作 <span style="float:right">5</span></div>
+      <div class="row sel" style="display:block;padding:8px 10px"><div style="display:flex"><span class="pill acc" style="font-size:11px">SHELL</span><span class="t" style="font-size:12px;margin-left:6px">构建前端</span><span style="margin-left:auto;color:var(--accent)">⌃</span></div><div class="m mono" style="margin-top:4px">shell · pnpm build</div></div>
+      <div class="row" style="display:block;padding:8px 10px"><div style="display:flex"><span class="pill" style="font-size:11px;color:var(--accent)">NODE</span><span class="t" style="font-size:12px;margin-left:6px">打开项目</span></div><div class="m mono" style="margin-top:4px">node · code ~/qingqi</div></div>
+      <div class="row" style="display:block;padding:8px 10px"><div style="display:flex"><span class="pill" style="font-size:11px;color:var(--warn)">PYTHON</span><span class="t" style="font-size:12px;margin-left:6px">清理缓存</span></div><div class="m mono" style="margin-top:4px">python · clean.py</div></div>
+      <div class="row" style="display:block;padding:8px 10px"><div style="display:flex"><span class="pill" style="font-size:11px;color:var(--accent)">URL</span><span class="t" style="font-size:12px;margin-left:6px">打开文档</span></div><div class="m mono" style="margin-top:4px">url · https://docs…</div></div>
+      <div class="row" style="display:block;padding:8px 10px"><div style="display:flex"><span class="pill acc" style="font-size:11px">SHELL</span><span class="t" style="font-size:12px;margin-left:6px">跑测试</span></div><div class="m mono" style="margin-top:4px">shell · pnpm test</div></div>
+      <div class="ghost" style="font-size:11px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">最近 exit 0 · 2.4 s</div>
+    </aside>
+    <div style="display:flex;flex-direction:column;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)">
+        <span class="pill acc" style="font-size:11px">SHELL</span>
+        <span style="font-size:15px;font-weight:var(--weight-emphasis)">构建前端</span>
+        <span class="btn-txt" style="font-size:11px">置顶 / 取消置顶</span>
+        <span style="margin-left:auto;display:flex;gap:8px"><span class="btn btn-pri">▶ 运行</span><span class="btn">■ 停止</span></span>
+      </div>
+      <div style="padding:10px 14px;border-bottom:1px solid var(--line)">
+        <div class="sec-label" style="margin-bottom:6px">动作表单 <span class="btn-txt" style="font-size:11px;margin-left:8px">⌄ 折叠</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11px">
+          <div class="form-row"><span class="lb" style="width:64px">类型</span><span class="segmented"><span class="active">shell</span><span>python</span><span>node</span><span>url</span></span></div>
+          <div class="form-row"><span class="lb" style="width:64px">命令 / URL</span><span class="field mono" style="flex:1;height:28px">pnpm build</span></div>
+          <div class="form-row"><span class="lb" style="width:64px">参数</span><span class="field mono" style="flex:1;height:28px">--filter ${param}</span></div>
+          <div class="form-row"><span class="lb" style="width:64px">工作目录</span><span class="field mono" style="flex:1;height:28px">~/develop/qingqi</span></div>
+          <div class="form-row"><span class="lb" style="width:64px">环境变量</span><span class="field mono" style="flex:1;height:28px">NODE_ENV=production CI=1</span></div>
+          <div class="form-row"><span class="lb" style="width:64px">关键词</span><span class="field mono" style="flex:1;height:28px">build fe 构建</span></div>
+        </div>
+        <div class="form-row" style="margin-top:6px"><span class="lb" style="width:64px">启动器可见</span><span class="switch on"></span><span class="ghost" style="font-size:11px">在 ⌥Space 搜索中显示</span></div>
+      </div>
+      <div style="padding:8px 14px;border-bottom:1px solid var(--line)">
+        <div style="display:flex;align-items:center"><span class="sec-label">运行历史 <span style="font-weight:400;color:var(--success)">成功 4</span> / <span style="font-weight:400;color:var(--danger)">失败 1</span></span><span class="btn-txt dan" style="font-size:11px;margin-left:auto">清空历史</span></div>
+        <table class="mini-table" style="margin-top:4px"><thead><tr><th>时间</th><th>动作</th><th>exit 码</th><th>时长</th></tr></thead><tbody>
+          <tr><td class="mono">11-04 10:41</td><td class="k">构建前端</td><td style="color:var(--success)">0</td><td>2.4 s</td></tr>
+          <tr><td class="mono">11-04 09:18</td><td class="k">跑测试</td><td style="color:var(--success)">0</td><td>18.2 s</td></tr>
+          <tr><td class="mono">11-03 22:06</td><td class="k">清理缓存</td><td style="color:var(--danger)">1</td><td>0.8 s</td></tr>
+        </tbody></table>
+        <div class="ghost" style="font-size:11px;margin-top:3px">空态：运行一次后这里会显示最近 8 条记录</div>
+      </div>
+      <div style="display:flex;flex-direction:column;padding:8px 14px;flex:1;min-height:0">
+        <div style="display:flex;align-items:center"><span class="sec-label">输出 · stdout 12 行 / stderr 0 行 · exit 0</span><span class="btn-txt" style="font-size:11px;margin-left:auto">复制输出</span></div>
+        <div class="code" style="flex:1;min-height:120px;background:var(--win-base);border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px 10px;margin-top:5px;overflow:hidden">$ pnpm build
+<span class="s">v18.20.2</span>
+&gt; qingqi@0.9.2 build /Users/fwfx1234/develop/qingqi
+&gt; tsc -b &amp;&amp; vite build
+<span class="s">✓ 142 modules transformed.</span>
+<span class="s">dist/index.html   0.46 kB │ gzip: 0.30 kB</span>
+<span class="s">dist/assets/index-8f3a.js  218.4 kB │ gzip: 68.2 kB</span>
+<span class="s">✓ built in 2.41s</span>
+<span class="k">exit 0 · 2.4 s</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span>SHELL · ~/develop/qingqi · 最近 exit 0</span><span class="sb-r">已复制输出 · <span class="mac-kbd">⌘⇧R</span><span class="win-kbd">Ctrl+Shift+R</span> 快速运行</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">10</span><span class="nm">快速启动</span><span class="sub">动作表单 + 运行/停止 + 历史 + stdout 终端</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">②列表 12px gutter</span><span class="dm">③外框 8/0</span><span class="dm">④<kbd>⌘⇧R</kbd>→<b>Ctrl+Shift+R</b></span></div>
+    </div>
+
+    <!-- 11 图片压缩 -->
+    <div id="s11">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1000px;--dh:720px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">▧ 图片压缩</span><span class="tb-spacer"></span><span style="font-size:11px;color:var(--ink-3)">已节省 <span class="num">2.1 MB</span></span>
+            </div>
+            <div style="padding:10px 14px;display:flex;gap:14px;align-items:center;border-bottom:1px solid var(--line);font-size:11px">
+              <span class="segmented"><span class="active">JPEG</span><span>PNG</span><span>WebP</span></span>
+              <span>质量 <span class="num">80</span></span><span>尺寸 <span class="num">2048</span></span>
+              <span class="form-row" style="gap:5px"><span class="switch on" style="transform:scale(.85)"></span> 保留 alpha</span><span class="ghost" style="font-size:11px">自动保存 ✓</span>
+              <span class="btn-txt" style="font-size:11px">输出目录</span><span style="margin-left:auto" class="btn btn-pri">开始压缩</span>
+            </div>
+            <div style="padding:12px 14px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)">
+              <span class="btn" style="font-size:11px">＋ 添加图片</span>
+              <span class="ghost" style="font-size:11px">支持 PNG / JPEG / WebP · 最大 6000px</span>
+              <span style="margin-left:auto;color:var(--ink-3)">输出目录：<span class="mono">~/Pictures/Qingqi</span> <span class="btn-txt" style="font-size:11px">打开</span></span>
+            </div>
+            <div style="padding:0 14px">
+              <table class="mini-table"><thead><tr><th>文件</th><th>原始</th><th>压缩后</th><th>节省</th><th>状态</th></tr></thead><tbody>
+                    <tr><td class="k mono">hero-banner.png <span style="color:var(--ink-3)">· 3024×1964</span></td><td class="mono">3.4 MB</td><td class="mono" style="color:var(--success)">860 KB</td><td>75%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">product-01.jpg <span style="color:var(--ink-3)">· 2400×1600</span></td><td class="mono">1.2 MB</td><td class="mono" style="color:var(--success)">340 KB</td><td>72%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">banner@2x.png <span style="color:var(--ink-3)">· 1920×1080</span></td><td class="mono">2.8 MB</td><td class="mono" style="color:var(--success)">612 KB</td><td>78%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">hero-mobile.webp <span style="color:var(--ink-3)">· 1080×1920</span></td><td class="mono">1.6 MB</td><td class="mono" style="color:var(--success)">298 KB</td><td>81%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">category-thumb.jpg <span style="color:var(--ink-3)">· 800×800</span></td><td class="mono">640 KB</td><td class="mono" style="color:var(--success)">182 KB</td><td>72%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">icon-set.png <span style="color:var(--ink-3)">· 512×512</span></td><td class="mono">228 KB</td><td class="mono" style="color:var(--success)">74 KB</td><td>68%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr><td class="k mono">promo-video-cover.jpg <span style="color:var(--ink-3)">· 3840×2160</span></td><td class="mono">5.2 MB</td><td class="mono" style="color:var(--success)">1.4 MB</td><td>73%</td><td style="color:var(--success)">完成</td></tr>
+                    <tr style="background:var(--danger-bg)"><td class="k mono">avatar-large.png <span style="color:var(--ink-3)">· 1024×1024</span></td><td class="mono">1.1 MB</td><td class="mono" style="color:var(--danger)">—</td><td>0%</td><td style="color:var(--danger)">失败 · 目录创建失败</td></tr>
+                                  </tbody></table>
+              <div class="ghost" style="font-size:11px;padding:8px 0">空态：添加图片后显示队列 · JPEG 会压平 alpha · 格式/质量/alpha 自动保存</div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span><span class="num">3</span> 张 · 4.8 MB → 1.2 MB · 节省 <span class="num">75%</span></span><span class="sb-r">JPEG 80 · 保留 alpha · 自动保存</span><span class="btn-txt dan" style="font-size:11px">清空列表</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">11</span><span class="nm">图片压缩</span><span class="sub">1000×720 · 五列表格 + 失败态 + 输出目录</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">③外框 8/0</span><span class="dm">—目录选择走原生对话框</span></div>
+    </div>
+
+  </div>
+</section>
+
+<section class="doc" id="plugins-c">
+  <h2 class="doc">主插件窗 · 工具与设置 <span class="cnt">14 快捷键双平台两套 · 23 识别态快捷键 · 15s 回滚横幅</span></h2>
+  <p class="sec-note">14 快捷键页与 16 键盘模型的键位文案按平台二选一展示、语义列共用；23 识别态补 ⌘C/⌘O/⌘S/⌘V（win Ctrl+*）绑定；17 保留 15 秒未确认自动回滚横幅。</p>
+  <div class="figs">
+
+    <!-- 12 二维码生成 -->
+    <div id="s12">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:680px;--s:1">
+          <div class="window">
+  <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+    <span class="tb-title">▦ 二维码 · 生成与识别</span><span class="tb-spacer"></span>
+    <span class="tb-right"><span class="pill ok" style="font-size:11px">● 已生成 320×320 · 0.18s</span></span>
+  </div>
+  <div style="padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center">
+    <span class="pill acc" style="font-size:11px">⌘V 粘贴</span>
+    <div class="field" style="flex:1">粘贴文字 → 生成 · 粘贴/拖入图片 → 识别（自动判断）</div>
+    <span class="ghost" style="font-size:11px">本机处理 · 不上传</span>
+  </div>
+  <div class="tabs"><span class="active">生成</span><span>识别</span><span>历史</span><span style="margin-left:auto">自动判断失败时手动兜底</span></div>
+  <div class="body3" style="grid-template-columns:1fr 1fr;min-height:340px">
+    <div style="padding:14px 16px;border-right:1px solid var(--line)">
+      <div class="sec-label">内容 / 图片</div>
+      <div class="field mono" style="height:70px;align-items:flex-start;padding:8px 10px;margin-top:8px;font-size:12px;line-height:17px">https://qingqi.app/docs/launch-args</div>
+      <div class="ghost" style="font-size:11px;margin-top:6px">拖入截图到此处也可直接解码</div>
+      <div class="hr" style="margin:14px 0"></div>
+      <div class="sec-label">生成参数</div>
+      <div class="form-row" style="margin-top:8px"><span class="lb" style="width:72px">纠错等级</span><span class="segmented"><span>M</span><span class="active">Q</span><span>H</span></span></div>
+      <div class="form-row" style="margin-top:8px"><span class="lb" style="width:72px">尺寸</span><span class="field" style="width:100px;height:28px">320 × 320</span></div>
+      <div class="form-row" style="margin-top:8px"><span class="lb" style="width:72px">边距</span><span class="field" style="width:100px;height:28px">4</span></div>
+      <div class="btn-txt" style="font-size:11px;margin-top:12px">⌘↵ 生成 / 重新识别</div>
+    </div>
+    <div style="padding:14px 16px;display:flex;flex-direction:column">
+      <div style="display:flex;align-items:center"><span class="pill acc">结果</span><span style="margin-left:auto" class="ghost">生成态 / 识别态共用</span></div>
+      <div style="width:180px;height:180px;margin:14px auto;background:repeating-linear-gradient(45deg,var(--ink) 0 6px,var(--card) 6px 12px);border:6px solid var(--card);outline:1px solid var(--line)"></div>
+      <div class="mono" style="font-size:12px;color:var(--ink-2);text-align:center">https://qingqi.app/docs/launch-args</div>
+      <div class="ghost" style="font-size:11px;margin-top:6px;text-align:center">生成于 14:32 · 320 × 320 px · 网址</div>
+      <div style="display:flex;gap:8px;margin-top:12px;justify-content:center"><span class="btn btn-pri" style="font-size:11px">⌘C 复制</span><span class="btn" style="font-size:11px">⌘O 打开链接</span><span class="btn" style="font-size:11px">⌘S 另存图片 *</span></div>
+    </div>
+  </div>
+  <div class="statusbar"><span><span class="dot"></span>本机处理 · 不联网 · 历史 ≤30（共用 qingqi.qr.history.v1）</span><span class="sb-r"><span class="mac-kbd">⌘V</span><span class="win-kbd">Ctrl+V</span> 粘贴 · <span class="mac-kbd">⇧⌘C</span><span class="win-kbd">Ctrl+Shift+C</span> 复制 · * 另存为占位</span></div>
+</div>
+          </div>
+        </div>
+        <figcaption><span class="no">12</span><span class="nm">二维码 · 生成</span><span class="sub">900×680 · 生成+识别合并 · 粘贴内容自动判断</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">④<kbd>⌘V</kbd>→<b>Ctrl+V</b></span><span class="dm">③外框 8/0</span></div>
+    </div>
+
+    <!-- 23 二维码识别 调整稿 -->
+    <div id="s23">
+      <p class="capline" style="margin:6px 2px"><b>23 二维码 · 识别</b> <span class="tag tag-same">已并入 12</span> —— 按用户「一个页面能放下就一个页面」原则，识别态已并入 <a href="#s12" style="color:var(--accent)">12 二维码 · 生成与识别</a>（900×680）：粘贴文字→生成，粘贴/拖入图片→识别，Tab（生成/识别/历史）作手动兜底，不再单独开窗口或图卡。原 ⌘C/⌘O/⌘S/⌘V 四动作与「本机处理不上传」状态栏一并保留在合并图卡。</p>
+    </div>
+
+    <!-- 14 系统设置 调整稿 -->
+    <div id="s14">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1040px;--dh:720px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">⚙ 系统设置</span><span class="tb-spacer"></span><span class="btn-txt" style="font-size:11px">恢复默认</span>
+            </div>
+            <div class="body3" style="grid-template-columns:220px minmax(0,1fr);min-height:320px">
+              <aside class="rail" style="padding:10px 8px">
+                <div class="field" style="height:30px;margin-bottom:8px">⌕ 搜索设置</div>
+                <div class="row sel"><span class="t">通用</span></div>
+                <div class="row"><span class="t">主题与外观</span></div>
+                <div class="row"><span class="t">快捷键</span></div>
+                <div class="row"><span class="t">插件管理</span></div>
+                <div class="row"><span class="t">应用索引</span></div>
+                <div class="row"><span class="t">数据目录</span></div>
+                <div class="row"><span class="t">系统检测</span></div>
+                <div class="row"><span class="t">开发诊断</span></div>
+              </aside>
+              <div style="padding:16px 20px">
+                <div class="sec-label">通用</div>
+                <div class="form-row" style="margin-top:10px"><span class="val" style="flex:1">开机自启</span><span class="switch on"></span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">关闭启动器时保留插件窗口</span><span class="switch"></span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">主窗口关闭时</span><span class="field" style="width:150px">最小化到托盘</span></div>
+                <div class="hr" style="margin:16px 0"></div>
+                <div class="sec-label">主题与外观</div>
+                <div class="form-row" style="margin-top:10px"><span class="val" style="flex:1">主题模式</span><span class="field" style="width:150px">跟随系统</span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">主题配色</span><span class="field" style="width:150px">静默仪器</span></div>
+                <div class="hr" style="margin:16px 0"></div>
+                <div class="sec-label">快捷键 <span class="pill acc" style="margin-left:4px">双平台两套文案</span></div>
+                <div class="form-row" style="margin-top:10px"><span class="val" style="flex:1">打开启动器</span><span class="field mono" style="width:120px;height:26px"><span class="mac-kbd">⌥Space</span><span class="win-kbd">Alt+Space</span></span><span class="btn-txt" style="font-size:11px">保存</span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">剪贴板历史</span><span class="field mono" style="width:120px;height:26px"><span class="mac-kbd">⌥V</span><span class="win-kbd">Alt+V</span></span><span class="btn-txt" style="font-size:11px">保存</span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">插件设置</span><span class="mac-kbd"><kbd>⌘,</kbd></span><span class="win-kbd"><kbd>Ctrl+,</kbd></span></div>
+                <div class="dangerbar" style="margin-top:12px;font-size:11px">Alt+V 被腾讯会议占用，当前未生效 · 可点此改键位</div>
+              </div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>配置已自动保存 · <span class="num">16</span> 个插件 · <span class="num">12</span> 启用</span><span class="sb-r"><span class="mac-kbd">⌘F</span><span class="win-kbd">Ctrl+F</span> 搜索设置 · 轻启 0.9.2</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">14</span><span class="nm">系统设置</span><span class="tag tag-adj">调整 · 键位双文案</span><span class="sub">八分区导航 · 插件管理挂 28</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">②导航 <b>232→220</b></span><span class="dm">③外框 8/0</span><span class="dm">④每条键位两套文案、语义列共用；<b>Alt+Space 冲突注记</b></span></div>
+      <p class="capline">14b「插件管理」分区新增一行入口「打开插件工作台」→ 挂 <a href="#s28" style="color:var(--accent)">28 工作台</a>；原列表/启用禁用/来源全部保留，只收纳不删除。</p>
+    </div>
+
+<div id="s14b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1040px;--dh:720px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">⚙ 系统设置 · 高级分区</span><span class="tb-spacer"></span>
+              <span class="tb-right"><span class="btn-txt" style="font-size:11px">恢复默认</span></span>
+            </div>
+            <div class="body3" style="grid-template-columns:220px minmax(0,1fr)">
+              <aside class="rail" style="padding:10px 8px">
+                <div class="field" style="height:30px;margin-bottom:8px">⌕ 搜索设置</div>
+                <div class="row"><span class="t">通用</span></div>
+                <div class="row"><span class="t">主题与外观</span></div>
+                <div class="row"><span class="t">快捷键</span></div>
+                <div class="row sel"><span class="t">插件管理</span></div>
+                <div class="row"><span class="t">应用索引</span></div>
+                <div class="row"><span class="t">数据目录</span></div>
+                <div class="row"><span class="t">系统检测</span></div>
+                <div class="row"><span class="t">开发诊断</span></div>
+              </aside>
+              <div style="padding:12px 18px;display:flex;flex-direction:column;gap:10px;font-size:11px">
+                <div>
+                  <div class="sec-label">插件管理 <span class="pill acc" style="margin-left:4px">C1</span><span class="btn-txt" style="margin-left:auto;font-size:11px">打开插件目录</span></div>
+                  <table class="mini-table" style="margin-top:4px"><thead><tr><th>插件</th><th>来源</th><th>启用</th><th>操作</th></tr></thead><tbody>
+                    <tr><td class="k">API 调试器</td><td>内置</td><td><span class="switch on"></span></td><td><span class="btn-txt" style="font-size:11px">打开</span></td></tr>
+                    <tr><td class="k">HTTP 抓包</td><td>内置</td><td><span class="switch on"></span></td><td><span class="btn-txt" style="font-size:11px">打开</span></td></tr>
+                    <tr><td class="k">我的运行期插件</td><td>运行期</td><td><span class="switch"></span></td><td><span class="btn-txt" style="font-size:11px">打开工作台</span></td></tr>
+                  </tbody></table>
+                </div>
+                <div class="hr"></div>
+                <div>
+                  <div class="sec-label">应用索引 <span class="pill acc" style="margin-left:4px">C2</span><span class="ghost" style="margin-left:auto">1,284 项 · 上次扫描 14:02</span></div>
+                  <div style="display:flex;gap:10px;margin-top:6px"><span class="btn" style="font-size:11px;padding:3px 10px">重建索引</span><span class="btn-txt dan" style="font-size:11px">清除缓存</span></div>
+                </div>
+                <div class="hr"></div>
+                <div>
+                  <div class="sec-label">数据目录 <span class="pill acc" style="margin-left:4px">C3 · C13</span></div>
+                  <table class="mini-table" style="margin-top:4px"><tbody>
+                    <tr><td style="width:120px">配置目录</td><td class="mono">~/.qingqi/config</td><td style="width:80px"><span class="btn-txt" style="font-size:11px">复制路径</span></td></tr>
+                    <tr><td>日志目录</td><td class="mono">~/.qingqi/logs</td><td><span class="btn-txt" style="font-size:11px">复制路径</span></td></tr>
+                    <tr><td>下载目录</td><td class="mono field" style="height:24px;padding:2px 8px">~/Downloads/Qingqi</td><td><span class="btn-txt" style="font-size:11px">更改</span></td></tr>
+                    <tr><td>图片输出目录</td><td class="mono field" style="height:24px;padding:2px 8px">~/Pictures/Qingqi</td><td><span class="btn-txt" style="font-size:11px">更改</span></td></tr>
+                    <tr><td>剪贴板图片</td><td class="mono">~/.qingqi/clipboard</td><td><span class="num">486</span> 条目</td></tr>
+                  </tbody></table>
+                  <div style="display:flex;gap:10px;margin-top:5px"><span class="btn-txt" style="font-size:11px">导出配置</span><span class="btn-txt" style="font-size:11px">复制配置路径</span></div>
+                </div>
+                <div class="hr"></div>
+                <div>
+                  <div class="sec-label">系统检测 <span class="pill acc" style="margin-left:4px">C4</span></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                    <span class="pill ok">✓ 剪贴板读取</span><span class="pill dan">✗ 通知权限 <span class="btn-txt" style="font-size:11px">去授权</span></span><span class="pill ok">✓ 文件访问</span><span class="pill ok">✓ 进程读取</span><span class="pill ok">✓ 隐私设置</span>
+                  </div>
+                </div>
+                <div class="hr"></div>
+                <div>
+                  <div class="sec-label">开发诊断 <span class="pill acc" style="margin-left:4px">C5</span><span class="btn-txt" style="margin-left:auto;font-size:11px">重新检测</span></div>
+                  <div style="display:flex;gap:14px;margin-top:6px"><span>插件 <b class="num">16</b></span><span>命令 <b class="num">42</b></span><span>事件 <b class="num">1,208</b></span><span>错误 <b class="num" style="color:var(--danger)">0</b></span></div>
+                  <div style="display:flex;gap:10px;margin-top:6px"><span class="btn-txt" style="font-size:11px">复制诊断信息</span><span class="btn-txt" style="font-size:11px">打开日志</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>配置已自动保存 · <span class="num">16</span> 个插件 · <span class="num">12</span> 启用</span><span class="sb-r">notice 播报 · <span class="mac-kbd">⌘F</span><span class="win-kbd">Ctrl+F</span> 搜索设置 · 轻启 0.9.2</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">14b</span><span class="nm">系统设置 · 五个高级分区</span><span class="tag tag-new">新增 P0</span><span class="sub">插件管理 / 应用索引 / 数据目录 / 系统检测 / 开发诊断</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">②侧栏 <b>232→220</b></span><span class="dm">③外框 8/0</span><span class="dm">④目录选择走<b>原生对话框</b></span></div>
+      <p class="capline">按 06 §4 C1–C5：03 稿此前<b>完全没有 14b 图卡</b>，本次补齐五个分区（含 C13 下载目录 / 图片输出目录可编辑行）。「插件管理」内「打开工作台」挂 <a href="#s28" style="color:var(--accent)">28</a>；系统检测「去授权」、开发诊断「复制诊断信息 / 打开日志 / 重新检测」均为真实入口，只收纳不删除。</p>
+    </div>
+
+
+    <!-- 17 外接屏优化 -->
+    <div id="s17">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:860px;--dh:560px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">▣ 外接屏优化</span><span class="tb-spacer"></span><span style="font-size:11px;color:var(--success)">● 显示器已就绪</span>
+            </div>
+            <div class="warnbar" style="margin:12px 14px 0" role="timer">新分辨率将在 <span class="num">15</span> 秒后自动回滚 · 1920×1080 → 2560×1440 · <span class="btn-txt" style="font-size:11px">保留</span> <span class="btn-txt dan" style="font-size:11px">立即恢复</span></div>
+            <div style="padding:14px;display:flex;flex-direction:column">
+              <div style="display:flex;align-items:center"><span class="sec-label">在线显示器 <span class="pill acc" style="margin-left:4px">2 台</span></span><span class="btn-txt" style="margin-left:auto;font-size:11px">重新检测</span></div>
+              <table class="mini-table" style="margin-top:8px"><thead><tr><th>显示器</th><th>当前模式</th><th>HiDPI</th><th></th></tr></thead><tbody>
+                <tr><td class="k">MacBook Pro 内置</td><td class="mono">3024×1964 @60</td><td>已开启</td><td>当前</td></tr>
+                <tr style="background:var(--tint)"><td class="k">LG UltraFine (外接)</td><td class="mono">2560×1440 @60</td><td>待安装</td><td><span class="btn" style="padding:2px 8px;font-size:11px">保留</span></td></tr>
+              </tbody></table>
+              <div style="display:flex;align-items:center;margin-top:14px"><span class="sec-label">显示模式 · 当前 2560×1440 @60</span><span class="btn-txt" style="margin-left:auto;font-size:11px">应用所选模式</span></div>
+              <table class="mini-table" style="margin-top:6px"><thead><tr><th>模式</th><th>状态</th><th>倍数</th><th></th></tr></thead><tbody>
+                <tr><td class="mono k">2560×1440 @60</td><td><span class="pill ok" style="font-size:11px">使用中</span></td><td><span class="pill" style="font-size:11px">×2</span></td><td><span class="btn-txt" style="font-size:11px">当前</span></td></tr>
+                <tr><td class="mono k">1920×1080 @60</td><td><span class="pill" style="font-size:11px">已安装</span></td><td><span class="pill" style="font-size:11px">×1</span></td><td><span class="btn-txt" style="font-size:11px">保留</span></td></tr>
+                <tr><td class="mono k">3840×2160 @30</td><td><span class="pill" style="font-size:11px">已安装</span></td><td><span class="pill" style="font-size:11px">×2</span></td><td></td></tr>
+                <tr><td class="mono k">2880×1800 @60</td><td><span class="pill" style="font-size:11px">已安装</span></td><td><span class="pill" style="font-size:11px">×2</span></td><td></td></tr>
+                
+                
+                
+                
+                              </tbody></table>
+              <div class="form-row" style="margin-top:12px"><span class="val" style="flex:1">HiDPI 显示（2 档 · x2 渲染）</span><span class="switch on"></span></div>
+              <div class="ghost" style="font-size:11px;margin-top:6px">空态：未检测到显示器 / 不允许程序切换分辨率</div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span><span class="num">4</span> 个模式 · <span class="num">2</span> 个 HiDPI · 2 台显示器在线</span><span class="sb-r"><span class="btn-txt" style="font-size:11px">恢复系统默认</span> · 回滚倒计时 15s</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">17</span><span class="nm">外接屏优化</span><span class="sub">860×560 · HiDPI + 15s 回滚 + 模式表</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">③外框 8/0</span><span class="dm">—HiDPI 安装/卸载为 <b>macOS 专属</b>，Win 降级注记</span></div>
+    </div>
+
+    <!-- 18 关于 -->
+    <div id="s18">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:500px;--dh:420px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">◈ 关于 轻启</span></div>
+            <div class="pop-body">
+              <div style="font-size:12px;color:var(--ink-2);line-height:19px">版本 <b style="color:var(--ink)">0.9.2</b> · 构建 <span class="mono">4f2a91c</span> · 2026-11-04<br>技术栈：Rust + GPUI 0.2.2 · SQLite · serde<br>架构：启动器 + 插件系统 + 平台抽象 + 主题系统</div>
+              <div class="hr"></div>
+              <div style="display:flex;gap:14px;font-size:11px;color:var(--accent);flex-wrap:wrap"><span>开源许可</span><span>反馈问题</span><span>查看文档</span><span>复制版本信息</span></div>
+              <div style="display:flex;gap:10px;margin-top:4px"><span class="btn btn-pri" style="font-size:11px">检查更新</span><span class="ghost" style="font-size:11px">已是最新版本</span></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">18</span><span class="nm">关于</span><span class="sub">420 宽 · 技术栈 + 架构</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">③外框随宿主 8/0</span></div>
+    </div>
+
+    <!-- 15 轻量卡 -->
+    <div id="s15">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:1094px;--dh:238px;--s:1">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;width:100%">
+            <div class="state-card" style="min-height:186px"><div class="sic">T</div><div class="st">托盘管理</div><div class="ss">网速常驻 · 展示模式</div></div>
+            <div class="state-card" style="min-height:186px"><div class="sic">◈</div><div class="st">关于</div><div class="ss">版本 · 技术栈</div></div>
+            <div class="state-card" style="min-height:186px"><div class="sic">◐</div><div class="st">防窥屏</div><div class="ss">密码遮罩 · 全屏层</div></div>
+            <div class="state-card" style="min-height:186px"><div class="sic">▣</div><div class="st">外接屏</div><div class="ss">HiDPI · 自动回滚</div></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">15</span><span class="nm">轻量插件 · 四卡</span><span class="sub">186 高小卡共用 · 插件工作台不进卡</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 140px</span><span class="dm">③外框 8/0</span><span class="dm">④状态栏文案双平台</span></div>
+    </div>
+
+<div id="s15a">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:480px;--dh:420px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">◐ 防窥屏</span><span class="tb-spacer"></span><span class="pill ok" style="font-size:11px">准备就绪</span>
+            </div>
+            <div style="padding:14px 18px;display:flex;flex-direction:column">
+              <div class="form-row"><span class="lb" style="width:104px">防窥密码</span><span class="field mono" style="flex:1">••••••••</span><span class="ghost" style="font-size:11px">失焦即保存</span></div>
+              <div class="form-row" style="margin-top:10px"><span class="lb" style="width:104px">跟随系统深色</span><span class="switch" style="opacity:.45"></span><span class="ghost" style="font-size:11px">固定深色，不可关闭</span></div>
+              <div class="state-card" style="margin-top:14px;min-height:140px">
+                <div class="sic">◐</div><div class="st">准备就绪</div>
+                <div class="ss">遮罩层在任何应用之上 · 空闲</div>
+                <div class="ss">64px 时钟 · 15s 刷新 · 密码解锁</div>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end"><span class="btn btn-pri">▶ 开始防窥</span><span class="btn">解除遮罩</span></div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span>遮罩层在任何应用之上 · 空闲</span><span class="sb-r">运行中 · 待机</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">15a</span><span class="nm">防窥屏 · 设置面板</span><span class="tag tag-new">新增 P0</span><span class="sub">480×420 · 密码 + 状态卡 + 开始/解除</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位</span><span class="dm">③外框 8/0</span><span class="dm">—遮罩全屏，不随宿主页签</span></div>
+      <p class="capline">按 06 §2.10：密码 Input 失焦写 <code>prefs.antiPeepPassword</code>；「跟随系统深色」固定禁用；状态卡显示「防窥中 / 准备就绪」；开始/解除按钮。<b>安全语义</b>：遮罩 <code>closable:false</code>、<code>closeOnEscape:false</code>，不能用 Esc 解除。</p>
+    </div>
+
+
+    <div id="s15b">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:800px;--dh:560px;--s:1">
+          <div style="width:800px;height:560px;background:linear-gradient(160deg,#151514,#0d0d0c 60%,#1a1a18);border-radius:var(--r-panel);border:1px solid #2c2b27;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#F2EFE9;position:relative;overflow:hidden">
+            <div style="position:absolute;top:20px;left:24px;font-size:11px;color:#6F6B64;letter-spacing:.1em">FULLSCREEN OVERLAY · frame:none · always-on-top</div>
+            <div style="font-size:64px;line-height:1.1;font-weight:200;letter-spacing:.04em;font-variant-numeric:tabular-nums">10:41</div>
+            <div style="font-size:12px;color:#A6A29A;margin-top:8px">屏幕已进入防窥模式 · 输入密码退出</div>
+            <div style="display:flex;gap:8px;margin-top:26px"><span style="display:block;width:34px;height:34px;border:1px solid #403E38;border-radius:6px;background:#1C1C1A;text-align:center;line-height:34px;font-size:16px">•</span><span style="display:block;width:34px;height:34px;border:1px solid #403E38;border-radius:6px;background:#1C1C1A;text-align:center;line-height:34px;font-size:16px">•</span><span style="display:block;width:34px;height:34px;border:1px solid #403E38;border-radius:6px;background:#1C1C1A;text-align:center;line-height:34px;font-size:16px">•</span><span style="display:block;width:34px;height:34px;border:1px solid #403E38;border-radius:6px;background:#1C1C1A;text-align:center;line-height:34px;font-size:16px">•</span><span style="display:block;width:34px;height:34px;border:1px solid var(--accent);border-radius:6px;background:#1C1C1A;text-align:center;line-height:34px;font-size:16px">▮</span></div>
+            <div style="font-size:11px;color:var(--danger);margin-top:10px">密码不正确 · 请重试</div>
+            <div style="display:flex;gap:12px;font-size:11px;color:#8BBDB4;margin-top:22px"><span>忘记密码时退出应用即可解除</span><span>·</span><span>点此临时解除（需确认）</span></div>
+            <div style="position:absolute;bottom:18px;font-size:11px;color:#6F6B64">Esc 不关闭 · 仅密码解锁或退出应用</div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">15b</span><span class="nm">防窥屏 · 全屏遮罩层</span><span class="tag tag-new">新增 P0</span><span class="sub">独立全屏层 · 64px 时钟 + 密码解锁</span></figcaption>
+      </figure>
+      <p class="capline">按 06 §2.10：遮罩层 <code>overlay/floating/frame:none/closable:false/closeOnEscape:false/fullScreen</code>；64px 时钟每 15s 刷新；提示文案 + masked 密码输入（autoFocus、回车解锁）+ 错误态 + 忘记密码指引。<b>稿的「Esc 解除」已删除</b>，避免误导用户以为能一键退出。</p>
+    </div>
+
+
+  </div>
+</section>
+
+<section class="doc" id="special">
+  <h2 class="doc">新增 / 特殊界面 <span class="cnt">28 工作台 900×620 · 29 托盘 pill 240×28 · 20 托盘设置 · 22 cURL</span></h2>
+  <p class="sec-note">三张新增稿重点呈现：28 挂 14b「插件管理」、29 挂 20「样式」、30 挂 03/16（见启动器族）。全部遵循「只收纳不删除」——新界面只承载放不下的功能，原字段一处不删。</p>
+  <div class="figs">
+
+    <!-- 28 插件工作台 新增 N1 重点 -->
+    <div id="s28" style="grid-column:1/-1">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:620px;--s:1">
+          <div class="window">
+            <div class="titlebar"><span class="lights mac-only"><i></i><i></i><i></i></span><span class="winbtns win-only"><span>—</span><span>□</span><span>✕</span></span>
+              <span class="tb-title">插件工作台</span><span class="tb-sub">加载 / 测试 / 打包运行期插件</span>
+              <span class="tb-spacer"></span><span class="btn" style="padding:3px 10px;font-size:11px">↻ 重新加载</span>
+            </div>
+            <div style="display:grid;grid-template-columns:42% 58%;min-height:470px">
+              <!-- 左：插件列表 -->
+              <div style="border-right:1px solid var(--line);padding:8px 6px">
+                <div class="sec-label" style="padding:4px 8px 8px">插件列表 · <span class="num">16</span></div>
+                <div class="row sel" style="display:block;padding:9px 10px"><div style="display:flex;align-items:center"><span class="t" style="font-size:12px;font-weight:600">API 调试器</span><span class="pill" style="margin-left:auto;font-size:11px">内置</span></div><div class="m mono" style="margin-top:4px;font-size:12px">com.qingqi.api-debugger · plugin</div></div>
+                <div class="row" style="display:block;padding:9px 10px"><div style="display:flex;align-items:center"><span class="t" style="font-size:12px">HTTP 抓包</span><span class="pill" style="margin-left:auto;font-size:11px">内置</span></div><div class="m mono" style="margin-top:4px;font-size:12px">com.qingqi.http-capture · plugin</div></div>
+                <div class="row" style="display:block;padding:9px 10px"><div style="display:flex;align-items:center"><span class="t" style="font-size:12px">我的运行期插件</span><span class="pill acc" style="margin-left:auto;font-size:11px">运行期</span></div><div class="m mono" style="margin-top:4px;font-size:12px">com.example.my-plugin · plugin</div></div>
+                <div class="row" style="display:block;padding:9px 10px"><div style="display:flex;align-items:center"><span class="t" style="font-size:12px">剪贴板工具</span><span class="pill" style="margin-left:auto;font-size:11px">构建期</span></div><div class="m mono" style="margin-top:4px;font-size:12px">com.qingqi.clipboard · builtin</div></div>
+              </div>
+              <!-- 右：详情 + 安装 + 扫描结果 -->
+              <div style="padding:14px 16px;overflow:auto">
+                <div style="display:flex;align-items:center"><span style="font-size:15px;font-weight:600">我的运行期插件</span><span class="pill acc" style="margin-left:8px">运行期</span></div>
+                <div style="font-size:11px;color:var(--ink-2);margin-top:5px">在本地加载并测试运行期插件，可打包为 JSON 分发。</div>
+                <div class="mono" style="font-size:12px;color:var(--ink-3);margin-top:6px">id: com.example.my-plugin · type: plugin · 来源: ~/.qingqi/plugins</div>
+                <div style="display:flex;gap:8px;margin-top:12px"><span class="btn btn-pri">测试运行</span><span class="btn">打包为 JSON</span><span class="btn-txt dan" style="font-size:11px">卸载</span></div>
+                <div class="hr" style="margin:14px 0"></div>
+                <div class="sec-label">安装插件包 · 粘贴 plugin.json</div>
+                <div class="field mono" style="height:64px;align-items:flex-start;margin-top:8px;padding:8px 10px;font-size:12px;line-height:17px;color:var(--ink-3)">{ "id": "com.example.my-plugin", "type": "plugin", … }</div>
+                <div style="margin-top:8px"><span class="btn" style="font-size:11px">安装并重扫</span></div>
+                <div class="hr" style="margin:14px 0"></div>
+                <div class="sec-label">最近扫描结果</div>
+                <div style="font-size:11px;margin-top:8px;line-height:20px">
+                  <div><span style="color:var(--success)">✓</span> <span class="mono">com.qingqi.api-debugger</span> · 加载成功</div>
+                  <div><span style="color:var(--success)">✓</span> <span class="mono">com.example.my-plugin</span> · 加载成功</div>
+                  <div><span style="color:var(--danger)">✗</span> <span class="mono">com.broken.plugin</span> · manifest 缺少 type 字段</div>
+                </div>
+                <div class="dangerbar" style="margin-top:10px">加载错误：com.broken.plugin — manifest 缺少 type 字段，已跳过，不影响其他插件。</div>
+              </div>
+            </div>
+            <div class="statusbar"><span><span class="dot"></span><span class="num">16</span> 个插件 · 运行期 <span class="num">1</span> 个</span><span class="sb-r">最近操作：重新加载完成 · <span class="mac-kbd">⌘, 设置</span><span class="win-kbd">Ctrl+, 设置</span></span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">28</span><span class="nm">插件工作台</span><span class="tag tag-new">新增 N1</span><span class="sub">挂 14b「插件管理」· 900×620</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">①标题右 <b>140px</b> 占位（重新加载按钮不进该区）</span><span class="dm">②详情区 12px gutter</span><span class="dm">③外框 8/0</span><span class="dm">④状态栏 <b>Ctrl+,</b> 文案</span></div>
+      <p class="capline"><b>新增 N1（W01–W08，软件有稿无）</b>：工具条（标题+副文案+重新加载）· 左 42% 插件列表（名称/来源徽标/id·type，行 56）· 右详情（高频四项，其余进「更多」折叠）· 操作行（测试运行主按钮/打包次级/卸载 danger 文字仅运行期可见）· 安装区（mono 多行）· 扫描结果（✓/✗ + id + message）· 加载错误区（danger 描边卡）· 状态栏（计数+回执）。卸载确认复用 25。<b>收纳纪律</b>：不另开第二窗口。</p>
+    </div>
+
+    <!-- 29 托盘 pill 新增 N2 -->
+    <div id="s29">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:640px;--dh:190px;--s:1">
+          <div class="tray-scene">
+            <div style="position:absolute;top:24px;left:22px;font-size:11px;color:var(--ink-3);letter-spacing:.06em">Windows 通知区 · 网速 pill 常驻</div>
+            <div class="tray-bar">
+              <div class="pill-tray" aria-label="网速：下行 1.2 MB/s，上行 380 KB/s">
+                <span class="sp"><span style="color:var(--accent)">↓</span><span class="num">1.2 MB/s</span></span>
+                <span style="color:var(--line-strong)">|</span>
+                <span class="sp"><span style="color:var(--ink-2)">↑</span><span class="num">380 KB/s</span></span>
+              </div>
+              <svg class="tray-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 12h18M6 8l-3 4 3 4M18 8l3 4-3 4"/></svg>
+              <span style="font-size:11px;color:var(--ink-3)">↑</span>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">29</span><span class="nm">Windows 托盘 pill</span><span class="tag tag-new">新增 N2</span><span class="sub">挂 20「样式」· 240×28</span></figcaption>
+      </figure>
+      <p class="capline"><b>新增 N2（T02–T03、T06，6.4 决策）</b>：通知区 16px 图标 + 可开关小型置顶 pill；内容 <span class="num">↓ 1.2 MB/s · ↑ 380 KB/s</span>（tabular-nums）；16px 圆角、Acrylic（TintColor=accent_tint）；位置在主屏托盘上方 8px、层级低于启动器。三态映射：图标+文字=pill+图标、仅图标=tooltip、仅文字=只 pill；默认关，点击展开 20 设置，不抢焦点。HC/关透明 → surface_card 92% 实底 + 1px 描边。</p>
+      <div class="diffs"><b>Windows 专属形态</b><span class="dm">默认关、可关、tooltip 兜底</span><span class="dm">多显示器跟随主屏</span><span class="dm">HC 降级实底 92%</span></div>
+    </div>
+
+    <!-- 20 托盘设置 -->
+    <div id="s20">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:420px;--dh:680px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">托盘设置</span><span style="margin-left:auto" class="ghost">esc</span></div>
+            <div class="pop-body" style="gap:14px">
+              <div><div class="sec-label">网速</div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">启用网速显示</span><span class="switch on"></span></div>
+                <div style="margin-top:10px" class="sec-label">展示模式</div>
+                <div class="segmented" style="margin-top:7px;display:flex"><span>下载</span><span>上传</span><span class="active">双向</span><span>主速优先</span></div>
+                <div style="margin-top:10px" class="sec-label">样式</div>
+                <div class="form-row" style="margin-top:6px"><span class="val" style="flex:1">图标 + 文字</span><span class="pill acc">mac 菜单栏 / win pill</span></div>
+                <div class="win-only-block" style="font-size:11px;color:var(--ink-3);margin-top:5px">Windows 下「图标 + 文字」显示为通知区图标 + 置顶网速条（见 <a href="#s29" style="color:var(--accent)">29</a>）</div>
+              </div>
+              <div class="hr"></div>
+              <div><div class="sec-label">明细</div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">展示各活跃网络接口速率</span><span class="switch on"></span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">展示累计接收和发送量</span><span class="switch"></span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">最大网卡数</span><span class="field" style="width:64px;height:26px">5</span><span class="ghost" style="font-size:11px">0–10</span></div>
+              </div>
+              <div class="hr"></div>
+              <div><div class="sec-label">高级</div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">显示公网 IP</span><span class="switch"></span></div>
+                <div class="ghost" style="font-size:11px;margin:3px 0 8px">开启后向 ipify.org 请求一次外网地址</div>
+                <div class="form-row"><span class="val" style="flex:1">刷新间隔</span><span class="field" style="width:80px" >1000</span><span class="ghost" style="font-size:11px">ms · 最低 500</span></div>
+                <div class="form-row" style="margin-top:8px"><span class="val" style="flex:1">弹窗宽度</span><span class="field" style="width:80px">380</span><span class="ghost" style="font-size:11px">px · 280–600</span></div>
+              </div>
+              <div class="ghost" style="font-size:11px">修改即时生效，无保存按钮</div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">20</span><span class="nm">托盘设置层</span><span class="tag tag-adj">调整 · 加 win 形态行</span><span class="sub">网速 / 明细 / 高级</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">④「样式」组新增 Windows-only 说明行（11px）</span><span class="dm">③外框随宿主</span><span class="dm">—网速常驻形态见 29 新稿</span></div>
+    </div>
+
+    <!-- 22 cURL 导入 -->
+    <div id="s22">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:520px;--dh:440px;--s:1">
+          <div class="popover">
+            <div class="pop-head"><span class="t">cURL 导入</span><span style="margin-left:auto" class="ghost">esc</span></div>
+            <div class="pop-body">
+              <div class="sec-label">粘贴 cURL 命令</div>
+              <div class="field mono" style="height:70px;align-items:flex-start;padding:8px 10px;font-size:12px;line-height:17px;color:var(--ink-2)">curl -X POST 'https://api.staging.shop.com/v1/orders' \<br>&nbsp;&nbsp;-H 'Authorization: Bearer {{token}}' -H 'Content-Type: application/json'</div>
+              <div class="warnbar" style="font-size:11px">解析成功：POST /v1/orders · 2 个请求头 · 1 个变量 {{token}}</div>
+              <table class="mini-table spaced"><thead><tr><th>方法</th><th>URL</th><th>Headers</th></tr></thead><tbody><tr><td style="color:var(--warn)">POST</td><td class="mono" style="font-size:12px">api.staging.shop.com/v1/orders</td><td>2</td></tr></tbody></table>
+            </div>
+            <div class="pop-foot"><span class="btn">取消</span><span class="btn btn-pri">导入到集合</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">22</span><span class="nm">API · cURL 导入</span><span class="sub">520 宽 · 粘贴 + 解析反馈</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">③弹层外框随宿主 8/0</span><span class="dm">—CODE 12 用等宽字体，Win 为 Cascadia Mono</span></div>
+    </div>
+
+  </div>
+</section>
+
+<section class="doc" id="common">
+  <h2 class="doc">通用族 <span class="cnt">25 确认对话框双平台同稿 · 26 三态 · 27 深色</span></h2>
+  <p class="sec-note">确认对话框 25 双平台同结构：取消左、确认右、默认焦点在取消（恰好同时符合 mac 与 Win 惯例，无需翻转）。通用三态 26 沿用 danger/success/warning 语义；错误态 danger 8% 底 + 左 2px。</p>
+  <div class="figs">
+
+    <!-- 25 确认对话框 -->
+    <div id="s25">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:420px;--dh:360px;--s:1">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%">
+            <div class="dialog">
+              <div class="dlg-ico">!</div><div class="dlg-t">关闭这台 Mac？</div>
+              <div class="dlg-b">当前有 2 个未保存的窗口。关机后未保存的内容会丢失。</div>
+              <div class="ghost" style="font-size:11px">按住 Option 点击关机可跳过确认</div>
+              <div class="dlg-foot"><span class="btn">取消</span><span class="btn btn-dan">关机</span></div>
+            </div>
+            <div class="dialog">
+              <div class="dlg-ico">!</div><div class="dlg-t">删除这个下载任务？</div>
+              <div class="dlg-b">仅从任务列表移除，已下载的 <span class="num">840 MB</span> 文件保留在磁盘（deleteFile:false）。</div>
+              <div class="ghost" style="font-size:11px">任务记录会保留 7 天</div>
+              <div class="dlg-foot"><span class="btn">取消</span><span class="btn btn-dan">删除</span></div>
+            </div>
+            <div class="dialog">
+              <div class="dlg-ico ok">Ⅱ</div><div class="dlg-t">断点已命中</div>
+              <div class="dlg-b">POST /v1/orders 已暂停，可修改请求内容后继续发送。</div>
+              <div class="ghost" style="font-size:11px">拦截期间其他请求不受影响</div>
+              <div class="dlg-foot"><span class="btn">停止拦截</span><span class="btn btn-pri">继续发送</span></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">25</span><span class="nm">确认对话框</span><span class="tag tag-same">双平台同稿</span><span class="sub">关机 / 删除 / 断点 · 取消左确认右</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">—<b>不翻转</b>按钮顺序：取消左、确认右、焦点在取消</span><span class="dm">危险项 Enter 不触发，须显式点击/Tab</span></div>
+    </div>
+
+    <!-- 26 通用三态 -->
+    <div id="s26">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:820px;--dh:400px;--s:1">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%">
+            <div class="state-card"><div class="sic">○</div><div class="st">还没有保存的请求</div><div class="ss">在地址栏输入一个请求，或用 <span class="mac-kbd">⌘N</span><span class="win-kbd">Ctrl+N</span> 新建</div><span class="btn btn-pri" style="margin-top:6px">新建请求</span></div>
+            <div class="state-card"><div class="skeleton"><i></i><i></i><i></i></div><div class="ss" style="margin-top:12px">正在加载集合…</div></div>
+            <div class="state-card"><div class="sic dan">!</div><div class="st">加载失败</div><div class="ss">无法连接到 10.0.1.32:8080，请检查网络或代理设置。</div><span class="btn" style="margin-top:6px">重试</span></div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">26</span><span class="nm">通用三态</span><span class="sub">空 / 加载骨架 / 错误 · 13 插件共用</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">④空态提示键位两套文案</span><span class="dm">—骨架屏替代居中 spinner，防布局跳动</span></div>
+    </div>
+
+    <!-- 27 深色模式 -->
+    <div id="s27">
+      <figure class="mock">
+        <div class="mockstage">
+          <div class="mock-canvas" style="--dw:900px;--dh:520px;--s:1">
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;width:100%">
+            <div class="launcher" style="min-height:250px">
+              <div class="lc-input" style="height:50px;min-height:50px"><span class="q">⌕</span><span class="kw">抓包</span><span class="caret"></span><span class="cnt">8 个结果</span></div>
+              <div class="lc-list" style="padding:6px">
+                <div class="lc-row sel" style="height:50px"><span class="ico">⌁</span><div><div class="tt" style="font-size:12px">HTTP 抓包</div><div class="ss">代理 · HTTPS MITM</div></div></div>
+                <div class="lc-row" style="height:50px"><span class="ico">{ }</span><div><div class="tt" style="font-size:12px">JSON 解析</div><div class="ss">格式化 · 校验</div></div></div>
+                <div class="lc-row" style="height:50px"><span class="ico">↓</span><div><div class="tt" style="font-size:12px">下载管理器</div><div class="ss">多任务</div></div></div>
+              </div>
+              <div class="lc-status"><span>深色浮层：85% 不透明 + 白描边 12%</span></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="sec-label">Dark Token · 提亮青瓷 #8BBDB4</div>
+              <div class="swatches">
+                <div class="sw"><div class="chip" style="background:#141413"></div><div class="i"><div class="nm">canvas</div><div class="hx">#141413</div></div></div>
+                <div class="sw"><div class="chip" style="background:#1C1C1A"></div><div class="i"><div class="nm">card</div><div class="hx">#1C1C1A</div></div></div>
+                <div class="sw"><div class="chip" style="background:#8BBDB4"></div><div class="i"><div class="nm">accent</div><div class="hx">#8BBDB4</div></div></div>
+                <div class="sw"><div class="chip" style="background:#283836"></div><div class="i"><div class="nm">tint</div><div class="hx">#283836</div></div></div>
+              </div>
+              <div class="dangerbar" style="font-size:11px">Dark 主按钮文字用深墨 #141413（对青瓷 8.95:1），不要用白</div>
+              <div class="ghost" style="font-size:11px">跟随系统 / 浅色 / 深色三态在 14 设置；单屏强调色 ≤3 处</div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <figcaption><span class="no">27</span><span class="nm">深色模式</span><span class="tag tag-same">双平台同稿</span><span class="sub">Dark token 全量复用 · 切顶栏主题查看</span></figcaption>
+      </figure>
+      <div class="diffs"><b>Windows 变体差异</b><span class="dm">—同一套 Dark token，100% 复用</span><span class="dm">④需 <b>DWMWA_USE_IMMERSIVE_DARK_MODE=1</b></span></div>
+    </div>
+
+  </div>
+</section>
+
+<section class="doc" id="design-system">
+  <h2 class="doc">设计系统 <span class="cnt">20 既有色 token（不动）+ 22 新增 token · 4 圆角 · 16 图标 · mac↔win 键位</span></h2>
+  <p class="sec-note">色卡随主题切换展示当前档（顶栏 Light/Dark）。键位映射表语义不变、符号随平台——「不运行时拼接符号」，每套文案各出一份；<code>↵</code> 在 Windows 一律写 <code>Enter</code>。</p>
+
+  <div id="ds-color" style="scroll-margin-top:76px;margin-bottom:26px">
+    <div class="sec-label" style="margin-bottom:10px">既有 20 色 token · 当前主题（切换顶栏主题查看 Dark 档）</div>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:var(--canvas)"></div><div class="i"><div class="nm">surface_canvas</div><div class="hx" id="hx-canvas">#F8F6F2</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--card)"></div><div class="i"><div class="nm">surface_card</div><div class="hx">#FFFFFF / #1C1C1A</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--rail)"></div><div class="i"><div class="nm">surface_rail</div><div class="hx">#F3F0EA / #171716</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--hover)"></div><div class="i"><div class="nm">surface_hover</div><div class="hx">#EFEBE4 / #272623</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--line)"></div><div class="i"><div class="nm">border_subtle</div><div class="hx">#E9E4DA / #2C2B27</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--line-strong)"></div><div class="i"><div class="nm">border_strong</div><div class="hx">#D9D2C6 / #403E38</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--ink)"></div><div class="i"><div class="nm">ink_primary</div><div class="hx">#1A1A1A / #F2EFE9</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--ink-2)"></div><div class="i"><div class="nm">ink_secondary</div><div class="hx">#5C5C5C / #A6A29A</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--ink-3)"></div><div class="i"><div class="nm">ink_tertiary ⚠</div><div class="hx">#8E8A83 / #6F6B64</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--accent)"></div><div class="i"><div class="nm">accent_primary</div><div class="hx">#3E7C74 / #8BBDB4</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--tint)"></div><div class="i"><div class="nm">accent_tint</div><div class="hx">#E4EFEC / #283836</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--danger)"></div><div class="i"><div class="nm">signal_danger</div><div class="hx">#C0695A / #D47B6A</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--success)"></div><div class="i"><div class="nm">signal_success</div><div class="hx">#5E8C6E / #7AA887</div></div></div>
+      <div class="sw"><div class="chip" style="background:var(--warn)"></div><div class="i"><div class="nm">signal_warning</div><div class="hx">#C99A4E / #DAAD60</div></div></div>
+    </div>
+    <p class="capline">⚠ <b>ink_tertiary</b> 仅 3.19:1 —— 只允许 11px 非关键标签/时间戳，关键值改 ink_secondary；<b>accent/tint</b> 4.13:1 —— 选中行文字用 <code>--qingqi-on-tint</code>（ink_primary），青瓷只做左条与图标。</p>
+  </div>
+
+  <div id="ds-type" style="scroll-margin-top:76px;margin-bottom:26px">
+    <div class="sec-label" style="margin-bottom:10px">字体阶梯 · 字号不变，行高写固定 px（抵消 SF / YaHei ascender 差异）</div>
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 16px">
+      <div class="type-row"><span class="sp">20 / 28</span><span class="sample" style="font-size:20px;line-height:28px">页标题 · Title</span></div>
+      <div class="type-row"><span class="sp">15 / 22</span><span class="sample" style="font-size:15px;line-height:22px">强调标题 ·Heading</span></div>
+      <div class="type-row"><span class="sp">13 / 19</span><span class="sample" style="font-size:13px;line-height:19px;font-weight:var(--weight-emphasis)">正文强调 Body · 600</span></div>
+      <div class="type-row"><span class="sp">12 / 17</span><span class="sample" style="font-size:12px;line-height:17px">副文案 Secondary · 400</span></div>
+      <div class="type-row"><span class="sp">11 / 16</span><span class="sample" style="font-size:11px;line-height:16px;color:var(--ink-3)">元信息 Meta · 仅非关键</span></div>
+      <div class="type-row"><span class="sp">CODE 12</span><span class="sample mono" style="color:var(--accent)">{"order_id":"ORD-20481", "total":1280.5}</span></div>
+    </div>
+    <p class="capline">mac 正文 <code>-apple-system / PingFang SC</code>、等宽 <code>SF Mono / Menlo</code>；Windows 正文 <code>Segoe UI / Microsoft YaHei</code>、等宽 <code>Cascadia Mono / Consolas</code>。强调字重 mac 500 / win 600（CJK 禁用 500 合成）；数值列全部 tabular-nums。</p>
+  </div>
+
+  <div id="ds-icon" style="scroll-margin-top:76px;margin-bottom:26px">
+    <div class="sec-label" style="margin-bottom:10px">16 枚 24×24 线性图标 · 1.6px · currentColor · 两平台共用</div>
+    <div class="icon-grid">
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="nm">search</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12h16M2 8l4 4-4 4M22 8l-4 4 4 4"/></svg><span class="nm">capture</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 4L4 12l4 8M16 4l4 8-4 8"/></svg><span class="nm">code</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><span class="nm">clipboard</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4v16M5 9l7-5 7 5"/></svg><span class="nm">json</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v13M7 11l5 5 5-5M4 21h16"/></svg><span class="nm">download</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span class="nm">image</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg><span class="nm">qr</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12l2 2 4-4"/></svg><span class="nm">ssh</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5"/></svg><span class="nm">file</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="nm">settings</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/></svg><span class="nm">layers</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/></svg><span class="nm">display</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><span class="nm">history</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12a8 8 0 0116 0"/><path d="M20 8v4h-4"/></svg><span class="nm">refresh</span></div>
+      <div class="ic-cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span class="nm">launcher</span></div>
+    </div>
+    <p class="capline">全部 <code>currentColor</code>，禁止写死 fill；高对比度下自动跟随系统文字色。不新增强调色、不新增彩色图标。</p>
+  </div>
+
+  <div id="ds-key" style="scroll-margin-top:76px">
+    <div class="sec-label" style="margin-bottom:10px">快捷键映射表 · 语义不变、符号随平台（mac ↔ win 双列）</div>
+    <table class="keymap">
+      <thead><tr><th style="width:34%">语义</th><th style="width:20%">macOS</th><th style="width:20%">Windows</th><th>风险 / 备注</th></tr></thead>
+      <tbody>
+        <tr><td class="sem">呼出 / 收起启动器</td><td><kbd>⌥Space</kbd></td><td><kbd>Alt+Space</kbd></td><td class="risk">高：与 Win 系统菜单冲突，须先截获消费</td></tr>
+        <tr><td class="sem">剪贴板历史</td><td><kbd>⌥V</kbd></td><td><kbd>Alt+V</kbd></td><td>中：浏览器可能占用</td></tr>
+        <tr><td class="sem">选择</td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>低</td></tr>
+        <tr><td class="sem">就地执行</td><td><kbd>↵</kbd></td><td><kbd>Enter</kbd></td><td>文案必须写 Enter，不写 ↵</td></tr>
+        <tr><td class="sem">开窗</td><td><kbd>⌥↵</kbd></td><td><kbd>Alt+Enter</kbd></td><td class="risk">高：与 Win 全屏切换冲突，须先消费</td></tr>
+        <tr><td class="sem">命令面板</td><td><kbd>⌘K</kbd></td><td><kbd>Ctrl+K</kbd></td><td>低 · 稿 30</td></tr>
+        <tr><td class="sem">聚焦搜索</td><td><kbd>/</kbd></td><td><kbd>/</kbd></td><td>中：win 输入法/文本框可能吞</td></tr>
+        <tr><td class="sem">插件设置</td><td><kbd>⌘,</kbd></td><td><kbd>Ctrl+,</kbd></td><td>低</td></tr>
+        <tr><td class="sem">刷新</td><td><kbd>⌘R</kbd></td><td><kbd>Ctrl+R</kbd></td><td>中：仅作用于当前数据</td></tr>
+        <tr><td class="sem">回退一层</td><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td><td>吞咽层级须一致</td></tr>
+        <tr><td class="sem">退出</td><td><kbd>⌘Q</kbd></td><td><kbd>Alt+F4</kbd> / 托盘</td><td>中：win 走托盘退出</td></tr>
+        <tr><td class="sem">复制详情（错误态）</td><td><kbd>⇧⌘C</kbd></td><td><kbd>Ctrl+Shift+C</kbd></td><td>低 · 稿 19/23</td></tr>
+        <tr><td class="sem">打开日志 / 链接</td><td><kbd>⌘O</kbd></td><td><kbd>Ctrl+O</kbd></td><td>低 · 稿 19/23</td></tr>
+        <tr><td class="sem">另存图片</td><td><kbd>⌘S</kbd></td><td><kbd>Ctrl+S</kbd></td><td>低 · 稿 23</td></tr>
+        <tr><td class="sem">粘贴截图</td><td><kbd>⌘V</kbd></td><td><kbd>Ctrl+V</kbd></td><td>低 · 稿 23</td></tr>
+        <tr><td class="sem">快速运行</td><td><kbd>⌘⇧R</kbd></td><td><kbd>Ctrl+Shift+R</kbd></td><td>低 · 稿 10</td></tr>
+        <tr><td class="sem">搜索设置</td><td><kbd>⌘F</kbd></td><td><kbd>Ctrl+F</kbd></td><td>低 · 稿 14</td></tr>
+      </tbody>
+    </table>
+    <p class="capline"><code>mod</code> 在 mac=⌘ / win=Ctrl；<code>⌥</code>=Alt、<code>⇧</code>=Shift。所有提示文案两套 <code>[data-platform]</code> 下各出一份。焦点环演示：<span class="focus-demo">focus ring 2px + 2px offset</span></p>
+  </div>
+
+  <div style="margin-top:26px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card)">
+    <div class="sec-label" style="margin-bottom:8px">四处差异 · 每屏 Windows 变体统一标注口径（§5.2）</div>
+    <div style="font-size:12px;color:var(--ink-2);line-height:21px">
+      ① <b>标题栏右 140px 系统按钮占位</b>（Win11 3×46 / Win10 3×45），标题文字不进入；覆盖 DWM 默认蓝 caption。<br>
+      ② <b>12px 滚动条 gutter</b>（Win10 原生 17px 建议自绘统一 12）；216/232→204/220、332→320、1000/900 阈值复核。<br>
+      ③ <b>外框圆角 mac16 / win11 8 / win10 0</b>；仅插件窗口外框，启动器浮层双平台恒 16px。<br>
+      ④ <b>状态栏快捷键文案两套</b>，不翻转按钮顺序，<code>↵</code>→<code>Enter</code>。<br>
+      补充：菜单进标题栏「⋯」/右键（不删除）；文件/保存/权限走原生对话框；托盘 mac 菜单栏文字 / win 通知区图标 + tooltip + pill 29。
+    </div>
+  </div>
+</section>
+
+
+</main>
+</div>
+
+<footer class="doc">
+  轻启 · UI 设计全栈专家团 · Phase 3 前端交付 · 变量与实现落点见 <code>03-implementation-map.md</code> · 契约基线 <code>01-visual-system.md</code> / <code>02-feature-audit.md</code> · 在线原件 Ardot 743681241929296
+</footer>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  function bind(sel,attr,apply){
+    var box=document.querySelector(sel);
+    box.addEventListener('click',function(e){
+      var b=e.target.closest('button'); if(!b) return;
+      var v=b.getAttribute(attr); if(v==null) return;
+      apply(v);
+      Array.prototype.forEach.call(box.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',String(x===b))});
+    });
+  }
+  bind('#seg-platform','data-plat',function(v){root.setAttribute('data-platform',v)});
+  bind('#seg-theme','data-theme-v',function(v){root.setAttribute('data-theme',v)});
+})();
+</script>
+</body>
+</html>

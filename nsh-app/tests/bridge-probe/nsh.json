@@ -1,0 +1,12 @@
+{
+  "name": "com.qingqi.bridge-probe",
+  "id": "com.qingqi.bridge-probe",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "engines": {
+    "nsh": "0.8.1"
+  },
+  "apiVersion": "1.0",
+  "theme": "../../theme.json"
+}

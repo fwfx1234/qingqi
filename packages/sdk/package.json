@@ -1,0 +1,12 @@
+{
+  "name": "@qingqi/sdk",
+  "version": "1.0.0",
+  "description": "青柒插件开发 SDK：definePlugin 与 qingqi 宿主 API 契约（apiVersion 1.0）",
+  "main": "index.ts",
+  "types": "index.ts",
+  "engines": {
+    "nsh": "0.8.1"
+  },
+  "apiVersion": "1.0",
+  "sideEffects": false
+}

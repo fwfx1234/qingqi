@@ -1,0 +1,8 @@
+{
+  "name": "com.qingqi.json-parser",
+  "id": "com.qingqi.json-parser",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "theme": "../../theme.json"
+}

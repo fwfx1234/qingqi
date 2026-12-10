@@ -1,0 +1,28 @@
+[package]
+name = "qingqi-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "青柒能力内核：纯 Rust 实现，不依赖任何 UI 框架，可被任意宿主层复用"
+
+# 独立 crate：自带空 workspace 节，避免被上层目录的 workspace 吸收。
+# 这样 nsh 生成的 .nsh/rust workspace 仍可按 path 依赖引用 qingqi-native，
+# 而 qingqi-native 再按 path 依赖引用本 crate，构建结构完全不变。
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+qrcode = "0.14"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rqrr = "0.9"
+sysinfo = "0.31"
+rusqlite = { version = "0.37", features = ["bundled"] }
+plist = "1"
+pinyin = "0.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+futures-util = "0.3"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+sha2 = "0.10"

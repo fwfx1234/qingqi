@@ -1,0 +1,8 @@
+{
+  "name": "com.qingqi.ssh",
+  "id": "com.qingqi.ssh",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "theme": "../../theme.json"
+}

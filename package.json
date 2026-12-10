@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "NSH app lives in ./nsh-app; this file exists only to keep bundlers from treating the repo root as an empty package.",
+  "scripts": {
+    "dev": "nsh run"
+  }
+}

@@ -1,12 +1,21 @@
 /target/
+/archive/gpui/target/
 .claude/
 docs/.claude/
 dist/
 /.idea/
 /.vscode/
+/.openidea/
 .tmp/
 __pycache__/
 .DS_Store
 *.log
 
 workspace/
+/nsh-app/target/
+/nsh-app/.nsh/
+# 两个独立 Rust crate 各自 cargo build 产生的构建目录（不要随源码提交）
+/nsh-app/ext/*/target/
+
+# nsh 在仓库根目录运行时产生的构建中间物
+/.nsh/

@@ -1,0 +1,8 @@
+{
+  "name": "com.qingqi.quick-launch",
+  "id": "com.qingqi.quick-launch",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "theme": "../../theme.json"
+}

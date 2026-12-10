@@ -1,0 +1,8 @@
+{
+  "name": "com.qingqi.image-compress",
+  "id": "com.qingqi.image-compress",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "index.tsx",
+  "theme": "../../theme.json"
+}

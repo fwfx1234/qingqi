@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "qingqi-native",
+      "version": "0.1.0",
+      "path": "ext/qingqi-native",
+      "module": "qingqi-native"
+    }
+  ]
+}
