@@ -68,3 +68,7 @@ jobs:
             echo "::error::检测到已跟踪的 .nsh 生成物，请运行 git rm -r --cached '**/.nsh'"
             exit 1
           fi
+          if git ls-files | grep -q 'nsh-app/src/core/registry.generated.ts'; then
+            echo "::error::检测到已跟踪的 registry.generated.ts，请运行 git rm --cached nsh-app/src/core/registry.generated.ts"
+            exit 1
+          fi

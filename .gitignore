@@ -21,6 +21,9 @@ workspace/
 # nsh 为每个 app / 插件生成的编辑器声明与类型（`nsh check` / `nsh init` 会重建）
 **/.nsh/
 
+# 宿主随包插件清单由 scripts/gen-registry.mjs 生成（dev / release 内容不同）
+/nsh-app/src/core/registry.generated.ts
+
 # 旧版归档已移出当前树，保留在 git 历史（be3b2918 及更早提交）中备查
 /archive/
 

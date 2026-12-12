@@ -6,15 +6,17 @@
 ## 快速开始
 
 ```bash
-node scripts/gen-registry.mjs --dev   # 开发 / 跑测试时把官方插件临时编进宿主
-npm run dev      # 等价于 cd nsh-app && nsh run（TSX 热更新）
-npm run check    # 类型检查 + Rust crate
-npm run test     # headless 端到端测试
-npm run build    # 构建 bundle（JS + 字节码）
+npm run dev      # 自动生成 dev 插件清单并启动（等价于 cd nsh-app && nsh run，TSX 热更新）
+npm run check    # 自动生成 dev 清单 + 类型检查 + Rust crate
+npm run test     # 自动生成 dev 清单 + headless 端到端测试
+npm run build    # 自动生成 release 清单并构建 bundle（JS + 字节码）
 
-node scripts/gen-registry.mjs         # 发布态：只留内置插件（默认）
+node scripts/gen-registry.mjs         # 手动切到发布态：只留内置插件（默认）
 cd nsh-app && nsh package --target macos --app-version 0.9.2 --out ../dist/macos   # 可安装的 .app
 ```
+
+`nsh-app/src/core/registry.generated.ts` 由 `scripts/gen-registry.mjs` 生成（dev / release 内容不同），
+已加入 `.gitignore`，不要手改或提交；直接跑 `nsh` 命令前先执行对应的 npm 脚本。
 
 `nsh-app/nsh.json` 是唯一清单；根目录的 `nsh.json` 由 `npm run manifest`
 从它生成（只多一层 `nsh-app/` 路径前缀），所以 `nsh run` / `nsh check`
