@@ -8,7 +8,7 @@
 // 这样同一份 view.tsx 既能随宿主编译（内联/窗口），也能单独打成 web 包分发。
 import { mount } from "nsh";
 import type { PluginDefinition } from "./types";
-import { createWebContext, installWebBridge } from "./web-bridge";
+import { announceReady, createWebContext, installWebBridge } from "./web-bridge";
 
 /**
  * 在 web 目标里挂载插件界面。
@@ -20,4 +20,6 @@ export function mountWebPlugin(id: string, plugin: PluginDefinition): void {
   const render = plugin.render;
   if (!render) throw new Error(`插件 ${id} 没有 render，不能作为 web 插件发布`);
   mount(() => render(createWebContext(id)) as never);
+  // 宿主据此撤掉加载层；等两帧，确保第一帧已经画出来。
+  announceReady();
 }

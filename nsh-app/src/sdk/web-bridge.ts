@@ -120,6 +120,24 @@ export function installWebBridge(): void {
 }
 
 /**
+ * 告诉宿主「界面已经画出第一帧」。
+ *
+ * 宿主在收到之前一直盖着不透明的加载层：页面自己的背景是纯白/纯黑，
+ * 先露出来再被应用内容替换，就是打开插件时那一下闪。
+ *
+ * 等两帧而不是 mount 完立刻发，让 nsh 的首次布局/绘制先落到屏幕上。
+ */
+export function announceReady(): void {
+  const raf = (globalThis as { requestAnimationFrame?: (callback: () => void) => number })
+    .requestAnimationFrame;
+  if (typeof raf !== "function") {
+    setTimeout(() => post({ kind: "ready" }), 0);
+    return;
+  }
+  raf(() => raf(() => post({ kind: "ready" })));
+}
+
+/**
  * 造一个 web 形态的插件上下文：`qingqi` 走桥，`input` / `form` 由宿主推过来。
  * @param id 插件 id（宿主用它决定能力归属）。
  * @returns 与原生形态同形状的 `PluginContext`。

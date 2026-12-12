@@ -28,11 +28,17 @@ export function ResultList(props: { model: LauncherModel }) {
         </View>
       )}
       footer={() => (
-        <If when={model.hasMore()}>
-          <View class="items-center py-1.5">
-            <Text class="text-[10.5px] text-ink-3">继续滚动加载更多 · 共 {model.results().count} 项</Text>
-          </View>
-        </If>
+        // 高度固定：最后一页加载完时 hasMore 变 false，若此时把 footer 整个移除，
+        // 列表内容会突然变短；正在底部的人会被 scroll view 夹回去，看起来像闪一下。
+        <View class="h-[28px] shrink-0 items-center justify-center">
+          <Text class="text-[10.5px] text-ink-3">
+            {model.results().count === 0
+              ? ""
+              : model.hasMore()
+                ? `继续滚动加载更多 · 共 ${model.results().count} 项`
+                : `已加载全部 · 共 ${model.results().count} 项`}
+          </Text>
+        </View>
       )}
     >
       {(item, index) => (

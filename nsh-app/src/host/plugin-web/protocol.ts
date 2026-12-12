@@ -21,6 +21,11 @@ export interface NoteMessage {
   text?: string;
 }
 
+/** 插件页面完成首帧：宿主此时才撤掉加载层，避免露出页面的空白底。 */
+export interface ReadyMessage {
+  kind: "ready";
+}
+
 /** 宿主注入页面的会话信息。 */
 export interface SessionPayload {
   input: string;
@@ -30,7 +35,7 @@ export interface SessionPayload {
 }
 
 /** 解析页面消息；非 JSON 或未知类型返回 null（页面日志之类直接忽略）。 */
-export function parseMessage(data: string): CallMessage | NoteMessage | null {
+export function parseMessage(data: string): CallMessage | NoteMessage | ReadyMessage | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(data);
@@ -39,8 +44,8 @@ export function parseMessage(data: string): CallMessage | NoteMessage | null {
   }
   if (!parsed || typeof parsed !== "object") return null;
   const message = parsed as { kind?: unknown };
-  return message.kind === "call" || message.kind === "note"
-    ? (parsed as CallMessage | NoteMessage)
+  return message.kind === "call" || message.kind === "note" || message.kind === "ready"
+    ? (parsed as CallMessage | NoteMessage | ReadyMessage)
     : null;
 }
 

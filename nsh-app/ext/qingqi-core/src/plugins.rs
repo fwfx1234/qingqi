@@ -26,6 +26,31 @@ struct Served {
 
 static SERVER: Mutex<Option<Served>> = Mutex::new(None);
 
+/// 记住上次监听的端口：端口稳定，插件页的 URL（http://127.0.0.1:<port>/…）
+/// 才能跨重启命中 WebView 的资源缓存，而不是每次都重新下载、重新编译 wasm。
+const PORT_FILE: &str = ".server-port";
+
+/// 读上次的端口；没有或格式不对就当没有。
+fn saved_port(root: &Path) -> Option<u16> {
+    let text = fs::read_to_string(root.join(PORT_FILE)).ok()?;
+    text.trim().parse::<u16>().ok().filter(|port| *port >= 1024)
+}
+
+/// 先试固定端口（缓存友好），被占用再退回系统分配。
+fn bind_listener(preferred: Option<u16>) -> std::io::Result<TcpListener> {
+    if let Some(port) = preferred {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+            return Ok(listener);
+        }
+    }
+    TcpListener::bind(("127.0.0.1", 0))
+}
+
+/// 把本次端口写回插件根目录；写失败不影响服务本身。
+fn remember_port(root: &Path, port: u16) {
+    let _ = fs::write(root.join(PORT_FILE), port.to_string());
+}
+
 /// 一次插件包操作的结果。
 
 fn ok(value: Value) -> Outcome {
@@ -60,7 +85,7 @@ impl Plugins {
             Ok(path) => path,
             Err(error) => return fail(format!("解析插件目录失败：{root}：{error}")),
         };
-        let listener = match TcpListener::bind(("127.0.0.1", 0)) {
+        let listener = match bind_listener(saved_port(&root)) {
             Ok(listener) => listener,
             Err(error) => return fail(format!("监听本地端口失败：{error}")),
         };
@@ -68,6 +93,7 @@ impl Plugins {
             Ok(address) => address.port(),
             Err(error) => return fail(format!("读取本地端口失败：{error}")),
         };
+        remember_port(&root, port);
         let served = Served { port, root: root.clone() };
         let serve_root = root.clone();
         thread::Builder::new()
@@ -413,6 +439,37 @@ fn sanitize(name: &str) -> Option<PathBuf> {
     if out.as_os_str().is_empty() { None } else { Some(out) }
 }
 
+/// 请求的相对路径里有没有隐藏文件 / 目录（`.server-port`、`.staging-*` 不对外）。
+fn hidden_path(path: &Path) -> bool {
+    path.components().any(|component| match component {
+        Component::Normal(part) => part.to_string_lossy().starts_with('.'),
+        _ => false,
+    })
+}
+
+/// 给静态资源选缓存策略。
+///
+/// 插件站点的 JS / wasm / css 都由内容哈希命名：文件名变了内容才会变，
+/// 可以长期缓存；入口 `index.html` 必须每次回源，插件升级后才不会停在旧版本。
+/// 固定端口（见 [`PORT_FILE`]）+ 这里的响应头，第二次打开插件时 WebView
+/// 可以直接复用磁盘缓存，不用重新下载 4 MB 的 wasm。
+fn cache_of(path: &Path) -> &'static str {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return "no-cache";
+    };
+    if name.to_ascii_lowercase().ends_with(".html") {
+        return "no-cache";
+    }
+    let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("");
+    let hash = stem.rsplit_once('.').map(|(_, hash)| hash).unwrap_or("");
+    let hashed = (8..=24).contains(&hash.len()) && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if hashed {
+        "public, max-age=31536000, immutable"
+    } else {
+        "public, max-age=3600"
+    }
+}
+
 /// 处理一次静态文件请求：只认 GET / HEAD，路径解析限制在 root 内。
 fn handle_request(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
     // 读到请求头结束为止：只读一次会把剩余字节留在内核缓冲里，
@@ -441,7 +498,7 @@ fn handle_request(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
     let raw_path = parts.next().unwrap_or("/");
     let head_only = method.eq_ignore_ascii_case("HEAD");
     if !method.eq_ignore_ascii_case("GET") && !head_only {
-        return respond(&mut stream, 405, "text/plain; charset=utf-8", b"method not allowed", true);
+        return respond(&mut stream, 405, "text/plain; charset=utf-8", b"method not allowed", true, "no-store");
     }
 
     // 去掉 query 与 fragment，做百分号解码，再挡目录穿越。
@@ -455,30 +512,40 @@ fn handle_request(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
     } else {
         match sanitize(trimmed) {
             Some(path) => path,
-            None => return respond(&mut stream, 400, "text/plain; charset=utf-8", b"bad path", true),
+            None => return respond(&mut stream, 400, "text/plain; charset=utf-8", b"bad path", true, "no-store"),
         }
     };
     let mut file_path = root.join(&relative);
+    if hidden_path(&relative) {
+        return respond(&mut stream, 404, "text/plain; charset=utf-8", b"not found", true, "no-store");
+    }
     if file_path.is_dir() {
         file_path = file_path.join("index.html");
     }
     let canonical = match file_path.canonicalize() {
         Ok(path) => path,
-        Err(_) => return respond(&mut stream, 404, "text/plain; charset=utf-8", b"not found", true),
+        Err(_) => return respond(&mut stream, 404, "text/plain; charset=utf-8", b"not found", true, "no-store"),
     };
     if !canonical.starts_with(root) {
-        return respond(&mut stream, 403, "text/plain; charset=utf-8", b"forbidden", true);
+        return respond(&mut stream, 403, "text/plain; charset=utf-8", b"forbidden", true, "no-store");
     }
     let bytes = match fs::read(&canonical) {
         Ok(bytes) => bytes,
-        Err(_) => return respond(&mut stream, 404, "text/plain; charset=utf-8", b"not found", true),
+        Err(_) => return respond(&mut stream, 404, "text/plain; charset=utf-8", b"not found", true, "no-store"),
     };
     let mime = mime_of(&canonical);
-    respond(&mut stream, 200, mime, &bytes, head_only)
+    respond(&mut stream, 200, mime, &bytes, head_only, cache_of(&canonical))
 }
 
 /// 回一个最小响应：带 Content-Length 与 no-store，写完即关。
-fn respond(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8], head_only: bool) -> std::io::Result<()> {
+fn respond(
+    stream: &mut TcpStream,
+    status: u16,
+    mime: &str,
+    body: &[u8],
+    head_only: bool,
+    cache: &str,
+) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -488,7 +555,7 @@ fn respond(stream: &mut TcpStream, status: u16, mime: &str, body: &[u8], head_on
         _ => "OK",
     };
     let header = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(header.as_bytes())?;
@@ -609,5 +676,33 @@ mod tests {
         hoist(&root, "web/index.html").unwrap();
         assert!(root.join("web/index.html").is_file());
         assert!(root.join("web/assets/logo.svg").is_file());
+    }
+
+    /// 内容哈希资源长期缓存，入口页每次回源；端口文件等隐藏路径不对外。
+    #[test]
+    fn caches_hashed_assets_and_keeps_entry_fresh() {
+        assert_eq!(
+            cache_of(Path::new("/p/web/app.a0da23221d.js")),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(
+            cache_of(Path::new("/p/web/nsh.3ba3676485.wasm")),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(cache_of(Path::new("/p/web/index.html")), "no-cache");
+        assert!(hidden_path(Path::new(".server-port")));
+        assert!(!hidden_path(Path::new("com.demo/web/index.html")));
+    }
+
+    /// 端口写回后能读出来，下次启动继续用同一个 URL。
+    #[test]
+    fn remembers_the_server_port() {
+        let root = std::env::temp_dir().join("qingqi-plugin-port-test");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        assert_eq!(saved_port(&root), None);
+        remember_port(&root, 43123);
+        assert_eq!(saved_port(&root), Some(43123));
     }
 }

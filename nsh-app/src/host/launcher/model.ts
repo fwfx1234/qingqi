@@ -124,6 +124,13 @@ export function useLauncher() {
    * 走到底边才向上滚一行（对齐 uTools / Raycast 的最小滚动手感）。
    */
   const view = { start: 0, count: 7 };
+  /**
+   * 滚轮把选中行带出视口时，`syncScrollFromList` 会把选中拉回视口首行。
+   * 这是「跟随滚动」而不是键盘导航：下一次 `selected` effect 不能再滚列表，
+   * 否则松手后会再滚一次，看起来就是列表闪一下、位置变了。
+   * 存的是同步到的下标而不是布尔值：若期间选中又被别处改掉，effect 仍然正常工作。
+   */
+  let followScrollTo = -1;
 
   /** 按列表实际高度量可见行数：扣掉内容区内边距，否则会多算一行。 */
   const measureViewport = () => {
@@ -159,6 +166,12 @@ export function useLauncher() {
    */
   effect(() => {
     const at = selected();
+    if (at === followScrollTo) {
+      // 选中是滚轮同步来的，已经落在视口内；这里的职责只是「键盘越界才滚」。
+      followScrollTo = -1;
+      return;
+    }
+    followScrollTo = -1;
     if (at < view.start) {
       view.start = at;
       listRef?.scrollToIndex({ index: at, viewPosition: 0, animated: false });
@@ -221,7 +234,13 @@ export function useLauncher() {
   const move = (delta: number) => {
     const n = visible().length;
     if (!n) return;
-    const next = (selected() + delta + n) % n;
+    // 滚轮把选中行滚出视口后，下一次方向键先落回视口内再移动。
+    // 直接基于旧下标移动会把列表猛地拽回原来那一行。
+    const last = n - 1;
+    let at = selected();
+    if (at < view.start) at = view.start;
+    else if (at >= view.start + view.count) at = Math.min(last, view.start + view.count - 1);
+    const next = (at + delta + n) % n;
     selected.set(next);
     // 滚动交给上面的 effect：只有选中项越出可视区才滚，区内移动列表保持静止。
     // 键盘走到已加载末尾时补一页，和滚动到底的效果一致。
@@ -389,15 +408,21 @@ export function useLauncher() {
 
   /**
    * 鼠标滚轮 / 触控板滚动后同步视口首行，避免方向键基于过期下标误判。
-   * 选中行被滚出视口时把选中拉回视口首行：否则按 ↓ 会把列表猛拽回原来那一行。
+   * 选中行被滚出视口时只把高亮拉回视口首行，**不**再触发「越界才滚」effect：
+   * 滚动已经结束，再滚一次会让列表回弹。方向键的落位在 `move` 里处理。
    * 内部读列表句柄，调用方只负责在 onScrollEnd 时喊一声。
    */
   const syncScrollFromList = () => {
     void listRef?.measureScrollPosition().then((pos) => {
       if (!pos) return;
-      view.start = pos.index;
+      const last = Math.max(0, visible().length - 1);
+      const start = Math.min(Math.max(0, pos.index), last);
+      view.start = start;
       const at = selected();
-      if (at < pos.index || at > pos.index + view.count - 1) selected.set(pos.index);
+      if ((at < start || at > start + view.count - 1) && at !== start) {
+        followScrollTo = start;
+        selected.set(start);
+      }
     });
   };
 

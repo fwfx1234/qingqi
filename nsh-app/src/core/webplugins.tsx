@@ -81,7 +81,16 @@ function toDefinition(pkg: WebPackage, base: string): PluginDefinition {
     id: pkg.id,
     manifest,
     contributes: { features: pkg.features ?? [] },
-    render: (ctx) => <PluginWeb id={pkg.id} base={base} entry={pkg.entry} ctx={ctx} />,
+    render: (ctx) => (
+      <PluginWeb
+        id={pkg.id}
+        base={base}
+        entry={pkg.entry}
+        ctx={ctx}
+        label={pkg.name}
+        icon={pkg.icon}
+      />
+    ),
   };
 }
 

@@ -172,7 +172,10 @@ com.qingqi.qr-code-1.0.0.nshplug
 
 // 宿主 → 插件（生命周期）
 { "kind": "session", "input": "搜索词", "form": "inline" }
+
+// 插件 → 宿主（生命周期）
 { "kind": "note", "text": "已节省 2.1 MB" }
+{ "kind": "ready" }   // 界面已画出第一帧，宿主撤掉加载层
 ```
 
 ### 4.1 通道落在哪一扇窗口（踩过的坑）
@@ -292,10 +295,13 @@ strip 后处理会让 proc-macro dylib 的 `__LINKEDIT` 字符串表落在 4 字
 - headless 测试引擎不加载 WebView 内容，`nsh test`（不带 `--target`）只验证安装与目录可见，桥接断言要在 `--target macos` 下跑。
 - `app.screenshot()` 画的是 nsh 自己那层，**WKWebView 的内容不在里面**：web 插件的界面无法用截图核对，
   只能靠页面内 `evaluate`（DOM 是否挂载）与宿主侧副作用（剪贴板、文件、store）判断。
-- 每个插件包约 2.8 MB，其中 4.4 MB 的 `nsh.wasm` + 运行时脚本占绝大部分（zip 后 2.7 MB）：
-  后续可考虑多个插件共用一个运行时目录，或让宿主把运行时也起在本地服务上给所有插件复用。
+- 每个插件包约 5.6 MB，其中 4 MB 的 `nsh.wasm` + 运行时脚本占绝大部分。
+  宿主侧已做两件事降低打开成本：插件 WebView 不启用 `incognito`，可直接复用 nsh 预热的
+  WKWebView（首次打开省掉进程/配置初始化）；静态服务对内容哈希命名的资源返回长期缓存头，
+  同一端口下第二次打开不再重新下载 wasm。后续可考虑多个插件共用一个运行时目录。
 - 插件页面拿到的 capabilities 仍是宿主的那一份（`webview.hosts` 只放 `127.0.0.1`），外部页面进不来。
-- 静态服务每次启动随机端口，页面用 `localStorage` 存数据时按 origin 隔离，重启会丢；需要持久化的插件用 `qingqi.store`。
+- 静态服务把端口写在插件根目录的 `.server-port` 里，重启后优先复用同一端口，让 WebView 的磁盘缓存继续命中；
+  端口被占用时才退回随机端口。页面仍建议用 `qingqi.store` 持久化，不要依赖 `localStorage`。
 - `plugins.json` 与包不验签，只校验 sha256。
 - **macOS 27 的 LINKEDIT 问题**：`nsh package --target macos` 会在 `target/runner` 里现编一份
   release runner，需要与 nsh 0.8.1 匹配的工具链（它要求 rustc 1.97）。rustc 1.97 的 strip
