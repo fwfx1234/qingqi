@@ -1,9 +1,8 @@
-// 托盘设置：只有「网速」和「高级」两组，改完即时生效，没有保存按钮。
+// 托盘设置：只有「网速」「Dock」「高级」三组，改完即时生效，没有保存按钮。
 // 网速这块刻意保持极简：展示哪一路（下载 / 上传）、横排还是竖排、要不要箭头，
 // 别的一概不放——图标、样式、网卡数量这些都由宿主自己决定，不给用户添负担。
-import { Text, View, effect, signal } from "nsh";
-import { Input } from "nsh/base";
-import { Segmented, SectionTitle, SettingRow, Toggle } from "../ui/Controls";
+import { Text, View } from "nsh";
+import { NumberField, Segmented, SectionTitle, SettingRow, Toggle } from "../ui/Controls";
 import { patchPrefs, prefs } from "../core/prefs";
 import { ensureNetSpeedSampler, netSpeed } from "../core/net-speed";
 
@@ -13,47 +12,6 @@ function formatSpeed(bytesPerSec: number): string {
   if (bytesPerSec < 1024) return `${Math.round(bytesPerSec)} B/s`;
   if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`;
   return `${(bytesPerSec / 1024 / 1024).toFixed(2)} MB/s`;
-}
-
-/** 受控数字输入：显示当前值，编辑时校验区间并即时写回偏好。 */
-function NumberField(props: {
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  onChange: (next: number) => void;
-}) {
-  const draft = signal(String(props.value));
-  effect(() => {
-    draft.set(String(props.value));
-  });
-  const commit = (text: string) => {
-    const parsed = Number(text);
-    if (!Number.isFinite(parsed)) {
-      draft.set(String(props.value));
-      return;
-    }
-    const clamped = Math.min(props.max, Math.max(props.min, parsed));
-    props.onChange(clamped);
-    draft.set(String(clamped));
-  };
-  return (
-    <View class="flex-row items-center gap-1.5">
-      <View class="w-[92px] rounded-(--radius-control) border border-border bg-card px-2 py-1">
-        <Input
-          value={draft()}
-          onChange={({ value }) => draft.set(value)}
-          onBlur={() => commit(draft())}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit(draft());
-          }}
-          class="w-full border-0 bg-transparent text-right text-[12px] text-foreground"
-        />
-      </View>
-      <Text class="w-[26px] text-[11px] text-ink-3">{props.unit}</Text>
-    </View>
-  );
 }
 
 export function TraySettings() {
@@ -74,7 +32,6 @@ export function TraySettings() {
   return (
     <View class="flex-1 flex-col bg-background">
       <View class="gap-4 px-6 py-5">
-        {/* 网速 */}
         <View class="gap-0.5">
           <SectionTitle title="网速" />
           <SettingRow
@@ -120,7 +77,6 @@ export function TraySettings() {
           </SettingRow>
         </View>
 
-        {/* 宿主 */}
         <View class="gap-0.5">
           <SectionTitle title="Dock" />
           <SettingRow label="在 Dock 中显示图标" hint="关闭后仍可从菜单栏图标或热键唤起" last>
@@ -128,7 +84,6 @@ export function TraySettings() {
           </SettingRow>
         </View>
 
-        {/* 高级 */}
         <View class="gap-0.5">
           <SectionTitle title="高级" />
           <SettingRow label="刷新间隔" hint="最低 500 毫秒" last>
@@ -136,7 +91,6 @@ export function TraySettings() {
               value={prefs().trayRefreshMs}
               min={500}
               max={5000}
-              step={500}
               unit="ms"
               onChange={(next) => patchPrefs({ trayRefreshMs: next })}
             />

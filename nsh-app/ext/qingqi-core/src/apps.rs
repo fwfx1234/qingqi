@@ -1,6 +1,6 @@
-//! 已安装应用索引：从 GPUI 版 `qingqi-platform::apps` + `app::app_index` 平移。
+//! 已安装应用索引：从旧版 `qingqi-platform::apps` + `app::app_index` 平移。
 //!
-//! 与 GPUI 一致的策略：
+//! 与旧版一致的策略：
 //! 1. 启动只做**探查**：仅列目录比对路径，未变化直接复用缓存，不做 plist/图标重活；
 //! 2. 全量扫描分两阶段发布：先元数据（立即可搜），再补图标；
 //! 3. 图标写入 `<cache>/app_icons`，加载时校验破损并清理；
@@ -25,7 +25,7 @@ use plist::Value as PlistValue;
 use serde_json::{Value, json};
 
 const SCAN_DIRS: &[&str] = &["/Applications", "/System/Applications", "/System/Library/CoreServices/Applications"];
-/// 与 GPUI 相同的递归深度（/Applications 下一层套娃目录仍能扫到）。
+/// 与旧版相同的递归深度（/Applications 下一层套娃目录仍能扫到）。
 const APP_SCAN_MAX_DEPTH: usize = 4;
 /// 缓存版本：2 起带 `pinyin` 字段、图标 64px 裁边。旧缓存文件不再读取。
 const CACHE_VERSION: u8 = 2;
@@ -116,7 +116,7 @@ static SCAN_STATE: LazyLock<Mutex<ScanState>> = LazyLock::new(|| Mutex::new(Scan
 /// 启动后台索引刷新，立即返回；扫描中重复调用会被忽略。
 ///
 /// `force` 为真时跳过探查直接重扫（用户按 ⌘R），否则先比对应用路径，
-/// 没有增删就只把缓存交回去——与 GPUI `request_probe_scan` / `force_rescan` 等价。
+/// 没有增删就只把缓存交回去——与旧版 `request_probe_scan` / `force_rescan` 等价。
 pub fn start_scan(cache_dir: String, force: bool) -> Result<(), String> {
     {
         let mut state = SCAN_STATE.lock().map_err(|error| error.to_string())?;
@@ -153,7 +153,7 @@ fn refresh_index(cache_dir: &str, force: bool) -> Result<Vec<InstalledApp>, Stri
     Ok(apps)
 }
 
-/// 只列目录拿路径，不读 plist：用于判断是否需要全量重扫（GPUI `probe_and_maybe_scan`）。
+/// 只列目录拿路径，不读 plist：用于判断是否需要全量重扫（旧版 `probe_and_maybe_scan`）。
 fn index_changed(cached: &[InstalledApp]) -> bool {
     let mut current = scan_application_paths();
     current.sort();
@@ -373,7 +373,7 @@ fn push_app(path: PathBuf, seen: &mut HashSet<String>, apps: &mut Vec<InstalledA
 }
 
 /// 检索文本：名称 / 路径 / bundle id（原样 + 归一化）、别名（原样 + 归一化 + 拼音）。
-/// 与 GPUI `app_index_store::search_text` 一致，TS 侧只做 `includes` 过滤。
+/// 与旧版 `app_index_store::search_text` 一致，TS 侧只做 `includes` 过滤。
 fn search_text(app: &InstalledApp) -> String {
     let bundle_id = app.bundle_id.clone().unwrap_or_default();
     let mut values = vec![
@@ -416,7 +416,7 @@ fn pinyin_initials(text: &str) -> String {
     if has_chinese { initials } else { String::new() }
 }
 
-/// 别名 = 原样 + 归一化 + 驼峰拆分，去重后剔除显示名本身（与 GPUI `app_aliases` 一致）。
+/// 别名 = 原样 + 归一化 + 驼峰拆分，去重后剔除显示名本身（与旧版 `app_aliases` 一致）。
 fn app_aliases<'a>(values: impl IntoIterator<Item = Option<&'a str>>, display_name: &str) -> Vec<String> {
     let raw = unique_strings(values);
 
@@ -451,7 +451,7 @@ fn unique_strings<'a>(values: impl IntoIterator<Item = Option<&'a str>>) -> Vec<
 }
 
 /// 驼峰拆分成空格分隔的小写词：`VSCode` → `vs code`。
-/// 已经带空格/连字符的、或拆不出变化的返回空串（GPUI 同款规则）。
+/// 已经带空格/连字符的、或拆不出变化的返回空串（旧版同款规则）。
 fn camel_case_split(value: &str) -> String {
     if value.contains(' ') || value.contains('-') || value.contains('_') {
         return String::new();
@@ -548,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn camel_case_split_matches_gpui_rules() {
+    fn camel_case_split_matches_legacy_rules() {
         assert_eq!(camel_case_split("VSCode"), "vs code");
         assert_eq!(camel_case_split("MicrosoftWord"), "microsoft word");
         assert_eq!(camel_case_split("VisualStudioCode"), "visual studio code");

@@ -2,7 +2,7 @@
 
 > 状态：Phase 2 交付物 · 供 Phase 3（frontend-engineer）直接消费
 > 上游契约：`01-visual-system.md`（视觉契约，不改 token、不改色、不换密度）
-> 权威基准：`docs/gpui-parity.md`（功能权威）、`docs/design/README.md`（界面/交互权威）、当前实现抽查
+> 权威基准：旧版对照表（功能权威，已清理）、旧设计规范（界面/交互权威，已清理）、当前实现抽查
 > 范围：功能覆盖 + 差异对照 + 界面结构 + 双平台交互；**不写组件代码、不改视觉 token**
 > 核心纪律：**只收纳，不删除**——任何放不下的功能只能进 Tab / 溢出菜单 / 状态栏 / 设置层
 
@@ -38,7 +38,7 @@
 | `nsh-app/src/host/Launcher.tsx` | 304 | 选中左条 `w-[3px]` | 启动器选中态 |
 | `nsh-app/src/host/Launcher.tsx` | 330 | 状态栏 `h-[36px]` | 启动器状态栏 |
 | `nsh-app/src/host/Launcher.tsx` | 113 / 119 | 空态 `slice(0,9)`；应用 `slice(0,6)` | 启动器条目数 |
-| `docs/gpui-parity.md` §4 | 03 行 | 820×604 / 68 / 60 / 36 | 与实测完全一致 ✅ |
+| 旧版对照 §4 | 03 行 | 820×604 / 68 / 60 / 36 | 与实测完全一致 ✅ |
 
 ### 1.2 冲突根因
 
@@ -68,30 +68,30 @@ README §6 中 03 的「输入区 60 高 / 结果 8 行等高 58」是**启动�
 ## 2. 完整功能清单（133 项）
 
 > 图例：✅完整 · ⚠️降级/部分 · ❌缺失 · —非用户功能
-> 来源：`GPUI`=归档基准、`代码`=当前 nsh/TSX 实现实测、`文档`=design/plugin 文档声明
-> 归类说明：GPUI 基准共 15 插件行，去掉非目标的 `gpui-demo` = **14 个插件**；当前构建额外新增 `plugin-workbench`（+1）与开发样例 `sample-template`（非用户功能）。
+> 来源：`旧版` = 旧版基准、`代码` = 当前 nsh/TSX 实现实测、`文档` = design/plugin 文档声明
+> 归类说明：旧版基准共 15 插件行，去掉非目标的 demo 插件 = **14 个插件**；当前构建额外新增 `plugin-workbench`（+1）与开发样例 `sample-template`（非用户功能）。
 
 ### 2.1 启动器（18 项）
 
 | # | 界面元素 / 功能点 | 交互语义 | 来源 | 状态 |
 |---|---|---|---|---|
-| L01 | 全局呼出入口 `⌥Space` | 呼出/收起浮层，光标已在输入框 | GPUI+代码 | ✅ |
-| L02 | 输入框（placeholder `输入命令或搜索`） | 输入即筛选，去抖；`#L` 类型徽标 | GPUI+代码 | ✅ |
-| L03 | 结果列表（8 行，不分组） | 每行 = 图标+标题+副标题+右侧类型/快捷键 | GPUI+代码 | ✅ |
-| L04 | ↑↓ 选择 | 选择随鼠标 hover 同步 | GPUI+代码 | ✅ |
-| L05 | `Enter` 就地执行 | 默认最省事路径；内联展开 | GPUI+代码 | ✅ |
-| L06 | `⌥Enter` 开窗 | 插件独立窗口模式 | GPUI+代码 | ✅ |
-| L07 | `⌘K` 命令面板 | 忽略搜索词，展示全部命令（搜索空串） | GPUI+代码 | ✅ |
-| L08 | `/` 聚焦搜索 | http URL 开头时不劫持 | GPUI+代码 | ✅ |
-| L09 | `⌘,` 插件设置 | 打开 `com.qingqi.settings` | GPUI+代码 | ✅ |
-| L10 | `⌘R` 刷新 | 清查询+重建目录+提示「目录已刷新」 | GPUI+代码 | ✅ |
-| L11 | `Esc` 逐层回退 | 内联→收起画布；有输入→清空；否则关窗；独立窗口→关窗 | GPUI+代码 | ✅ |
-| L12 | `⌘Q` 退出 | explicit quit + saveSnapshots | GPUI+代码 | ✅ |
-| L13 | 空输入初始态 | 剪贴板条目置顶（标「常用」），其余默认命令 | GPUI+文档 | ✅ |
-| L14 | 无结果态 | 主文案+副文案+`↵ 联网搜索` 动线 | GPUI+代码 | ⚠️ 副文案实装为「换一个关键词，或回车联网搜索」，与 §5b 的 `"<query>" 没有对应的命令` 不一致（§4 调整 A3） |
+| L01 | 全局呼出入口 `⌥Space` | 呼出/收起浮层，光标已在输入框 | 旧版+代码 | ✅ |
+| L02 | 输入框（placeholder `输入命令或搜索`） | 输入即筛选，去抖；`#L` 类型徽标 | 旧版+代码 | ✅ |
+| L03 | 结果列表（8 行，不分组） | 每行 = 图标+标题+副标题+右侧类型/快捷键 | 旧版+代码 | ✅ |
+| L04 | ↑↓ 选择 | 选择随鼠标 hover 同步 | 旧版+代码 | ✅ |
+| L05 | `Enter` 就地执行 | 默认最省事路径；内联展开 | 旧版+代码 | ✅ |
+| L06 | `⌥Enter` 开窗 | 插件独立窗口模式 | 旧版+代码 | ✅ |
+| L07 | `⌘K` 命令面板 | 忽略搜索词，展示全部命令（搜索空串） | 旧版+代码 | ✅ |
+| L08 | `/` 聚焦搜索 | http URL 开头时不劫持 | 旧版+代码 | ✅ |
+| L09 | `⌘,` 插件设置 | 打开 `com.qingqi.settings` | 旧版+代码 | ✅ |
+| L10 | `⌘R` 刷新 | 清查询+重建目录+提示「目录已刷新」 | 旧版+代码 | ✅ |
+| L11 | `Esc` 逐层回退 | 内联→收起画布；有输入→清空；否则关窗；独立窗口→关窗 | 旧版+代码 | ✅ |
+| L12 | `⌘Q` 退出 | explicit quit + saveSnapshots | 旧版+代码 | ✅ |
+| L13 | 空输入初始态 | 剪贴板条目置顶（标「常用」），其余默认命令 | 旧版+文档 | ✅ |
+| L14 | 无结果态 | 主文案+副文案+`↵ 联网搜索` 动线 | 旧版+代码 | ⚠️ 副文案实装为「换一个关键词，或回车联网搜索」，与 §5b 的 `"<query>" 没有对应的命令` 不一致（§4 调整 A3） |
 | L15 | 联网搜索兜底 | `web` 结果项 → 默认浏览器 Bing 搜索 | 代码 | ✅ |
 | L16 | 应用搜索 | 扫描 `~/Applications` + `/Applications`，最多 6 条 | 代码 | ✅ |
-| L17 | 状态栏（底部提示条） | 左：↑↓/↵/⌥↵/⌘K 提示；右：轻启 版本/载入中 | GPUI+代码 | ✅ |
+| L17 | 状态栏（底部提示条） | 左：↑↓/↵/⌥↵/⌘K 提示；右：轻启 版本/载入中 | 旧版+代码 | ✅ |
 | L18 | 行内 notice 错误条 | `text-destructive` 单行（如「无法打开该应用」） | 代码 | ⚠️ 仅字符串提示，**非** 19 的执行错误卡片（见 P/E04） |
 
 ### 2.2 插件与内置工具（115 项）
@@ -100,32 +100,32 @@ README §6 中 03 的「输入区 60 高 / 结果 8 行等高 58」是**启动�
 
 | # | 功能单元 | 功能点 | 来源 | 状态 |
 |---|---|---|---|---|
-| B01 | about 关于 | 版本号 0.9.2 / 构建 4f2a91c / 日期 / 名称 / 技术栈 / 架构概览 | GPUI+代码 | ✅ |
-| B02 | about 关于 | 页脚四动作：开源许可·反馈问题·查看文档·复制版本信息 | GPUI+代码 | ✅ |
-| C01 | clipboard 剪贴板 | 搜索 / 7 类筛选（全部248·文本186·图片34·链接28·文件6·代码12·置顶5） | GPUI+文档 | ✅ |
-| C02 | clipboard 剪贴板 | 左列表 + 右预览双栏 | GPUI+代码 | ✅ |
-| C03 | clipboard 剪贴板 | 置顶 / 分类 / 回写系统剪贴板 | GPUI+代码 | ✅ |
-| C04 | clipboard 剪贴板设置 08b | 采集三开关（文本/图片/文件） | GPUI+代码 | ✅ |
-| C05 | clipboard 剪贴板设置 08b | 长度上限 4k/20k/100k + 超出省略标记 | GPUI+代码 | ✅ |
-| C06 | clipboard 剪贴板设置 08b | 过滤规则（每行一条/竖线分隔/命中跳过） | GPUI+代码 | ✅ |
-| C07 | clipboard 剪贴板设置 08b | 打开快捷键 Alt+V + 键位重绑 | GPUI+代码 | ✅ |
-| C08 | clipboard 剪贴板设置 08b | 清空全部历史 / 记录数与占用 | GPUI+代码 | ✅ |
-| S01 | system-settings 通用 | 开机自启 / 关闭启动器保留插件窗口 / 主窗口关闭行为 | GPUI+代码 | ✅ |
-| S02 | system-settings 主题与外观 | 主题模式（系统/浅/深）+ 主题配色（静默仪器） | GPUI+代码 | ✅ |
-| S03 | system-settings 快捷键 | 全局快捷键表（启动器 Alt+Space / 剪贴板 Alt+V）+ 恢复默认 | GPUI+代码 | ⚠️ 键位文案需双平台两套（§6.2） |
-| S04 | system-settings 插件管理 | 插件列表 / 启用禁用 / 打开来源 | GPUI+代码 | ✅ |
-| S05 | system-settings 应用索引 | 重建索引 / 索引状态 | GPUI+代码 | ✅ |
-| S06 | system-settings 数据目录 | 各数据目录展示与打开 | GPUI+代码 | ✅ |
-| S07 | system-settings 系统检测 | 权限检测（剪贴板/通知/文件） | GPUI+代码 | ✅ |
-| S08 | system-settings 开发诊断 | 诊断信息 / 日志 | GPUI+代码 | ✅ |
-| S09 | system-settings 状态栏 | 「配置已自动保存 · N 个插件 · M 启用」+ ⌘F 搜索设置 | GPUI+代码 | ✅ |
-| T01 | tray 托盘管理 | 托盘图标（tray.svg 模板图标，图标+文字/仅图标/仅文字） | GPUI+代码 | ✅ |
-| T02 | tray 托盘管理 | 网速显示 + 展示模式（下载/上传/双向/主速优先） | GPUI+代码 | ✅ |
-| T03 | tray 托盘管理 | 样式（图标+文字/仅图标/仅文字） | GPUI+代码 | ⚠️ Windows 无文字等价（6.4，见 §5） |
-| T04 | tray 托盘管理 | 明细：展示各活跃接口速率 / 累计收发 / 最大网卡数 | GPUI+代码 | ✅ |
-| T05 | tray 托盘管理 | 高级：公网 IP（ipify）/ 刷新间隔 ≥500ms / 弹窗宽度 280–600 | GPUI+代码 | ✅ |
-| T06 | tray 托盘管理 | 实时 title 文本拼装 + 定时采样（采样与 UI 分离） | GPUI+代码 | ⚠️ Windows 侧无 title 文本通道 |
-| T07 | tray 托盘管理 | 「修改即时生效，无保存按钮」 | GPUI+文档 | ✅ |
+| B01 | about 关于 | 版本号 0.9.2 / 构建 4f2a91c / 日期 / 名称 / 技术栈 / 架构概览 | 旧版+代码 | ✅ |
+| B02 | about 关于 | 页脚四动作：开源许可·反馈问题·查看文档·复制版本信息 | 旧版+代码 | ✅ |
+| C01 | clipboard 剪贴板 | 搜索 / 7 类筛选（全部248·文本186·图片34·链接28·文件6·代码12·置顶5） | 旧版+文档 | ✅ |
+| C02 | clipboard 剪贴板 | 左列表 + 右预览双栏 | 旧版+代码 | ✅ |
+| C03 | clipboard 剪贴板 | 置顶 / 分类 / 回写系统剪贴板 | 旧版+代码 | ✅ |
+| C04 | clipboard 剪贴板设置 08b | 采集三开关（文本/图片/文件） | 旧版+代码 | ✅ |
+| C05 | clipboard 剪贴板设置 08b | 长度上限 4k/20k/100k + 超出省略标记 | 旧版+代码 | ✅ |
+| C06 | clipboard 剪贴板设置 08b | 过滤规则（每行一条/竖线分隔/命中跳过） | 旧版+代码 | ✅ |
+| C07 | clipboard 剪贴板设置 08b | 打开快捷键 Alt+V + 键位重绑 | 旧版+代码 | ✅ |
+| C08 | clipboard 剪贴板设置 08b | 清空全部历史 / 记录数与占用 | 旧版+代码 | ✅ |
+| S01 | system-settings 通用 | 开机自启 / 关闭启动器保留插件窗口 / 主窗口关闭行为 | 旧版+代码 | ✅ |
+| S02 | system-settings 主题与外观 | 主题模式（系统/浅/深）+ 主题配色（静默仪器） | 旧版+代码 | ✅ |
+| S03 | system-settings 快捷键 | 全局快捷键表（启动器 Alt+Space / 剪贴板 Alt+V）+ 恢复默认 | 旧版+代码 | ⚠️ 键位文案需双平台两套（§6.2） |
+| S04 | system-settings 插件管理 | 插件列表 / 启用禁用 / 打开来源 | 旧版+代码 | ✅ |
+| S05 | system-settings 应用索引 | 重建索引 / 索引状态 | 旧版+代码 | ✅ |
+| S06 | system-settings 数据目录 | 各数据目录展示与打开 | 旧版+代码 | ✅ |
+| S07 | system-settings 系统检测 | 权限检测（剪贴板/通知/文件） | 旧版+代码 | ✅ |
+| S08 | system-settings 开发诊断 | 诊断信息 / 日志 | 旧版+代码 | ✅ |
+| S09 | system-settings 状态栏 | 「配置已自动保存 · N 个插件 · M 启用」+ ⌘F 搜索设置 | 旧版+代码 | ✅ |
+| T01 | tray 托盘管理 | 托盘图标（tray.svg 模板图标，图标+文字/仅图标/仅文字） | 旧版+代码 | ✅ |
+| T02 | tray 托盘管理 | 网速显示 + 展示模式（下载/上传/双向/主速优先） | 旧版+代码 | ✅ |
+| T03 | tray 托盘管理 | 样式（图标+文字/仅图标/仅文字） | 旧版+代码 | ⚠️ Windows 无文字等价（6.4，见 §5） |
+| T04 | tray 托盘管理 | 明细：展示各活跃接口速率 / 累计收发 / 最大网卡数 | 旧版+代码 | ✅ |
+| T05 | tray 托盘管理 | 高级：公网 IP（ipify）/ 刷新间隔 ≥500ms / 弹窗宽度 280–600 | 旧版+代码 | ✅ |
+| T06 | tray 托盘管理 | 实时 title 文本拼装 + 定时采样（采样与 UI 分离） | 旧版+代码 | ⚠️ Windows 侧无 title 文本通道 |
+| T07 | tray 托盘管理 | 「修改即时生效，无保存按钮」 | 旧版+文档 | ✅ |
 | W01 | **plugin-workbench 插件工作台** | 工具条：标题 + 「加载/测试/打包运行期插件」 + 重新加载 | 代码 | ❌ **设计稿无** |
 | W02 | plugin-workbench | 左列表：插件名 + 来源徽标（内置/构建期/运行期）+ id·type | 代码 | ❌ **设计稿无** |
 | W03 | plugin-workbench | 右详情：名称/描述/id + 测试运行 / 打包为 JSON / 卸载 | 代码 | ❌ **设计稿无** |
@@ -140,88 +140,88 @@ README §6 中 03 的「输入区 60 高 / 结果 8 行等高 58」是**启动�
 
 | # | 功能单元 | 功能点 | 来源 | 状态 |
 |---|---|---|---|---|
-| P01-1 | anti-peeping 防窥屏 | 全屏遮罩 / 自定义文字 | GPUI+代码 | ✅ |
-| P01-2 | anti-peeping | Esc 解除遮罩 | GPUI+代码 | ✅ |
-| P01-3 | anti-peeping | 自定义图片背景 | GPUI | ⚠️ 降级（未实现） |
-| P02-1 | api-debugger | 左 232 集合树 + 集合操作（溢出菜单） | GPUI+代码 | ✅ |
-| P02-2 | api-debugger | 环境 / 变量切换 | GPUI+代码 | ✅ |
-| P02-3 | api-debugger | 请求编辑四 Tab：Params·Headers·Body·Auth | GPUI+代码 | ✅ |
-| P02-4 | api-debugger | 响应区：状态码·耗时·大小 + Body·Headers 两 Tab | GPUI+代码 | ✅ |
-| P02-5 | api-debugger | 前置/后置脚本 + 断言 | GPUI | ⚠️ 部分 |
-| P02-6 | api-debugger | OpenAPI 导入 | GPUI+代码 | ⚠️ 部分 |
-| P02-7 | api-debugger | Postman 导入 | GPUI+代码 | ⚠️ 部分 |
-| P02-8 | api-debugger | cURL 导入（稿 22 解析预览 + 导入） | GPUI+代码 | ⚠️ 部分 |
-| P02-9 | api-debugger | 代码生成 / 复制 cURL | GPUI+代码 | ✅ |
-| P03-1 | display-optimizer | 显示器枚举 + 当前模式 | GPUI+代码 | ✅ |
-| P03-2 | display-optimizer | HiDPI 安装（install） | GPUI+代码 | ✅ |
-| P03-3 | display-optimizer | 模式切换（applyMode） | GPUI+代码 | ✅ |
-| P03-4 | display-optimizer | 15 秒未确认自动回滚横幅 | GPUI+代码 | ✅ |
-| P03-5 | display-optimizer | 卸载（uninstall） | GPUI+代码 | ⚠️ 真机需 macOS 权限 |
-| P04-1 | download-manager | 批量 URL 输入（addFromText） | GPUI+代码 | ✅ |
-| P04-2 | download-manager | 四态筛选（下载中/排队/完成/失败） | GPUI+代码 | ✅ |
-| P04-3 | download-manager | 进度 / 速度 / 体积汇总 | GPUI+代码 | ✅ |
-| P04-4 | download-manager | 暂停 / 继续 / 取消 / 重试 / 清除 | GPUI+代码 | ✅ |
-| P04-5 | download-manager | 并发数 + 限速（实装为设置条） | GPUI+代码 | ⚠️ 稿件 09b 为独立设置层 |
+| P01-1 | anti-peeping 防窥屏 | 全屏遮罩 / 自定义文字 | 旧版+代码 | ✅ |
+| P01-2 | anti-peeping | Esc 解除遮罩 | 旧版+代码 | ✅ |
+| P01-3 | anti-peeping | 自定义图片背景 | 旧版 | ⚠️ 降级（未实现） |
+| P02-1 | api-debugger | 左 232 集合树 + 集合操作（溢出菜单） | 旧版+代码 | ✅ |
+| P02-2 | api-debugger | 环境 / 变量切换 | 旧版+代码 | ✅ |
+| P02-3 | api-debugger | 请求编辑四 Tab：Params·Headers·Body·Auth | 旧版+代码 | ✅ |
+| P02-4 | api-debugger | 响应区：状态码·耗时·大小 + Body·Headers 两 Tab | 旧版+代码 | ✅ |
+| P02-5 | api-debugger | 前置/后置脚本 + 断言 | 旧版 | ⚠️ 部分 |
+| P02-6 | api-debugger | OpenAPI 导入 | 旧版+代码 | ⚠️ 部分 |
+| P02-7 | api-debugger | Postman 导入 | 旧版+代码 | ⚠️ 部分 |
+| P02-8 | api-debugger | cURL 导入（稿 22 解析预览 + 导入） | 旧版+代码 | ⚠️ 部分 |
+| P02-9 | api-debugger | 代码生成 / 复制 cURL | 旧版+代码 | ✅ |
+| P03-1 | display-optimizer | 显示器枚举 + 当前模式 | 旧版+代码 | ✅ |
+| P03-2 | display-optimizer | HiDPI 安装（install） | 旧版+代码 | ✅ |
+| P03-3 | display-optimizer | 模式切换（applyMode） | 旧版+代码 | ✅ |
+| P03-4 | display-optimizer | 15 秒未确认自动回滚横幅 | 旧版+代码 | ✅ |
+| P03-5 | display-optimizer | 卸载（uninstall） | 旧版+代码 | ⚠️ 真机需 macOS 权限 |
+| P04-1 | download-manager | 批量 URL 输入（addFromText） | 旧版+代码 | ✅ |
+| P04-2 | download-manager | 四态筛选（下载中/排队/完成/失败） | 旧版+代码 | ✅ |
+| P04-3 | download-manager | 进度 / 速度 / 体积汇总 | 旧版+代码 | ✅ |
+| P04-4 | download-manager | 暂停 / 继续 / 取消 / 重试 / 清除 | 旧版+代码 | ✅ |
+| P04-5 | download-manager | 并发数 + 限速（实装为设置条） | 旧版+代码 | ⚠️ 稿件 09b 为独立设置层 |
 | P04-6 | download-manager | 保存目录 / 代理 URL / UA / Referer / Cookie | 文档(09b) | ⚠️ 全局请求头仅部分 |
 | P04-7 | download-manager | 新任务默认优先级（高/普通/低） | 文档(09b) | ❌ 缺失 |
 | P04-8 | download-manager | 计划任务（立即/夜间 22:00–06:00） | 文档(09b) | ❌ 缺失 |
 | P04-9 | download-manager | 导入/导出任务（.txt/.json 批量） | 文档(09b) | ⚠️ 部分 |
-| P05-1 | http-capture | Control Bar：代理开关·证书·断点·重写·弱网·Composer·HAR | GPUI+代码 | ✅ |
-| P05-2 | http-capture | 过滤：全部/XHR/文档/媒体/状态 + Host 过滤 + 隐藏静态资源 + 清空 | GPUI+代码 | ✅ |
-| P05-3 | http-capture | 请求列表：方法·域名·路径·状态码·大小 | GPUI+代码 | ✅ |
-| P05-4 | http-capture | 右侧详情四 Tab：请求/响应/Headers/耗时/构造 | GPUI+代码 | ✅ |
-| P05-5 | http-capture | 会话内 `Space` 暂停 | GPUI+代码 | ✅ |
-| P05-6 | http-capture | 复制 cURL / HAR 导出导入 | GPUI+代码 | ⚠️ 部分 |
-| P05-7 | http-capture | 断点 / Mock / 重写规则 | GPUI+代码 | ⚠️ 部分 |
-| P05-8 | http-capture | 文本工具 / Composer | GPUI+代码 | ⚠️ 部分 |
-| P05-9 | http-capture | 弱网预设（2g/3g/4g/slow/custom） | GPUI+代码 | ✅ |
+| P05-1 | http-capture | Control Bar：代理开关·证书·断点·重写·弱网·Composer·HAR | 旧版+代码 | ✅ |
+| P05-2 | http-capture | 过滤：全部/XHR/文档/媒体/状态 + Host 过滤 + 隐藏静态资源 + 清空 | 旧版+代码 | ✅ |
+| P05-3 | http-capture | 请求列表：方法·域名·路径·状态码·大小 | 旧版+代码 | ✅ |
+| P05-4 | http-capture | 右侧详情四 Tab：请求/响应/Headers/耗时/构造 | 旧版+代码 | ✅ |
+| P05-5 | http-capture | 会话内 `Space` 暂停 | 旧版+代码 | ✅ |
+| P05-6 | http-capture | 复制 cURL / HAR 导出导入 | 旧版+代码 | ⚠️ 部分 |
+| P05-7 | http-capture | 断点 / Mock / 重写规则 | 旧版+代码 | ⚠️ 部分 |
+| P05-8 | http-capture | 文本工具 / Composer | 旧版+代码 | ⚠️ 部分 |
+| P05-9 | http-capture | 弱网预设（2g/3g/4g/slow/custom） | 旧版+代码 | ✅ |
 | P05-10 | **http-capture 树状视图 24** | 按域名聚合（组头=折叠符+域名+计数；树形/列表切换） | 设计稿24 | ❌ 缺失（当前平铺） |
-| P06-1 | image-compress | 拖入区 + 批量队列 | GPUI+代码 | ✅ |
-| P06-2 | image-compress | 格式 / 质量 / 尺寸参数 | GPUI+代码 | ✅ |
-| P06-3 | image-compress | 保留 alpha / 无损模式 | GPUI+代码 | ✅ |
-| P06-4 | image-compress | 前后体积对比 + 节省统计 | GPUI+代码 | ✅ |
-| P06-5 | image-compress | 目录导出 | GPUI+代码 | ✅ |
-| P07-1 | json-parser | 格式化 / 压缩 / 校验（双栏） | GPUI+代码 | ✅ |
-| P07-2 | json-parser | JSONPath / 字段提取 | GPUI+代码 | ✅ |
-| P07-3 | json-parser | 内联形态（04），`⌘V` 粘入 → `⌘↵` 格式化 | GPUI+代码 | ✅ |
-| P08-1 | qr-code | 生成 / 识别双 Tab 共用预览 | GPUI+代码 | ✅ |
-| P08-2 | qr-code | 纠错等级 / 尺寸 / 边距 | GPUI+代码 | ✅ |
-| P08-3 | qr-code | 识别：拖入 / `⌘V` 粘截图 / 本机识别不上传 | GPUI+代码 | ✅ |
-| P08-4 | qr-code | 识别结果：类型·内容·元信息 + 复制/打开/另存 | GPUI+代码 | ✅ |
-| P08-5 | **qr-code 识别态快捷键 23** | `⌘C` 复制 / `⌘O` 打开 / `⌘S` 另存 / `⌘V` 粘贴 | GPUI+设计稿23 | ❌ 缺失（有动作无绑定） |
-| P08-6 | qr-code | 生成历史 | GPUI | ⚠️ 降级 |
-| P09-1 | quick-launch | 动作仓库 + 关键词匹配 | GPUI+代码 | ✅ |
-| P09-2 | quick-launch | 参数 `${param}` 表单 / 环境变量 | GPUI+代码 | ✅ |
-| P09-3 | quick-launch | 每项「启动器可见」开关 | GPUI+文档 | ✅ |
-| P09-4 | quick-launch | 运行历史 + stdout/stderr | GPUI+代码 | ✅ |
-| P09-5 | quick-launch | 停止运行中动作 | GPUI+代码 | ✅ |
-| P09-6 | quick-launch | `⌘⇧R` 快速运行（状态栏提示） | GPUI | ⚠️ 绑定待确认 |
-| P10-1 | ssh 远程管理 | 连接列表 + 多会话 | GPUI+代码 | ✅ |
-| P10-2 | ssh | 终端（sendInput/snapshot/resize） | GPUI+代码 | ✅ |
-| P10-3 | ssh | SFTP 332 宽：路径跟随·上传·传输队列 | GPUI+代码 | ✅ |
-| P10-4 | ssh | 新建连接抽屉（稿 21：名称/主机/端口/认证/私钥/测试连接） | GPUI+代码 | ✅ |
-| P10-5 | ssh | FTP 协议 | GPUI | ⚠️ 降级 |
-| P10-6 | ssh | FTPS 协议 | GPUI | ⚠️ 降级 |
+| P06-1 | image-compress | 拖入区 + 批量队列 | 旧版+代码 | ✅ |
+| P06-2 | image-compress | 格式 / 质量 / 尺寸参数 | 旧版+代码 | ✅ |
+| P06-3 | image-compress | 保留 alpha / 无损模式 | 旧版+代码 | ✅ |
+| P06-4 | image-compress | 前后体积对比 + 节省统计 | 旧版+代码 | ✅ |
+| P06-5 | image-compress | 目录导出 | 旧版+代码 | ✅ |
+| P07-1 | json-parser | 格式化 / 压缩 / 校验（双栏） | 旧版+代码 | ✅ |
+| P07-2 | json-parser | JSONPath / 字段提取 | 旧版+代码 | ✅ |
+| P07-3 | json-parser | 内联形态（04），`⌘V` 粘入 → `⌘↵` 格式化 | 旧版+代码 | ✅ |
+| P08-1 | qr-code | 生成 / 识别双 Tab 共用预览 | 旧版+代码 | ✅ |
+| P08-2 | qr-code | 纠错等级 / 尺寸 / 边距 | 旧版+代码 | ✅ |
+| P08-3 | qr-code | 识别：拖入 / `⌘V` 粘截图 / 本机识别不上传 | 旧版+代码 | ✅ |
+| P08-4 | qr-code | 识别结果：类型·内容·元信息 + 复制/打开/另存 | 旧版+代码 | ✅ |
+| P08-5 | **qr-code 识别态快捷键 23** | `⌘C` 复制 / `⌘O` 打开 / `⌘S` 另存 / `⌘V` 粘贴 | 旧版+设计稿23 | ❌ 缺失（有动作无绑定） |
+| P08-6 | qr-code | 生成历史 | 旧版 | ⚠️ 降级 |
+| P09-1 | quick-launch | 动作仓库 + 关键词匹配 | 旧版+代码 | ✅ |
+| P09-2 | quick-launch | 参数 `${param}` 表单 / 环境变量 | 旧版+代码 | ✅ |
+| P09-3 | quick-launch | 每项「启动器可见」开关 | 旧版+文档 | ✅ |
+| P09-4 | quick-launch | 运行历史 + stdout/stderr | 旧版+代码 | ✅ |
+| P09-5 | quick-launch | 停止运行中动作 | 旧版+代码 | ✅ |
+| P09-6 | quick-launch | `⌘⇧R` 快速运行（状态栏提示） | 旧版 | ⚠️ 绑定待确认 |
+| P10-1 | ssh 远程管理 | 连接列表 + 多会话 | 旧版+代码 | ✅ |
+| P10-2 | ssh | 终端（sendInput/snapshot/resize） | 旧版+代码 | ✅ |
+| P10-3 | ssh | SFTP 332 宽：路径跟随·上传·传输队列 | 旧版+代码 | ✅ |
+| P10-4 | ssh | 新建连接抽屉（稿 21：名称/主机/端口/认证/私钥/测试连接） | 旧版+代码 | ✅ |
+| P10-5 | ssh | FTP 协议 | 旧版 | ⚠️ 降级 |
+| P10-6 | ssh | FTPS 协议 | 旧版 | ⚠️ 降级 |
 | P10-7 | ssh | 远程文件读写 / mkdir / rename / remove | 文档(api) | ✅ |
-| P10-8 | ssh | `⌘O` 打开新连接 / `⌘W` 关会话 | GPUI | ⚠️ 部分 |
+| P10-8 | ssh | `⌘O` 打开新连接 / `⌘W` 关会话 | 旧版 | ⚠️ 部分 |
 
 #### C. 通用/跨界面元素（17 项）
 
 | # | 元素 | 功能点 | 来源 | 状态 |
 |---|---|---|---|---|
-| G01 | 标题栏 44 | mac 交通灯 / win 三按钮占位；标题文字安全区 | GPUI+代码 | ✅（win 待适配） |
-| G02 | 状态栏 26 | 左数量/状态、右快捷键 | GPUI+代码 | ✅ |
-| G03 | 通用三态 26 | 空态（还没有X）/ 加载骨架 / 错误（加载失败+重试） | GPUI+代码 | ✅ |
-| G04 | 确认对话框 25 | 图标36→标题→正文→分割线→按钮行；取消左确认右；焦点在取消 | GPUI+代码 | ✅（双平台同稿） |
-| G05 | 危险项处理 | 红色实心确认按钮 / Enter 只作用非危险项 | GPUI+文档 | ✅ |
+| G01 | 标题栏 44 | mac 交通灯 / win 三按钮占位；标题文字安全区 | 旧版+代码 | ✅（win 待适配） |
+| G02 | 状态栏 26 | 左数量/状态、右快捷键 | 旧版+代码 | ✅ |
+| G03 | 通用三态 26 | 空态（还没有X）/ 加载骨架 / 错误（加载失败+重试） | 旧版+代码 | ✅ |
+| G04 | 确认对话框 25 | 图标36→标题→正文→分割线→按钮行；取消左确认右；焦点在取消 | 旧版+代码 | ✅（双平台同稿） |
+| G05 | 危险项处理 | 红色实心确认按钮 / Enter 只作用非危险项 | 旧版+文档 | ✅ |
 | G06 | 内联 vs 开窗判据 | 一步得结果→内联；边看边操作→开窗 | 文档 | ✅ |
-| G07 | 内联画布 04 | 1000×600 展开 + `⌥↵` 转窗口 | GPUI+代码 | ✅ |
-| G08 | 窗口独立 Dock 图标 | GPUI 用 dock agent；nsh 用 `taskbar:true` 归入主 app | GPUI | ⚠️ 降级 |
-| G09 | 毛玻璃（启动器） | `underWindowBackground` 真模糊；win Acrylic；HC 降级实底 | GPUI+代码 | ✅（win 待适配） |
+| G07 | 内联画布 04 | 1000×600 展开 + `⌥↵` 转窗口 | 旧版+代码 | ✅ |
+| G08 | 窗口独立 Dock 图标 | 旧版用 dock agent；nsh 用 `taskbar:true` 归入主 app | 旧版 | ⚠️ 降级 |
+| G09 | 毛玻璃（启动器） | `underWindowBackground` 真模糊；win Acrylic；HC 降级实底 | 旧版+代码 | ✅（win 待适配） |
 | G10 | 主窗材质 | mac 实底 / win Mica（Win10 solid）；面板恒实底 | 01-visual | ⚠️ win 待适配 |
 | G11 | 滚动条 | mac overlay 自动隐藏 / win 12px gutter | 01-visual | ⚠️ win 待适配 |
-| G12 | 深色模式 27 | Dark token 全量复用 + 跟随系统/浅/深 | GPUI+代码 | ✅ |
-| G13 | 图标集 | 16 枚 24px 线性 currentColor | GPUI+代码 | ✅ |
+| G12 | 深色模式 27 | Dark token 全量复用 + 跟随系统/浅/深 | 旧版+代码 | ✅ |
+| G13 | 图标集 | 16 枚 24px 线性 currentColor | 旧版+代码 | ✅ |
 | G14 | 系统对话框 | NSOpenPanel/NSSavePanel ↔ Win32 通用对话框 | 01-visual | ⚠️ win 待适配 |
 | G15 | 快捷键「语义不变符号随平台」 | 状态栏/空态/错误态/设置页两套文案 | 01-visual | ⚠️ win 文案待补 |
 | G16 | 高对比度 HC | `forced-colors` 5 token、关玻璃阴影、留 1px 边框 | 01-visual | ⚠️ win 待适配 |

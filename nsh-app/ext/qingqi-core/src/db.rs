@@ -369,8 +369,10 @@ pub fn clipboard_op(path: &str, table: &str, op: &str, payload: &str, max_record
                 values.push(SqlValue::Text(kind));
             }
             if !text.is_empty() {
-                conditions.push("content LIKE ?".into());
-                values.push(SqlValue::Text(format!("%{text}%")));
+                // 用户输入的 `%` / `_` 是普通字符，不是 SQL 通配符；先转义反斜杠本身。
+                let escaped = text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+                conditions.push("content LIKE ? ESCAPE '\\'".into());
+                values.push(SqlValue::Text(format!("%{escaped}%")));
             }
             values.push(SqlValue::Integer(limit as i64));
             values.push(SqlValue::Integer(offset as i64));

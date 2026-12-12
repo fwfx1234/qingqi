@@ -222,14 +222,14 @@ import { platform } from "nsh";
 
 | # | 项 | 现状 / 原因 | 降级方案 / 需要什么 |
 |---|---|---|---|
-| 1 | **每窗口独立 Dock 图标**（G08） | GPUI 版用 dock agent 给每个插件窗口独立 Dock 图标；nsh `<Window taskbar>` 把所有窗口归入主 app | **接受降级**：插件窗口不显示独立 Dock 图标，统一归主 app；设计稿已按此呈现。若要恢复需 nsh 上层的多 dock icon 能力，**当前做不到** |
+| 1 | **每窗口独立 Dock 图标**（G08） | 旧版用 dock agent 给每个插件窗口独立 Dock 图标；nsh `<Window taskbar>` 把所有窗口归入主 app | **接受降级**：插件窗口不显示独立 Dock 图标，统一归主 app；设计稿已按此呈现。若要恢复需 nsh 上层的多 dock icon 能力，**当前做不到** |
 | 2 | **Win 托盘常驻文字通道**（T03/T06） | macOS 菜单栏 title 可带实时网速文字（`Tray.set({title})`），Windows 通知区无原生 title 文字通道；`App.tsx:142` 的 `title` 在 Win 无效 | 采纳 02 §6.4 决策：新稿 29 **置顶 pill**（默认关、可关）+ tooltip 兜底；pill 可能被系统策略隐藏/抢焦点 → 层级低于启动器、跟随主屏、默认关 |
 | 3 | **DWM 三属性精调**（§2.3） | `DWMWA_CAPTION_COLOR`/`BORDER_COLOR`/`USE_IMMERSIVE_DARK_MODE` 需 HWND + Win32 API；nsh 未暴露 HWND 给扩展，`ext/qingqi-native` 无窗口系统模块 | 方案 A：依赖 nsh `backdrop`+`transparent`+自绘 `TitleBar` 已实现无蓝 caption 观感；**border 1px 系统色残留为已知降级**。方案 B 需 nsh 提供 HWND（阻塞，列上游需求） |
 | 4 | **Win10 Mica / Acrylic TintColor** | `Backdrop` 抽象按平台映射；Win10 无 Mica→自动 solid（可接受）；但 Acrylic 的 `TintColor=accent_tint` 无法从 TSX 指定 | Win10 用 solid `surface_canvas`（已符合 01）；Acrylic 用系统默认 tint，**青瓷 tint 无法精确注入**。若要精确需 nsh 暴露材质参数或 ext 调 WinRT（做不到）|
 | 5 | **forced-colors（HC）自动检测** | 浏览器 `@media (forced-colors:active)` 无 nsh 等价；nsh 未暴露 HC 事件 | 静态补 5 个 `hc-*` token 常量；`forced-colors` 下关玻璃/阴影、留 1px 边框与度量**只能靠系统高对比度主题 + 深色模式近似**，无法逐控件触发 HC 态 |
 | 6 | **Win 托盘 pill 层级与点击范围** | popup 窗口可能被任务栏/通知区遮挡；点击 pill 展开 20 需命中测试 | pill 默认关、可关；层级 `floating` 低于启动器；多显示器跟随主屏；不常驻抢焦点。极端情况只保留 tooltip |
-| 7 | **mac 自定义图片防窥背景**（P01-3） | GPUI 归档稿有「自定义图片背景」，nsh anti-peeping 仅实现全屏遮罩 + 自定义文字 | 保留全屏遮罩 + 文字；图片背景为既有 ⚠️ 降级，本次不补，稿 15 注记 |
-| 8 | **SSH FTP / FTPS**（P10-5/6） | 归档基准有，当前 nsh ssh 仅 SSH/SFTP | 维持降级；07 稿只呈现 SSH/SFTP，协议能力缺口在功能表已标 ⚠️ |
+| 7 | **mac 自定义图片防窥背景**（P01-3） | 旧版稿有「自定义图片背景」，nsh anti-peeping 仅实现全屏遮罩 + 自定义文字 | 保留全屏遮罩 + 文字；图片背景为既有 ⚠️ 降级，本次不补，稿 15 注记 |
+| 8 | **SSH FTP / FTPS**（P10-5/6） | 旧版基准有，当前 nsh ssh 仅 SSH/SFTP | 维持降级；07 稿只呈现 SSH/SFTP，协议能力缺口在功能表已标 ⚠️ |
 | 9 | **`/` 聚焦搜索在 Win 输入框被吞** | Win 输入法/文本框可能吞 `/`（02 §5.1 中风险） | 保留 `/` 聚焦 + 提供替代入口（点击搜索框、`⌘K`→`Ctrl+K`）；14 页提示；不改语义 |
 
 > 另需注意（非「做不到」，是「边界纪律」）：执行错误态 19 / 抓包树 24 / 二维码快捷键 23 / 下载设置 09b 四项是**稿有软件无**，属本次 §8.1 的补实现项，不是降级；完成 §3 清单后即从 ❌ 转 ✅。

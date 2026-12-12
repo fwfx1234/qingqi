@@ -1,0 +1,193 @@
+// 剪贴板窗口的状态机：分类 / 搜索 / 选中 / 分页 / 置顶 / 删除 / 清空。
+//
+// 数据全部来自 SQLite（core/clipboard），视图只读信号与动作。
+import { computed, effect, keymap, signal } from "nsh";
+import type { ListRef } from "nsh";
+import {
+  clipVersion,
+  historyClear,
+  historyCount,
+  historyPin,
+  historyQuery,
+  historyRemove,
+} from "../../core/clipboard";
+import type { ClipKind, ClipRecord } from "../../sdk/types";
+import { FILTERS, PAGE_SIZE } from "./format";
+
+/**
+ * 剪贴板模型：在 `ClipboardView` 渲染期调用一次。
+ * @returns 信号、派生值与动作。
+ */
+export function useClipboard() {
+  const filter = signal<ClipKind | "all" | "pinned">("all");
+  // 用「下标」而不是记录 id 作选中状态：初始 id 是 0，但列表首行 id 一般不是 0，
+  // 旧逻辑第一次按 ↑↓ 时 findIndex 返回 -1，往下落在第 1 行（看起来没动）、
+  // 往上跳到倒数第 2 行，这就是「第一次按键没选中第一个」的原因。
+  const index = signal(0);
+  const query = signal("");
+  const notice = signal("");
+  const confirmClear = signal(false);
+  const settingsOpen = signal(false);
+  /** 已加载条数：滚动到底或键盘走到末尾时加一页。 */
+  const loaded = signal(PAGE_SIZE);
+  /** 虚拟列表句柄：键盘移动用原生 scrollToIndex，行是回收复用的，不能缓存行句柄。 */
+  let listRef: ListRef | null = null;
+  /**
+   * 视口首行下标与可见行数（软件跟踪）。方向键只在选中项越出可视区时才滚动，
+   * 区内上下移动列表保持静止，走到底边才滚一行；鼠标滚轮滚动后由 onScrollEnd 校正。
+   */
+  const view = { start: 0, count: 10 };
+
+  // 结果做缓存：组件体只执行一次，visible 在一帧里被 selected / List / 计数读多次，
+  // 直接每次查 SQLite 会让首次按键明显卡顿。clipVersion 纳入依赖，新记录进来会重算。
+  const visible = computed(() => {
+    clipVersion();
+    return historyQuery({ kind: filter(), text: query().trim() || undefined, limit: loaded() });
+  });
+  /** 本页已满说明后面可能还有记录（最后一页恰好满时多加载一次，代价只有一次查询）。 */
+  const hasMore = computed(() => visible().length >= loaded());
+
+  /** 向下加载一页；重复触发（滚动 + 键盘同时到末尾）只加一次。 */
+  const loadMore = () => {
+    if (!hasMore()) return;
+    loaded.update((value) => value + PAGE_SIZE);
+  };
+
+  /** 换分类 / 改搜索词都回到第一页，否则会接着上一筛选的页码查。 */
+  const resetPage = () => {
+    loaded.set(PAGE_SIZE);
+    view.start = 0;
+    index.set(0);
+    listRef?.scrollToOffset({ offset: 0, animated: false });
+  };
+
+  const selected = (): ClipRecord | undefined => {
+    const list = visible();
+    return list[Math.min(index(), Math.max(0, list.length - 1))];
+  };
+
+  // 键盘：↑↓ 选行、←→ 切分类。
+  // 搜索框 autoFocus，若按默认 when 把 ↑↓ 让给输入框，列表就永远动不了，
+  // 所以选行用 when:"always" + overFocused，主动从输入框手里接管。
+  effect(() => {
+    const move = (delta: number) => {
+      const n = visible().length;
+      if (!n) return;
+      const next = (index() + delta + n) % n;
+      index.set(next);
+      if (delta > 0 && next >= n - 3) loadMore();
+    };
+    const off = keymap.bind(
+      { up: () => move(-1), down: () => move(1) },
+      { scope: "window", when: "always", overFocused: true }
+    );
+    return () => off();
+  });
+
+  // 只在选中项越出可视区时才滚动：向下越过底边把列表顶上去，向上越过顶边同理。
+  // 放在 effect 里，鼠标点击 / 删除等非键盘改选中也能统一处理。
+  effect(() => {
+    const at = Math.min(index(), Math.max(0, visible().length - 1));
+    if (at < view.start) {
+      view.start = at;
+      listRef?.scrollToIndex({ index: at, viewPosition: 0, animated: false });
+    } else if (at >= view.start + view.count) {
+      view.start = at - view.count + 1;
+      listRef?.scrollToIndex({ index: view.start, viewPosition: 0, animated: false });
+    }
+  });
+
+  // ←→ 切分类：只在搜索词为空时接管，否则输入框还要用左右键移光标。
+  effect(() => {
+    if (query().trim()) return;
+    const cycle = (delta: number) => {
+      const at = FILTERS.findIndex((item) => item.kind === filter());
+      const next = FILTERS[(at + delta + FILTERS.length) % FILTERS.length];
+      filter.set(next.kind);
+      resetPage();
+    };
+    const off = keymap.bind(
+      { left: () => cycle(-1), right: () => cycle(1) },
+      { scope: "window", when: "always" }
+    );
+    return () => off();
+  });
+
+  const setFilter = (kind: ClipKind | "all" | "pinned") => {
+    filter.set(kind);
+    resetPage();
+  };
+
+  const setQuery = (value: string) => {
+    query.set(value);
+    resetPage();
+  };
+
+  const togglePin = () => {
+    const record = selected();
+    if (!record) return;
+    historyPin(record.id, !record.pinned);
+    notice.set(record.pinned ? "已取消置顶" : "已置顶");
+  };
+
+  const remove = () => {
+    const record = selected();
+    if (!record) return;
+    historyRemove(record.id);
+    index.set(0);
+    notice.set("已删除记录");
+  };
+
+  const clear = () => {
+    const removed = historyClear(true);
+    index.set(0);
+    confirmClear.set(false);
+    notice.set(`已清空 ${removed} 条未置顶记录`);
+  };
+
+  /** List 挂载：存句柄并量一次视口能放几行。 */
+  const attachList = (node: ListRef) => {
+    listRef = node;
+    void node.measure().then((m) => {
+      if (m) view.count = Math.max(1, Math.round(m.bounds.size.height / 54));
+    });
+  };
+
+  /** 滚轮滚动后同步视口首行，避免方向键基于过期位置把列表猛拽回去。 */
+  const syncScrollFromList = () => {
+    void listRef?.measureScrollPosition().then((pos) => {
+      if (pos) view.start = pos.index;
+    });
+  };
+
+  return {
+    filter,
+    index,
+    query,
+    notice,
+    confirmClear,
+    settingsOpen,
+    visible,
+    hasMore,
+    selected,
+    setFilter,
+    setQuery,
+    loadMore,
+    resetPage,
+    togglePin,
+    remove,
+    clear,
+    attachList,
+    syncScrollFromList,
+  };
+}
+
+/** 模型类型：视图组件按需接收。 */
+export type ClipboardModel = ReturnType<typeof useClipboard>;
+
+/** 当前分类的中文名（状态栏用）。 */
+export function filterLabel(model: ClipboardModel): string {
+  return FILTERS.find((item) => item.kind === model.filter())?.label ?? "全部";
+}
+
+export { historyCount, clipVersion };

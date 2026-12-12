@@ -80,8 +80,8 @@
 | | A7 | 标题栏环境切换 pill `● staging ⌄` | Apifox / Postman | 必备 | 码仅信号无 UI；稿 05 有 pill |
 | | A8 | 环境 CRUD + 导入/导出 JSON | Apifox / Postman / Insomnia | 必备 | 码无；稿 05b 已画 |
 | | A9 | 变量 KV（勾选 enabled） | 全部 | 必备 | 码有 vars；稿 05b 已画 |
-| | A10 | 环境级请求头 | Apifox / GPUI 基准 | 必备 | 码无；稿 05b 已画 |
-| | A11 | base_url 独立字段 | Apifox / Postman / GPUI | 必备 | 码仅作为变量；稿 05b 已画 |
+| | A10 | 环境级请求头 | Apifox / 旧版基准 | 必备 | 码无；稿 05b 已画 |
+| | A11 | base_url 独立字段 | Apifox / Postman / 旧版 | 必备 | 码仅作为变量；稿 05b 已画 |
 | | A12 | 变量作用域（局部>环境>集合>全局） | Postman / Insomnia | 建议 | 无（当前仅工作区单层） |
 | 请求编辑 | A13 | 方法徽标点击循环 GET→POST→… | Postman | 必备 | 码有（稿 05 静态） |
 | | A14 | URL 输入 + 回车直发 | 全部 | 必备 | 码有（稿 05） |

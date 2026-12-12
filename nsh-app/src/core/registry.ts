@@ -15,7 +15,7 @@ import workbench from "../builtin/plugin-workbench";
 /**
  * 随宿主发布的插件。
  *
- * `HOST_PLUGINS` 由 `scripts/gen-registry.py` 生成：开发版含全部官方插件，
+ * `HOST_PLUGINS` 由 `scripts/gen-registry.mjs` 生成：开发版含全部官方插件，
  * 发布版（`--release`）为空 —— 官方插件改为从 GitHub Release 下载的 web 包，
  * 见 docs/distribution.md。
  */

@@ -9,7 +9,7 @@ import { Plugins } from "qingqi-native";
 import { paths } from "./paths";
 import { installWebPackageFromUrl, webPackages } from "./webplugins";
 
-/** 插件索引的一条记录（与 scripts/build-plugins.py 写出的字段一致）。 */
+/** 插件索引的一条记录（与 scripts/build-plugins.mjs 写出的字段一致）。 */
 export interface PluginIndexEntry {
   /** 插件 id。 */
   id: string;

@@ -1,5 +1,5 @@
 // 启动器结果：应用候选 + 插件候选 → 同一套打分 → 唯一排序函数。
-// 逐行对齐 GPUI `Launcher::build_default_results` / `query_commands`：
+// 逐行对齐旧版 `Launcher::build_default_results` / `query_commands`：
 //   默认页：全部候选零分，交给 sortCommands（使用度 → 种类 → 标题）；
 //   查询页：应用先按 LIKE 过滤，插件全量参与，再按上下文打分后排序。
 import { appCommands } from "./app-index";

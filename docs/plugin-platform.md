@@ -1,7 +1,7 @@
-# 青柒插件平台规划（启动器内联画布 + 宿主 API 能力 + 动态插件）
+# QingQi插件平台规划（启动器内联画布 + 宿主 API 能力 + 动态插件）
 
 > 状态：草案 v4 · 2026-12-07
-> 范围：`nsh-app`（UI 层，nsh 0.8.1）与 `nsh-app/ext/qingqi-native`（原生能力层）；旧 `crates/` 已归档到 `archive/gpui/`
+> 范围：`nsh-app`（UI 层，nsh 0.8.1）与 `nsh-app/ext/qingqi-native`（原生能力层）；旧的 Rust 桌面实现已删除
 > 配套：[plugin-api.md](plugin-api.md)（原子接口契约）、[plugin-guide.md](plugin-guide.md)（插件开发教程与运行原理）
 
 ---
@@ -13,7 +13,7 @@
 | 设计项 | 状态 | 落点 |
 |---|---|---|
 | 单一宿主 API `qingqi.*` | ✅ | `nsh-app/src/sdk/`（契约 + 宿主 API 构造）、`nsh-app/src/core/`（宿主实现）、`nsh-app/ext/qingqi-native/`（Rust nshm） |
-| `definePlugin` / manifest / features | ✅ | `packages/sdk/` 对外入口；各插件 `plugins/<id>/manifest.ts` 是元数据单一来源，由 `scripts/gen-manifests.py` 生成 |
+| `definePlugin` / manifest / features | ✅ | `packages/sdk/` 对外入口；各插件 `plugins/<id>/manifest.json` 是插件自带的元数据单一来源，`manifest.ts` 只做类型适配 |
 | 插件目录 `plugins/<id>/` | ✅ | 11 个插件，各自带 `nsh.json`（id/version/apiVersion/engines） |
 | 内置插件（剪贴板/设置/关于/托盘） | ✅ | `nsh-app/src/builtin/`，与动态插件同一套契约 |
 | inline 内联画布 / 分离 window / 模板插件 | ✅ | `src/host/InlineCanvas.tsx`、`PluginWindow.tsx`、`TemplateView.tsx` |
@@ -51,7 +51,7 @@
 
 ## 0. 一句话结论
 
-青柒采用 **uTools 式「内联画布为中心」** 的插件范式，拆成四层：**基座（启动器内核 + 内联画布）**、**宿主 API 能力（宿主内建，随包编译）**、**helper 进程（官方预装，按需唤起）**、**动态插件（nshpkg，纯 TSX）**。
+QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成四层：**基座（启动器内核 + 内联画布）**、**宿主 API 能力（宿主内建，随包编译）**、**helper 进程（官方预装，按需唤起）**、**动态插件（nshpkg，纯 TSX）**。
 
 - 核心交互范式对齐 uTools：**插件默认内嵌在启动器画布**，用户输入 → 匹配功能入口（feature）→ 内联展示，想独立才「分离」成窗口。
 - 安装包内置基座 + 剪贴板核心 + 轻量宿主 API 能力；**重引擎**（SSH 终端、HTTP 抓包、下载引擎、显示控制）以 **helper 进程**形式随包预装，但**不常驻内存**，插件首次使用时才按需唤起。
@@ -106,7 +106,7 @@
 - 公共结构体字段与方法签名即 SDK 契约，变更按 semver 评估；`src/sdk/types.ts` 的中文 JSDoc 与之对应。
 - 换 UI 层时只需重写绑定层与 UI，`qingqi-core` 原样复用；`nsh.json` 仍按 path 指向 `qingqi-native`，nsh 生成的 `.nsh/rust` workspace 结构不变（两个 crate 各自带空 `[workspace]` 节，避免被上层 workspace 吸收）。
 
-> 本轮只完成 **Rust 侧**分层。`src/core/*.ts`（约 3200 行）里的下载队列 / 计划任务、排序打分与 frecency、软件索引缓存、插件生命周期计时仍是 TS 侧业务逻辑，是下一批下沉对象；独立 Dock 图标与「5 分钟后真卸载」见 `docs/gpui-parity.md` §6，属基础目标必做项。
+> 本轮只完成 **Rust 侧**分层。`src/core/*.ts`（约 3200 行）里的下载队列 / 计划任务、排序打分与 frecency、软件索引缓存、插件生命周期计时仍是 TS 侧业务逻辑，是下一批下沉对象；会话卸载已落地（`src/core/runtime.tsx`），独立 Dock 图标属基础目标必做项，当前仍待补齐。
 
 ---
 
@@ -271,7 +271,7 @@ interface PluginLoader {
 
 ## 6. 安全立场（用户负责）
 
-青柒插件平台**不做权限校验，也不做签名验证**：
+QingQi插件平台**不做权限校验，也不做签名验证**：
 
 - 插件 JS 与宿主**同一上下文**，可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎），宿主**不拦截、不弹授权框、不返回 `E_DENIED`**。
 - `.nshpkg` 插件包**不验签**——不校验签名、证书、来源，直接解包加载。
@@ -346,7 +346,7 @@ interface PluginLoader {
 
 ### 7.2 两类插件实现方式（核心新增）
 
-青柒插件按「能力来源」分为两类，二者在 `definePlugin` 层面对开发者透明，差异只在 manifest 声明与底层实现路径：
+QingQi插件按「能力来源」分为两类，二者在 `definePlugin` 层面对开发者透明，差异只在 manifest 声明与底层实现路径：
 
 | 类型 | 能力来源 | manifest 声明 | 阶段 |
 |---|---|---|---|
@@ -486,6 +486,16 @@ export default definePlugin({
 | `false`（默认） | 单例：重复 `open` 聚焦已有窗口 | 大多数工具 |
 | `true` | 多开：每次 `open` 新建窗口 | 多会话工具（如 SSH 多连接） |
 
+**浮层级别**（`manifest.window.level`）：
+
+| `level` | 行为 | 适用 |
+|---|---|---|
+| `normal`（默认） | 普通窗口层级，不浮在全屏 App 之上 | 绝大多数窗口插件 |
+| `floating` | 浮在普通窗口之上 | 需常驻可见的小工具 |
+| `aboveDock` | 最高层级，覆盖全屏 App | 仅启动器、剪贴板这类全局入口 |
+
+只有显式声明 `level` 的插件才会浮在其他 App（含全屏）之上；未声明的一律 `normal`，与系统普通窗口一致。
+
 #### 7.4.4 内联形态生命周期（`inline`，一等公民）
 
 `inline` 是**默认形态**，插件渲染进启动器预留的内联画布，与启动器**共享窗口生命周期**：
@@ -502,22 +512,24 @@ export default definePlugin({
 
 **「分离」机制（inline → window）**：用户可将内联画布「分离」为独立窗口。分离时宿主调用插件 `onWindowOpen` 钩子，画布状态（输入、滚动、选中）迁移到窗口。窗口关闭后回到 inline 模式（若启动器仍开着）或 `registered` 态。
 
-> 与 `window` 的关键差异：inline **不独立开窗、不占独立生命周期**，其「留存」跟随启动器，而非独立计时（见 7.4.5）。inline 是默认，`window` 是「分离」后的形态。
+> 与 `window` 的关键差异：inline **不独立开窗**，但其会话仍会计时空闲（见 7.4.5）。inline 是默认，`window` 是「分离」后的形态。
 
 #### 7.4.5 后台留存策略（分层）
 
 | 形态 | 留存策略 | 默认 |
 |---|---|---|
 | `background` | **常驻**：`activation: startup` 即激活，除非内存压力或用户禁用，否则不回收 | 常驻 |
-| `window` | **空闲回收**：窗口全部关闭后计时，超时回收（释放视图实例 + 可选 `deactivate`） | 5 分钟（可配置 `manifest.window.idleTimeoutSecs`，`0` = 立即，`-1` = 不回收） |
-| `inline` | **跟随启动器**：不独立计时，随启动器打开/关闭而挂载/卸载 | 无独立留存 |
-| `template` | **跟随启动器**：宿主按模式渲染，随启动器生命周期 | 无独立留存 |
+| `window` | **空闲卸载**：最后一个窗口关闭后开始计时，满 5 分钟才 `deactivate` + 真正卸载；期间重新打开会撤销计时（`manifest.window.idleTimeoutSecs` / 全局设置可覆盖，`0` = 立即，`-1` = 不回收） | 5 分钟 |
+| `inline` | **空闲卸载**：打开后无输入持续 5 分钟即卸载；关闭画布立即卸载 | 5 分钟（可配置 `manifest.window.idleTimeoutSecs`，`-1` = 不回收） |
+| `template` | 跟随内联会话，共用上面的空闲规则 | 同上 |
+| `background` | **常驻**：与窗口 / 内联生命周期解耦，宿主退出时统一 stop | 常驻 |
 
-**空闲回收的语义**（区别于「进程回收」）：
+**卸载的语义**（区别于「删除插件」）：
 
-- 回收 = **释放视图实例 + 模块引用计数 -1**，插件数据（`store`/`db`）仍在。
-- 模块是否彻底 `unload`（释放 JS 模块）由宿主按内存压力决定，与「留存时间」是两个独立维度。
-- 后台插件 `shutdown`（宿主退出）才释放，与窗口插件的空闲回收互不影响。
+- 卸载 = 释放这次会话的视图实例、WebView、宿主 API 缓存、持久界面状态、定时器与标题状态；插件的安装文件与目录项保留，下次搜索即重新加载。
+- `deactivate` 只回调插件的清理钩子；这里两者都会执行，不再只调 `deactivate` 就把状态留在内存里。
+- nsh 的 JS 模块本身不能按 id 从运行时里 GC，所以「卸载」指会话实例卸载；编译进 bundle 的静态定义仍在，但不再持有任何会话资源。
+- 后台插件的采集服务不受窗口 / 内联卸载影响，只有宿主退出或被禁用时才 stop。
 
 **全局设置**：设置中心提供「窗口插件空闲留存时长」开关（关 = 立即回收；默认 5 分钟；可设 -1 常驻）。`background` 插件不受此影响。
 

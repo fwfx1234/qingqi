@@ -1,6 +1,6 @@
 //! 显示器模式：直接问 CoreGraphics 要真实模式表，并用 `CGDisplaySetDisplayMode` 真的切过去。
 //!
-//! 原 GPUI 工程里 `set_display_mode` 是 `bail!("not yet implemented")`，这里补上；
+//! 旧版工程里 `set_display_mode` 是 `bail!("not yet implemented")`，这里补上；
 //! 枚举部分与原实现同源（`CGDisplayCopyAllDisplayModes`）。
 
 use serde_json::{Value, json};

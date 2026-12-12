@@ -103,7 +103,7 @@ mod imp {
                     button.setTarget(Some(&*item.target as _));
                     button.setAction(Some(sel!(speedClicked:)));
                 }
-                button.setToolTip(Some(&NSString::from_str("青柒 · 网络速率，点击查看详情")));
+                button.setToolTip(Some(&NSString::from_str("QingQi · 网络速率，点击查看详情")));
                 apply(item, &button, &top, &bottom);
             }
         }
@@ -252,6 +252,11 @@ pub(crate) mod main_thread {
             context: *mut c_void,
             work: unsafe extern "C" fn(*mut c_void),
         );
+        fn dispatch_sync_f(
+            queue: *mut c_void,
+            context: *mut c_void,
+            work: unsafe extern "C" fn(*mut c_void),
+        );
     }
 
     unsafe extern "C" fn trampoline<F: FnOnce()>(context: *mut c_void) {
@@ -266,6 +271,22 @@ pub(crate) mod main_thread {
         unsafe {
             let queue = &_dispatch_main_q as *const c_void as *mut c_void;
             dispatch_async_f(
+                queue,
+                Box::into_raw(boxed) as *mut c_void,
+                trampoline::<F>,
+            );
+        }
+    }
+
+    /// 同步派发到主线程并等待执行完。热键唤起时用：`win.show()` 先让窗口进入
+    /// 全屏 App 所在的 Space，激活必须在此之前返回，紧随其后的 `win.focus()`
+    /// 才能拿到键盘焦点。
+    /// 调用方必须不在主线程（否则死锁），外层已用 `MainThreadMarker` 判断。
+    pub fn run_sync<F: FnOnce() + 'static>(work: F) {
+        let boxed: Box<F> = Box::new(work);
+        unsafe {
+            let queue = &_dispatch_main_q as *const c_void as *mut c_void;
+            dispatch_sync_f(
                 queue,
                 Box::into_raw(boxed) as *mut c_void,
                 trampoline::<F>,

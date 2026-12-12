@@ -12,8 +12,8 @@
 
 ```
 GitHub Release
-├── Qingqi-0.9.2-macos-arm64.zip     宿主（只有内置插件）
-├── Qingqi-0.9.2-windows-x64.zip
+├── QingQi-0.9.2-macos-arm64.zip     宿主（只有内置插件）
+├── QingQi-0.9.2-windows-x64.zip
 ├── plugins.json                    插件索引（版本 / sha256 / 说明）
 ├── com.qingqi.qr-code-1.0.0.nshplug    单个插件包（zip）
 ├── com.qingqi.json-parser-1.0.0.nshplug
@@ -53,7 +53,7 @@ nsh 0.8.1 的三条实测结论决定了插件包不能是「一段下载来的 
 | 元数据 | 根 `nsh.json`（name/id/version/icon） |
 | 构建 | `nsh package --target macos\|windows\|linux --app-version X.Y.Z` |
 | 内置插件 | 剪贴板、设置、关于、托盘、插件工作台（`src/builtin/`） |
-| 是否含官方插件 | **不含**。`src/core/registry.generated.ts` 由 `scripts/gen-registry.py` 生成，发布构建传入空清单 |
+| 是否含官方插件 | **不含**。`src/core/registry.generated.ts` 由 `scripts/gen-registry.mjs` 生成，**默认就是空清单**；`--dev` 才把官方插件临时编进宿主跑测试 |
 
 宿主不认识的插件在启动器里不存在，只出现在「插件工作台 → 在线插件」列表里。
 
@@ -132,6 +132,19 @@ com.qingqi.qr-code-1.0.0.nshplug
 
 `<dataDir>` 由 nsh 给出（macOS：`~/Library/Application Support/com.qingqi.launcher`）。
 
+### 3.1 用户侧安装入口
+
+宿主包不带官方插件，启动器里搜「插件工作台」即可安装：
+
+| 入口 | 操作 |
+|---|---|
+| 选择本地包 | 点「选择本地包」，用系统选择器挑下载的 `.nshplug`；文件先落到临时收件目录，再交给宿主解包 |
+| 手动填地址 | 安装条里填 `.nshplug` 绝对路径或 `https://…` 直链，点「安装」 |
+| GitHub Release | 点「浏览 Release」，拉 `plugins.json` 列出插件，逐个下载安装；索引地址可改成自己的 fork |
+
+三种入口最后都走同一个 `Plugins::install`：按 `entry` 校正包内布局、校验入口存在，再写进安装目录。
+卸载会删除安装目录并即时从命令目录里移除，不需要重启宿主。
+
 ---
 
 ## 4. 运行链路
@@ -200,15 +213,22 @@ mountWebPlugin("com.qingqi.qr-code", plugin);
 
 ```bash
 # 宿主（默认内置全部插件，便于开发）
-python3 scripts/gen-registry.py            # 写 src/core/registry.generated.ts
+node scripts/gen-registry.mjs            # 写 src/core/registry.generated.ts
 cd nsh-app && nsh package --target macos --app-version 0.9.2
 
 # 发布用宿主（只有内置插件）
-python3 scripts/gen-registry.py --release
+node scripts/gen-registry.mjs --release
 
 # 插件包 + 索引
-python3 scripts/build-plugins.py --out dist/plugins --host 0.9.2
+node scripts/build-plugins.mjs --out dist/plugins --host 0.9.2
 ```
+
+macOS 27（Xcode 27）本机打包时，`nsh package` 会现编 release runner。Rust 1.97 的
+strip 后处理会让 proc-macro dylib 的 `__LINKEDIT` 字符串表落在 4 字节边界，dyld 直接
+拒收（`mis-aligned LINKEDIT string pool`）。仓库根 `.cargo/config.toml` 用
+`[profile.runner] strip = "none"` 规避（Rust 1.98 已修复，见 rust-lang/rust#157750）；
+只要在仓库内执行 `nsh package`，Cargo 就会读到这份配置。若从其它目录调用，可显式传
+`CARGO_PROFILE_RUNNER_STRIP=none`。
 
 ### 5.2 CI（`.github/workflows/release.yml`）
 
@@ -216,13 +236,13 @@ python3 scripts/build-plugins.py --out dist/plugins --host 0.9.2
 
 | job | 内容 | 产物 |
 |---|---|---|
-| `plugins` | `build-plugins.py`，逐个插件 `nsh package --target web` 后打包 | `*.nshplug` + `plugins.json` |
-| `host-macos` | arm64 / x86_64 两个包 | `Qingqi-<v>-macos-<arch>.zip` |
+| `plugins` | `build-plugins.mjs`，逐个插件 `nsh package --target web` 后打包 | `*.nshplug` + `plugins.json` |
+| `host-macos` | arm64 / x86_64 两个包 | `QingQi-<v>-macos-<arch>.zip` |
 | `host-windows` | x64 | `.zip` |
 | `host-linux` | x64 | `.tar.gz` |
 | `release` | 汇总上述产物 + `latest.json` | GitHub Release |
 
-宿主 job 在构建前跑 `gen-registry.py --release`，保证发布包里只有内置插件。
+宿主 job 在构建前跑 `gen-registry.mjs --release`，保证发布包里只有内置插件。
 
 ### 5.3 版本与兼容
 
@@ -252,18 +272,18 @@ python3 scripts/build-plugins.py --out dist/plugins --host 0.9.2
 | 3 | `PluginWeb` 宿主组件 + 双向桥 | `src/host/PluginWeb.tsx` | ✅ |
 | 4 | 插件侧桥接 SDK（同一份 `Qingqi` 类型） | `src/sdk/web-bridge.ts`、`src/sdk/web-entry.ts` | ✅ |
 | 5 | 插件中心：本地路径 / URL 安装、Release 索引 | `src/core/webplugins.tsx`、`src/core/plugin-index.ts`、插件工作台 | ✅ |
-| 6 | 宿主按构建模式决定内置插件 | `scripts/gen-registry.py` → `registry.generated.ts` | ✅ |
-| 7 | 插件打包与索引 | `scripts/build-plugins.py` | ✅ |
+| 6 | 宿主按构建模式决定内置插件 | `scripts/gen-registry.mjs` → `registry.generated.ts` | ✅ |
+| 7 | 插件打包与索引 | `scripts/build-plugins.mjs` | ✅ |
 | 8 | CI：宿主矩阵 + 插件包 + Release | `.github/workflows/release.yml`、`quality.yml` | ✅ |
 | 9 | 官方插件切到 web 构建（`web.tsx`） | `nsh package --target web` 全量通过：10 个可打包（`sample-template` 是 template 型，不走 web） | ✅ |
 
-验证过的链路（`python3 scripts/build-probe.py` 生成探针包 → `nsh test Bridge.test.tsx --target macos`，
+验证过的链路（`node scripts/build-plugins.mjs --probe` 生成探针包 → `nsh test Bridge.test.tsx --target macos`，
 装的是真实 `.nshplug`，不是模拟）：
 
 1. 工作台填 `.nshplug` 路径 → 「安装」→ 解包到 `<data>/qingqi/plugins/<id>/`（入口不在声明位置直接拒装）；
 2. 启动器立刻能搜到该插件（无需重启），内联画布起 `<WebView>`，页面里 nsh 应用正常挂载；
 3. 页面调 `qingqi.app.info()` → 沿 `parent.nsh` 发 `{kind:"call"}` → 宿主 `createHostApi` 执行 →
-   `evaluate` 回 `{kind:"settle"}` → 插件拿到 `{name:"青柒", version:"0.9.2", nshVersion:"0.8.1"}`；
+   `evaluate` 回 `{kind:"settle"}` → 插件拿到 `{name:"QingQi", version:"0.9.2", nshVersion:"0.8.1"}`；
 4. 同一份回包再驱动 `fs.write`（落 `/tmp`）与 `clipboard.writeText`，测试从**宿主侧**断言，
    证明「回包内容真的过了桥」，而不是页面自己编的字符串。
 
@@ -277,7 +297,9 @@ python3 scripts/build-plugins.py --out dist/plugins --host 0.9.2
 - 插件页面拿到的 capabilities 仍是宿主的那一份（`webview.hosts` 只放 `127.0.0.1`），外部页面进不来。
 - 静态服务每次启动随机端口，页面用 `localStorage` 存数据时按 origin 隔离，重启会丢；需要持久化的插件用 `qingqi.store`。
 - `plugins.json` 与包不验签，只校验 sha256。
-- **宿主包只在 CI 构建**：`nsh package --target macos` 会在 `target/runner` 里现编一份 release
-  runner，需要与 nsh 0.8.1 匹配的工具链（它要求 rustc 1.97）。本机若 rustc / ld 组合新到 dyld
-  会拒收 nsh 生成的 proc-macro dylib（报 `mis-aligned LINKEDIT string pool`），这时换一台机器或
-  直接用 CI 的 macOS runner 打包；插件包的 `nsh package --target web` 不受影响。
+- **macOS 27 的 LINKEDIT 问题**：`nsh package --target macos` 会在 `target/runner` 里现编一份
+  release runner，需要与 nsh 0.8.1 匹配的工具链（它要求 rustc 1.97）。rustc 1.97 的 strip
+  后处理会让 proc-macro dylib 的 `__LINKEDIT` 字符串表 4 字节对齐，macOS 27 的 dyld 会报
+  `mis-aligned LINKEDIT string pool` 并拒绝加载。仓库已在 `.cargo/config.toml` 为 `runner`
+  profile 关掉 strip，本机可直接打包；升级到 Rust 1.98+ 后可移除该配置。插件包的
+  `nsh package --target web` 不受影响。

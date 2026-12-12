@@ -1,7 +1,7 @@
 //! 宿主侧通用能力：系统信息、文件树、进程、纯数据处理。
 //!
 //! 这些能力过去散落在 TSX 里用 `fs/promises`、`process` 拼装，既受 nsh 能力白名单
-//! 限制，又无法复用 GPUI 版本的成熟实现。现在统一由 Rust 侧提供，TS SDK 只做
+//! 限制，又无法复用旧版本的成熟实现。现在统一由 Rust 侧提供，TS SDK 只做
 //! 「参数归一 + HostError 包装」，保证所有插件走同一条真实路径。
 //!
 //! 所有方法返回 `Outcome`：`ok` 为 false 时 `error` 是失败原因，
@@ -11,8 +11,10 @@
 use crate::Outcome;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -62,19 +64,38 @@ fn read_bucket(file: &str) -> Value {
     parsed
 }
 
-/// 校验并落盘一个 bucket，同时更新缓存。5 MB 配额沿用 nsh Storage 约定。
-fn write_bucket(file: &str, bucket: &Value) -> Result<(), String> {
+/// 校验并落盘一个 bucket，同时更新缓存。调用方必须已持有 `BUCKET_WRITER`。
+/// 5 MB 配额沿用 nsh Storage 约定。
+fn write_bucket_locked(file: &str, bucket: &Value) -> Result<(), String> {
     let serialized = serde_json::to_string(bucket).map_err(|e| format!("序列化失败：{e}"))?;
     if serialized.len() > 5 * 1024 * 1024 {
         return Err("存储超过 5 MB 配额，请改用 db".into());
     }
-    let _guard = BUCKET_WRITER.lock().map_err(|_| "写锁被占用".to_string())?;
     ensure_parent(file).map_err(|e| format!("创建目录失败：{e}"))?;
     fs::write(file, serialized).map_err(|e| format!("写入失败：{e}"))?;
     if let Ok(mut cache) = BUCKET_CACHE.lock() {
         cache.insert(file.to_string(), bucket.clone());
     }
     Ok(())
+}
+
+/// 单独落盘（调用方没有可读改的现成 bucket，如 `store_clear`）。
+fn write_bucket(file: &str, bucket: &Value) -> Result<(), String> {
+    let _guard = BUCKET_WRITER.lock().map_err(|_| "写锁被占用".to_string())?;
+    write_bucket_locked(file, bucket)
+}
+
+/// 在写锁内完成一次完整的读-改-写事务。
+/// 只锁 `fs::write` 会让两个并发调用读到同一份旧 bucket 后互相覆盖，
+/// 因此把读、改、落盘都放进同一把锁里；`write_bucket_locked` 不再二次加锁。
+fn mutate_bucket<F>(file: &str, mutate: F) -> Result<(), String>
+where
+    F: FnOnce(&mut Value) -> Result<(), String>,
+{
+    let _guard = BUCKET_WRITER.lock().map_err(|_| "写锁被占用".to_string())?;
+    let mut bucket = read_bucket(file);
+    mutate(&mut bucket)?;
+    write_bucket_locked(file, &bucket)
 }
 
 /// 一次宿主能力调用的结果。TS 侧据此抛 `HostError` 或解析 `data`。
@@ -116,7 +137,7 @@ impl Host {
             other => other,
         };
         ok(json!({
-            "name": "青柒",
+            "name": "QingQi",
             "version": version,
             "platform": platform,
             "arch": arch,
@@ -234,25 +255,54 @@ impl Host {
             Err(error) => return fail(format!("启动命令失败：{error}")),
         };
 
+        // 输出必须在独立线程持续排空：等进程退出后再读会让超过管道缓冲（约 64 KB）
+        // 的子进程卡在写管道上，永远等不到退出，最终被误判为超时。
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            if let Some(mut pipe) = stdout {
+                let _ = pipe.read_to_end(&mut out);
+            }
+            if let Some(mut pipe) = stderr {
+                let _ = pipe.read_to_end(&mut err);
+            }
+            let _ = tx.send((out, err));
+        });
+
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1) as u64);
+        let mut collected: Option<(Vec<u8>, Vec<u8>)> = None;
         loop {
+            if collected.is_none() {
+                if let Ok(pair) = rx.try_recv() {
+                    collected = Some(pair);
+                }
+            }
             match child.try_wait() {
-                Ok(Some(_)) => break,
+                Ok(Some(status)) => {
+                    // 进程已退出，但读取线程可能稍晚送达最后一批输出，短暂等待收齐。
+                    if collected.is_none() {
+                        if let Ok(pair) = rx.recv_timeout(Duration::from_millis(50)) {
+                            collected = Some(pair);
+                        }
+                    }
+                    let (out, err) = collected.unwrap_or_default();
+                    return ok(json!({
+                        "code": status.code(),
+                        "stdout": String::from_utf8_lossy(&out).into_owned(),
+                        "stderr": String::from_utf8_lossy(&err).into_owned(),
+                    }));
+                }
                 Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(8)),
                 Ok(None) => {
                     let _ = child.kill();
+                    let _ = child.wait();
                     return fail(format!("命令超时：{cmd}"));
                 }
                 Err(error) => return fail(format!("等待命令失败：{error}")),
             }
-        }
-        match child.wait_with_output() {
-            Ok(output) => ok(json!({
-                "code": output.status.code(),
-                "stdout": String::from_utf8_lossy(&output.stdout).into_owned(),
-                "stderr": String::from_utf8_lossy(&output.stderr).into_owned(),
-            })),
-            Err(error) => fail(format!("读取命令输出失败：{error}")),
         }
     }
 
@@ -415,14 +465,13 @@ impl Host {
             Err(error) => return fail(format!("值不是合法 JSON：{error}")),
         };
         let file = bucket_file(&dir, &owner);
-        let mut bucket = read_bucket(&file);
-        match bucket.as_object_mut() {
+        match mutate_bucket(&file, |bucket| match bucket.as_object_mut() {
             Some(object) => {
                 object.insert(key, parsed);
+                Ok(())
             }
-            None => return fail(String::from("存储文件格式损坏")),
-        }
-        match write_bucket(&file, &bucket) {
+            None => Err(String::from("存储文件格式损坏")),
+        }) {
             Ok(()) => ok(json!({})),
             Err(error) => fail(error),
         }
@@ -431,11 +480,12 @@ impl Host {
     /// 删除一个键；不存在无副作用。
     pub fn store_remove(dir: String, owner: String, key: String) -> Outcome {
         let file = bucket_file(&dir, &owner);
-        let mut bucket = read_bucket(&file);
-        if let Some(object) = bucket.as_object_mut() {
-            object.remove(&key);
-        }
-        match write_bucket(&file, &bucket) {
+        match mutate_bucket(&file, |bucket| {
+            if let Some(object) = bucket.as_object_mut() {
+                object.remove(&key);
+            }
+            Ok(())
+        }) {
             Ok(()) => ok(json!({})),
             Err(error) => fail(error),
         }
@@ -471,14 +521,13 @@ impl Host {
     /// 写入/覆盖一个密钥，并把文件权限设为仅当前用户可读写（0600）。
     pub fn secrets_set(dir: String, owner: String, key: String, value: String) -> Outcome {
         let file = bucket_file(&dir, &owner);
-        let mut bucket = read_bucket(&file);
-        match bucket.as_object_mut() {
+        match mutate_bucket(&file, |bucket| match bucket.as_object_mut() {
             Some(object) => {
                 object.insert(key, json!(value));
+                Ok(())
             }
-            None => return fail(String::from("密钥文件格式损坏")),
-        }
-        match write_bucket(&file, &bucket) {
+            None => Err(String::from("密钥文件格式损坏")),
+        }) {
             Ok(()) => {
                 #[cfg(unix)]
                 {
@@ -494,11 +543,12 @@ impl Host {
     /// 删除一个密钥；不存在无副作用。
     pub fn secrets_remove(dir: String, owner: String, key: String) -> Outcome {
         let file = bucket_file(&dir, &owner);
-        let mut bucket = read_bucket(&file);
-        if let Some(object) = bucket.as_object_mut() {
-            object.remove(&key);
-        }
-        match write_bucket(&file, &bucket) {
+        match mutate_bucket(&file, |bucket| {
+            if let Some(object) = bucket.as_object_mut() {
+                object.remove(&key);
+            }
+            Ok(())
+        }) {
             Ok(()) => ok(json!({})),
             Err(error) => fail(error),
         }

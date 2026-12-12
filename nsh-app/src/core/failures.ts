@@ -1,7 +1,7 @@
 // 执行错误通道（设计稿 19）：插件打开 / 渲染失败时，不静默、不白屏——
 // 把失败原因收在这里，启动器就地展开错误条，并支持「↵ 重试 / ⇧⌘C 复制详情 / ⌘O 打开日志」。
 //
-// 对齐 GPUI `launcher.rs` 的 `ExecutionError`：`subject` 是插件显示名，`reason` 只放一行，
+// 对齐旧版 `launcher.rs` 的 `ExecutionError`：`subject` 是插件显示名，`reason` 只放一行，
 // 完整堆栈写进 `<data>/qingqi/logs/errors.log`（日志目录由 ⌘O 打开）。
 import { signal } from "nsh";
 import * as fsp from "fs/promises";
@@ -84,7 +84,7 @@ export function reportExecutionFailure(subject: string, error: unknown, retry: (
   });
 }
 
-/** 输出给用户复制的详情文本（对齐 GPUI `copy_error_details`）。 */
+/** 输出给用户复制的详情文本（对齐旧版 `copy_error_details`）。 */
 export function failureClipboardText(failure: ExecutionFailure): string {
   return `${failure.subject} 执行失败\n${failure.reason}\n详情已写入日志`;
 }

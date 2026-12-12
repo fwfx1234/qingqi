@@ -1,4 +1,4 @@
-// 生成文件：随宿主编译的插件清单。由 scripts/gen-registry.py 维护，请勿手改。
+// 生成文件：随宿主编译的插件清单。由 scripts/gen-registry.mjs 维护，请勿手改。
 //
 // 发布构建只内置剪贴板等 `src/builtin/` 插件，其余插件走 web 插件包（docs/distribution.md）。
 import type { PluginDefinition } from "../sdk/types";

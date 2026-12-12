@@ -1,9 +1,8 @@
 // 独立窗口里的插件宿主：统一外壳 + 插件内容 + 分离/归并动作。
-import { Text, View, effect } from "nsh";
+import { Text, View } from "nsh";
 import type { JSX } from "nsh";
-import { currentWindow } from "nsh/desktop";
 import { Chrome } from "../ui/Chrome";
-import { ErrorView } from "../ui/States";
+import { ErrorView } from "../ui/states";
 import type { IconName } from "../ui/Icon";
 import { definitionOf } from "../core/registry";
 import { contextFor, headerExtras, headerNotes, invoke } from "../core/runtime";
@@ -46,13 +45,7 @@ function renderWindowBody(
 
 export function PluginWindow(props: { pluginId: string; featureId: string; windowId: string }) {
   const def = definitionOf(props.pluginId);
-  const win = currentWindow();
-
-  effect(() => {
-    // 窗口关闭时把激活状态交还给运行时（由它按留存策略回收）。
-    return win.on("close", () => {});
-  });
-
+  // 窗口关闭的回收在 core/runtime.tsx 的 scheduleWindowUnload 里统一处理。
   if (!def) {
     return (
       <View class="flex-1 bg-background p-6">

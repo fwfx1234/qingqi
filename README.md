@@ -1,21 +1,32 @@
-# Qingqi 青柒
+# QingQi
 
-轻量级桌面工具集：一个常驻启动器（uTools 形态）、13 个插件、一套宿主 API 能力层。
+轻量级桌面工具集：一个常驻启动器（uTools 形态）、10 个可分发插件 + 5 个内置插件 + 1 个模板示例、一套宿主 API 能力层。
 界面用 TSX 写在 Native Shell（NSH）上，重活由 Rust nshm crate 与原生系统 API 承担。
 
 ## 快速开始
 
 ```bash
-nsh run        # 开发运行（根目录即可，TSX 热更新）
-nsh check      # 类型检查 + Rust crate
-nsh test       # headless 端到端测试
-nsh build      # 打包
+node scripts/gen-registry.mjs --dev   # 开发 / 跑测试时把官方插件临时编进宿主
+npm run dev      # 等价于 cd nsh-app && nsh run（TSX 热更新）
+npm run check    # 类型检查 + Rust crate
+npm run test     # headless 端到端测试
+npm run build    # 构建 bundle（JS + 字节码）
+
+node scripts/gen-registry.mjs         # 发布态：只留内置插件（默认）
+cd nsh-app && nsh package --target macos --app-version 0.9.2 --out ../dist/macos   # 可安装的 .app
 ```
 
-根目录的 `nsh.json` 把入口指向 `nsh-app/App.tsx`，所以上面四条命令在仓库根目录直接可用；
-也可以在 `nsh-app/` 目录里执行同样的命令。
+`nsh-app/nsh.json` 是唯一清单；根目录的 `nsh.json` 由 `npm run manifest`
+从它生成（只多一层 `nsh-app/` 路径前缀），所以 `nsh run` / `nsh check`
+在仓库根和 `nsh-app/` 下都能用。改了 `nsh-app/nsh.json` 后记得执行
+`npm run manifest`，CI 会用 `npm run manifest:check` 校验。
 
-需要 NSH CLI v0.8.1+ 与 Rust 1.97+（安装见 https://nsh.dev/docs/installation ）。
+需要 NSH CLI v0.8.1+、Rust 1.97+ 与 Node.js 18+（安装见 https://nsh.dev/docs/installation ）。
+`scripts/` 统一用 Node.js（`.mjs`，仅依赖内置模块），不需要 Python 或 shell。
+
+> macOS 27 上 `nsh package` 需要关闭 runner profile 的 strip，否则 dyld 会拒收
+> proc-macro dylib（`mis-aligned LINKEDIT string pool`）。仓库根 `.cargo/config.toml`
+> 已配置好；背景与升级说明见 `docs/distribution.md` §8。
 
 ## 架构
 
@@ -25,12 +36,16 @@ nsh build      # 打包
 |---|---|---|
 | 基座 | `nsh-app/App.tsx`、`src/host/`、`src/core/` | 启动器窗口、内联画布、命令目录、剪贴板监听、偏好与托盘 |
 | 宿主 API | `nsh-app/src/sdk/` | `definePlugin` 契约与 `qingqi.*` 能力（fs/store/db/clipboard/download/display/remote/…） |
-| 引擎 | `nsh-app/src/core/engines.ts`、`ext/qingqi-native` | 下载、远端会话、显示器模式、系统代理；抓包、图片、二维码、JSON、SQLite |
-| 插件 | `nsh-app/plugins/<id>/`、`src/builtin/` | 10 个动态插件 + 4 个内置插件 |
+| 引擎 | `nsh-app/src/core/engines.ts`、`ext/qingqi-core`（纯 Rust）、`ext/qingqi-native`（nsh 绑定） | 下载、远端会话、显示器模式、系统代理；抓包、图片、二维码、JSON、SQLite |
+| 插件 | `nsh-app/plugins/<id>/`、`src/builtin/` | 10 个可分发插件 + 5 个内置插件 + 1 个模板示例 |
+
+TSX 的分层与拆分约定（`view.tsx` / `model.ts` / `use-*.ts` / 面板组件，以及「什么时候该提取 model」）见
+[`docs/frontend-architecture.md`](docs/frontend-architecture.md)。
 
 插件源码目录与 `.nshpkg` 一一对应：`plugins/<id>/index.tsx` 只写生命周期与 `definePlugin({...})`，
-`manifest.ts` 是清单/features 的单一来源（由 `scripts/gen-manifests.py` 生成），
-`view.tsx` 是界面，`nsh.json` 声明包元数据。对外的 SDK 入口在 `packages/sdk/`（`@qingqi/sdk`）。
+`manifest.json` 是插件自带的清单/features 单一来源，`manifest.ts` 只做类型适配，
+`view.tsx` 是界面，`nsh.json` 声明包元数据。对外的 SDK 契约在 `packages/sdk/`（`@qingqi/sdk`），
+当前由 `nsh-app/src/sdk/` 转发实现。
 
 **双加载器**（实测结论见 `docs/plugin-platform.md` 开头）：
 
@@ -48,7 +63,7 @@ nsh build      # 打包
 
 | 产物 | 内容 |
 |---|---|
-| `Qingqi-<版本>-<平台>.zip` | 宿主安装包，只内置剪贴板 / 设置 / 关于 / 托盘 / 插件工作台 |
+| `QingQi-<版本>-<平台>.zip` | 宿主安装包，只内置剪贴板 / 设置 / 关于 / 托盘 / 插件工作台 |
 | `<插件 id>-<版本>.nshplug` | 单个插件（zip：`plugin.json` + `web/` 静态站点） |
 | `plugins.json` | 插件索引（版本、大小、sha256），工作台「浏览 Release」直接读它 |
 
@@ -67,21 +82,26 @@ nsh build      # 打包
 宿主回包 → 结果写剪贴板/文件，再从宿主侧断言）：
 
 ```bash
-python3 scripts/build-probe.py                       # 探针包（2.7 MB，不随仓库提交）
+node scripts/build-plugins.mjs --probe                      # 探针包（2.7 MB，不随仓库提交）
 cd nsh-app && nsh test Bridge.test.tsx --target macos
 ```
 
 ```bash
-python3 scripts/gen-registry.py --release     # 发布版：宿主不内置任何官方插件
-python3 scripts/build-plugins.py              # 插件包 + plugins.json → dist/plugins/
+node scripts/gen-registry.mjs                   # 发布态：宿主不内置任何官方插件（默认）
+node scripts/build-plugins.mjs                  # 插件包 + plugins.json → dist/plugins/
 ```
+
+用户侧安装插件有三条路，全部在「插件工作台」里：填 `.nshplug` 路径或 `https://` 地址、
+点「选择本地包」用系统选择器挑文件、点「浏览 Release」从 `plugins.json`
+（默认 `https://github.com/fwfx1234/qingqi/releases/latest/download/plugins.json`，可改成自己的仓库）下载安装。
+装完即出现在启动器，无需重启。
 
 ## 插件
 
 | 插件 | 形态 | 真实能力 |
 |---|---|---|
-| 启动器 | 主窗口 | 统一评分搜索（关键词 + 意图 + 使用频率）、内联画布、`⌥↵` 分离；应用索引与排序逻辑与 GPUI 版逐条一致（见 `docs/gpui-parity.md` 5d） |
-| 剪贴板历史 | 窗口 | SQLite 存文本、图片落盘、7 类筛选、置顶与回写 |
+| 启动器 | 主窗口 | 统一评分搜索（关键词 + 意图 + 使用频率）、内联画布、`⌥↵` 分离；应用索引与插件命令共用一套评分轴 |
+| 剪贴板历史 | 窗口 | SQLite 存文本、图片落盘、虚拟列表 + 滚动分页（每页 40 条）、筛选、置顶与回写 |
 | JSON 解析 | 内联 | Rust `serde_json`：格式化 / 压缩 / 校验 / JSONPath |
 | 二维码 | 内联 | Rust `qrcode` + Canvas 绘制，`rqrr` 本机识别 |
 | 图片压缩 | 内联 | Rust `image` 真实解码重编码（PNG/JPEG/WebP） |
@@ -108,15 +128,20 @@ qingqi/
 │   │   ├── ui/                 设计令牌与共享控件
 │   │   ├── builtin/            内置插件（剪贴板 / 设置 / 关于 / 托盘）
 │   │   └── pages/              设置、关于、托盘设置的实现
-│   ├── plugins/<id>/           11 个动态插件（index + manifest + view + nsh.json）
-│   ├── plugins/manifests.ts    元数据汇总（生成物，注册阶段只读）
-│   └── ext/qingqi-native/      Rust nshm：json / qr / image / net / capture / db / display / host
-│       └── src/apps/           软件索引：apps.rs（扫描/缓存/别名）+ icons.rs（图标导出）+ localized.rs（中文本地化名）
+│   ├── plugins/<id>/           11 个插件目录（10 个可分发 + 1 个模板示例）
+│   └── ext/
+│       ├── qingqi-core/        纯 Rust 能力内核：json / qr / image / net / capture / db / display / apps
+│       └── qingqi-native/      nsh 绑定层：只做 #[module] 暴露与 DTO 转换
+├── nsh.json                    由 nsh-app/nsh.json 生成的根清单（`npm run manifest`）
 ├── packages/sdk/               @qingqi/sdk 对外入口（apiVersion 1.0）
-├── scripts/gen-manifests.py    从插件入口抽取 manifest / features
-├── docs/                       架构、插件 API、开发指南、设计稿
-└── archive/gpui/               GPUI 0.9.x 旧实现（只作对照，不参与构建）
+├── scripts/build-plugins.mjs   插件包 + plugins.json（`--probe` 生成 Bridge 夹具）
+├── scripts/gen-registry.mjs    宿主内置插件清单
+├── scripts/sync-manifest.mjs   根 nsh.json 同步 / 校验
+└── docs/                       架构、插件 API、开发指南、设计稿
 ```
+
+> 旧的桌面实现、对照表与设计审计中间版本已从当前树移除，只保留最终版设计稿；
+> 需要历史版本时从 git 历史（最后一个包含它们的提交 `be3b2918`）取。
 
 ## 平台
 

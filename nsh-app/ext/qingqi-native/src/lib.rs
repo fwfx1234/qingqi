@@ -1,5 +1,5 @@
-//! 青柒应用的 Rust 侧：一个 nshm，暴露可被 TSX 调用的业务能力。
-//! 业务逻辑从原 GPUI 工程平移（纯 Rust，无 GPUI 依赖），UI 全部交给 TSX。
+//! QingQi 应用的 Rust 侧：一个 nshm，暴露可被 TSX 调用的业务能力。
+//! 业务逻辑从旧版工程平移（纯 Rust，无 UI 框架依赖），UI 全部交给 TSX。
 
 use nsh_core::prelude::*;
 
@@ -53,6 +53,13 @@ impl Dock {
     /// 主动激活应用：隐藏 Dock 图标后从热键 / 菜单栏唤起窗口用。
     pub fn activate() {
         dock::activate();
+    }
+
+    /// 给所有窗口补上「加入其他 App 全屏 Space」的集合行为（macOS 13+ 的
+    /// `CanJoinAllApplications`），让启动器能显示在别人的全屏界面之上。
+    /// 窗口创建后调用；后续新开的窗口也要再补。
+    pub fn enable_fullscreen_join() {
+        dock::enable_fullscreen_join();
     }
 }
 

@@ -1,11 +1,11 @@
-// 内置插件：关于青柒。
+// 内置插件：关于QingQi。
 import { definePlugin } from "../sdk";
 import { About } from "../pages/About";
 
 export default definePlugin({
   id: "com.qingqi.about",
   manifest: {
-    name: "关于青柒",
+    name: "关于QingQi",
     description: "版本、技术栈与构建信息",
     icon: "about",
     keywords: ["关于", "版本", "更新"],
@@ -19,7 +19,7 @@ export default definePlugin({
     features: [
       {
         id: "open",
-        title: "关于青柒",
+        title: "关于QingQi",
         description: "版本、技术栈与构建信息",
         keywords: ["关于", "版本"],
         cmds: ["about", "关于"],

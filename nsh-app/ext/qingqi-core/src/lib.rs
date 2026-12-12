@@ -1,10 +1,10 @@
-//! 青柒能力内核（`qingqi-core`）。
+//! QingQi 能力内核（`qingqi-core`）。
 //!
 //! # 分层契约
 //!
 //! 本 crate 是**唯一**承载业务实现的一层，硬约束：
 //!
-//! - **零 UI 框架依赖**：不引用 `nsh-core` / `nsh-base` / GPUI / 任何窗口或信号类型。
+//! - **零 UI 框架依赖**：不引用 `nsh-core` / `nsh-base` / 任何窗口或信号类型。
 //!   换 UI 层（TSX+nsh、Tauri、原生 SwiftUI……）时本 crate 原样复用，只需重写绑定层。
 //! - **对外只暴露 Rust API 与 `serde` DTO**：不出现 `JsObject`、`#[module]`、`Callback`
 //!   这类宿主专属类型；跨边界数据一律用可序列化结构体或 JSON 字符串。

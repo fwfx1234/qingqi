@@ -1,5 +1,5 @@
 /**
- * @qingqi/sdk —— 青柒插件开发套件。
+ * @qingqi/sdk —— QingQi插件开发套件。
  *
  * 插件通常只需要 `definePlugin`；需要直接与宿主交互时，
  * 用 `createHostApi(pluginId)` 拿到按插件 id 隔离的能力入口。
@@ -82,6 +82,7 @@ export type {
   PluginType,
   RestoreLevel,
   ManifestForm,
+  WindowLevel,
   PluginManifest,
   TemplateAction,
   TemplateListItem,

@@ -1,4 +1,4 @@
-//! 应用中文本地化显示名：与 GPUI `apps/macos.rs` 的 `display_name_from_info` 同一套规则。
+//! 应用中文本地化显示名：与旧版 `apps/macos.rs` 的 `display_name_from_info` 同一套规则。
 //!
 //! 优先级：`*.lproj/InfoPlist.strings`（逐语言）→ `InfoPlist.loctable`（系统应用）→ 英文名。
 //! .strings 与 .loctable 都自己解析，不 fork `plutil`——每个应用少 5 次子进程，

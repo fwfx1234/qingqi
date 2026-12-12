@@ -1,4 +1,4 @@
-# 青柒插件原子接口文档
+# QingQi插件原子接口文档
 
 > 契约版本：`apiVersion = "1.0"`（插件 manifest 声明的主版本）· 宿主 nsh：`0.8.1`
 > 文档修订：1.4（见 §29 变更记录）
@@ -127,7 +127,7 @@ declare const qingqi: {
 > **命名空间按能力域分组**，与宿主内部模块、内置插件实现无关：
 > - **基础能力**：任何插件都可使用，是 SDK 的主体；
 > - **宿主集成**：与启动器 / 系统 UI 的交互协议；
-> - **高级引擎 `engines.*`**：主要服务青柒的内置插件（下载管理器、外接屏优化、抓包、远程管理等），由独立 helper 进程承载。普通插件应优先用基础能力；使用引擎意味着依赖宿主的具体实现，升级时请关注 `apiVersion`。
+> - **高级引擎 `engines.*`**：主要服务QingQi的内置插件（下载管理器、外接屏优化、抓包、远程管理等），由独立 helper 进程承载。普通插件应优先用基础能力；使用引擎意味着依赖宿主的具体实现，升级时请关注 `apiVersion`。
 
 ### 2.1 `helper` — helper 调度通道
 
@@ -381,7 +381,7 @@ interface DbCollection<T> {
 
 ## 6. 安全立场（用户负责）
 
-青柒插件接口**不做权限校验，也不做签名验证**。插件可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎等），宿主不拦截、不弹授权框。
+QingQi插件接口**不做权限校验，也不做签名验证**。插件可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎等），宿主不拦截、不弹授权框。
 
 **责任在使用插件的用户**：安装/启用某个插件，即表示用户信任该插件来源并接受其行为。宿主仅提供：
 
@@ -1356,6 +1356,7 @@ export default definePlugin({
       width: 1120, height: 720,
       minWidth: 980, minHeight: 640,
       multiple: false,        // false=单例（重复 open 聚焦）| true=多开
+      level: "normal",        // 浮层级别：normal（默认，不覆盖全屏 App）| floating | aboveDock（覆盖全屏，仅全局入口）
       idleTimeoutSecs: 300,   // 窗口全部关闭后空闲回收时间；0=立即，-1=不回收（见平台文档 §7.4.5）
     },
     inline: {
@@ -1412,7 +1413,7 @@ interface PluginContext {
 | `form` | — | `"inline"`（默认）\| `"window"` \| `"background"` |
 | `background` | — | `true` 时宿主启动时拉起常驻服务（调用 `startBackground`），与窗口生命周期无关；`form:"background"` 隐式视为 `true` |
 | `inline` | — | 内联画布默认高度等（`defaultHeight`） |
-| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`idleTimeoutSecs`（空闲回收） |
+| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别）、`idleTimeoutSecs`（空闲回收） |
 | `restore` | — | `"windows"`（默认）\| `"full"` \| `"none"`：session 快照恢复级别 |
 | `helper` | — | `type: "ui-helper"` 时，声明自带 helper（P3） |
 | `template` | — | `type: "template"` 时，声明模式与回调（见 28.3） |
@@ -1536,7 +1537,7 @@ export default definePlugin({
 
 ---
 
-### 28.4 常驻后台服务（对齐 GPUI `manifest.background`）
+### 28.4 常驻后台服务（对齐旧版 `manifest.background`）
 
 `manifest.background: true` 的插件在**宿主启动时**调用一次 `startBackground(ctx)`，与窗口 / 内联会话完全解耦：启动器可以没显示、插件窗口可以没打开，服务照常运行（剪贴板采集就是样板）。未实现 `startBackground` 时回退调用 `activate`；宿主退出或插件被禁用时调用 `stopBackground(ctx)`（未实现则回退 `deactivate`），单个插件失败不会影响其他插件。
 

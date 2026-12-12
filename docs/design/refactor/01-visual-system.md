@@ -1,7 +1,8 @@
 # 01 · 双平台视觉方向与规范（Phase 1 / 视觉架构）
 
 > 状态：Phase 1 交付物 · 供 Phase 2（ux-ui-designer）与 Phase 3（frontend-engineer）直接消费
-> 基准：`docs/design/README.md`、`tokens/tokens.css`、`tokens/tokens.json`、`reference/01/03/05/27`
+> 基准：旧设计规范（原 `docs/design/README.md`，已清理）、`tokens/tokens.css`、`tokens/tokens.json`、旧设计稿 01/03/05/27（已清理）。
+> 说明：文中 `README` 与 `reference/NN` 是旧设计资料的引用标记，对应文件已按「只保留最新设计稿」清理，有效结论已并入本文。
 > 范围：只定视觉方向与平台映射；不做功能盘点（Phase 2），不写组件代码（Phase 3）
 
 ---
@@ -30,7 +31,7 @@
 |---|---|---|
 | 1 | **效率工具定位决定低刺激视觉**。设计系统的自我定义是「青瓷为信号，宣纸为底，键盘优先，装饰退后」。启动器是高频、秒级呼出的一屏八行界面；任何平台原生的高饱和强调色（Windows 蓝 `#0078D4`）进入这 8 行，都会淹没「当前选中项」的信号。单一青瓷是功能性的，不是装饰性的。 | `reference/03`：8 行等高 58，仅首行有青瓷左条 + tint 底 |
 | 2 | **双平台一致性直接降低 27 张稿的重构成本**。20 个色 token + 4 个圆角 token 保持平台无关，27 张稿的内容区可一份两用；真正需要出 Windows 变体的只有窗口外框、标题栏控件、材质、快捷键提示四处。换色等于 27 张稿全部作废重出。 | `tokens.css` 20 变量 Light/Dark 双档 + `reference/27` 深色对照 |
-| 3 | **「纸 + 墨」是平台中性的隐喻**。它不依赖 macOS 毛玻璃，也不依赖 Windows Fluent 材质：macOS 用 `underWindowBackground` 承载宣纸色，Windows 用 Mica 承载宣纸色，观感同源但实现原生。 | `README §4` 玻璃配方 + `gpui-parity §5b` 已落地的真模糊实现 |
+| 3 | **「纸 + 墨」是平台中性的隐喻**。它不依赖 macOS 毛玻璃，也不依赖 Windows Fluent 材质：macOS 用 `underWindowBackground` 承载宣纸色，Windows 用 Mica 承载宣纸色，观感同源但实现原生。 | 旧设计规范 §4 玻璃配方 + 旧版对照 §5b 已落地的真模糊实现 |
 
 ### 1.2 明确「避免什么」
 
@@ -209,9 +210,9 @@
 
 | # | 问题 | 现状 | 建议处理 |
 |---|---|---|---|
-| 6.1 | **度量文档冲突** | `README §3/§6`：标题栏 44 / 状态栏 26 / 启动器行高 58 / 输入区 60；`gpui-parity §4`：启动器 820×604、68 输入区、60 行高、36 状态栏 | 本规范以 `README` + `tokens` 为准；Phase 2 实测当前 nsh 实现后定稿并回填，两套数值不得并存 |
+| 6.1 | **度量文档冲突** | 旧设计规范 §3/§6：标题栏 44 / 状态栏 26 / 启动器行高 58 / 输入区 60；旧版对照 §4：启动器 820×604、68 输入区、60 行高、36 状态栏 | 本规范以旧设计规范 + `tokens` 为准；Phase 2 实测当前 nsh 实现后定稿并回填，两套数值不得并存 |
 | 6.2 | **字号冲突** | `README §3`：11/12/13/15/20；`reference/01` 海报：DISPLAY 48 / TITLE 28 / META 11.5 | 48/28 是规范海报展示字号，非界面内字号；界面仍用 11–20 阶梯，字重 400/500/600、不用 700 |
-| 6.3 | **`Alt+Space` 冲突** | Windows 默认把 `Alt+Space` 作为窗口系统菜单；GPUI 版已注册 `alt+space` 全局热键，但 Windows 行为未验证 | Phase 3 优先验证能否全局截获并消费；若不能，备选 `Ctrl+Space`（需用户确认，不推荐 `Win+Space`，被输入法占用） |
+| 6.3 | **`Alt+Space` 冲突** | Windows 默认把 `Alt+Space` 作为窗口系统菜单；旧版已注册 `alt+space` 全局热键，但 Windows 行为未验证 | Phase 3 优先验证能否全局截获并消费；若不能，备选 `Ctrl+Space`（需用户确认，不推荐 `Win+Space`，被输入法占用） |
 | 6.4 | **Windows 托盘网速常驻显示** | macOS 菜单栏项可带文字；Windows 通知区只有图标 + tooltip，无原生常驻文字 | Phase 2 定形态：tooltip / 小型置顶 pill / 放弃常驻，三选一，给出稿 |
 | 6.5 | **HC / 关透明回退** | Acrylic/Mica 在 `forced-colors` 或「透明效果」关闭时强制失效 | 确认 solid 回退后信息密度、层级与可读性与正常态等价，不能出现「平面糊成一片」 |
 | 6.6 | **Win10 / Win11 分支** | 外框圆角 0 vs 8；caption 按钮 45 vs 46；Mica 仅 Win11 有 | Phase 3 做版本分支；Phase 2 出稿时以 Win11 为主视图、Win10 为回退注记 |

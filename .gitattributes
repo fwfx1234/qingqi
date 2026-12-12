@@ -1,0 +1,10 @@
+# 生成物：nsh 为每个 app / 插件写出的编辑器声明，GitHub 上折叠显示。
+**/.nsh/** linguist-generated=true
+
+# 设计稿与审计截图：文档资产，不计入代码语言统计。
+docs/design/** linguist-documentation=true
+
+# 二进制产物。
+*.nshplug binary
+*.zip binary
+*.png binary

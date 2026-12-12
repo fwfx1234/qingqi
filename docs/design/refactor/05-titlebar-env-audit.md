@@ -3,8 +3,8 @@
 > 状态：Phase A 交付物 · 供 Phase B（frontend-engineer）直接执行
 > 走查对象：`03-ui-design.html`（L43–44 / L68–73 / L170–174 / L191–206 / L297 / L719–772 / L871–906）
 > 目视依据：用户截图 `clipboard-2026-12-08T13-55-42-928Z-fe6e256f.png`；2x 实测截图 `/tmp/titlebar-Windows.png`、`/tmp/titlebar-macOS.png`
-> 代码依据：GPUI 权威 `archive/gpui/qingqi-feature-api-debugger/src/{view/env.rs,view/request.rs,data_source.rs,manifest.rs}`；TSX 降级 `nsh-app/plugins/api-debugger/view.tsx`
-> 参考规范：`01-visual-system.md`（字号 11/12/13/15/20，行高 16/17/19/22/28）；`04-layout-audit.md`（nowrap/flex 根因，已修项不重复）
+> 代码依据：旧版权威实现（原 `qingqi-feature-api-debugger/src/{view/env.rs,view/request.rs,data_source.rs,manifest.rs}`，已随旧版清理删除）；TSX 降级 `nsh-app/plugins/api-debugger/view.tsx`
+> 参考规范：`01-visual-system.md`（字号 11/12/13/15/20，行高 16/17/19/22/28）；旧版排版走查（已清理，nowrap/flex 根因，已修项不重复）
 > 纪律：**只改本文件；不改 HTML/CSS、不重导图**；**"只收纳不删除"**——所有入口保留，仅迁移位置。
 
 ---
@@ -16,7 +16,7 @@
 | 1a | macOS 交通灯/最小化与环境 pill 重叠 | `.win-only{display:none}`(L170) 与 `.winbtns{display:flex}`(L202) **特异性相等**，后者更靠后 → macOS 下 winbtns 没被隐藏，仍占 right:0 的 138px | **P0** | §1.3 组件级显隐规则 |
 | 1b | Windows 下系统按钮区塌缩成 46px | `[data-platform="windows"] .win-only{display:inline}`(L171) 特异性 (0,2,0) 压过 `.winbtns{display:flex}`(L202) (0,1,0)，把 flex 改成 inline → 三按钮不并排 | **P0** | 同上（强制 `display:flex`） |
 | 1c | pill 内文字与 ✕ 重叠 | 设计稿 pill 是纯文本 `● staging ⌄` 且已有 `nowrap`（L297）；✕ 实为 **winbtns 关闭按钮覆盖其上**。若实现把 pill 拆成复合结构则缺 flex/gap 约束 | **P0** | §1.3 复合 pill 规范 |
-| 2 | 缺环境管理界面 | 设计稿只有标题栏 pill + 状态栏文字；GPUI 有完整环境 CRUD，TSX 降级为单环境 | **P1** | §2 新增图卡 **05b** |
+| 2 | 缺环境管理界面 | 设计稿只有标题栏 pill + 状态栏文字；旧版有完整环境 CRUD，TSX 降级为单环境 | **P1** | §2 新增图卡 **05b** |
 | 3 | 远程连接 tab 要去掉 | L875–877 第二行连接标签条需删除；入口按"只收纳不删除"迁到标题栏/状态栏 | **P1** | §3 |
 
 ---
@@ -90,7 +90,7 @@
 .env-pill .env-close{flex:0 0 auto;display:inline-flex;align-items:center;line-height:var(--lh-11)}
 ```
 
-- 字号遵守阶梯：pill 11px / 行高 16px（L297 已是 11px，`04-layout-audit.md` §6.1 提到旧稿 10px 已修，勿回退）。
+- 字号遵守阶梯：pill 11px / 行高 16px（L297 已是 11px，旧版排版走查 §6.1 提到旧稿 10px 已修，勿回退）。
 
 ### 1.4 高风险交互与降级方案
 
@@ -111,7 +111,7 @@
 | **编号** | **05b「API 调试器 · 环境管理」**（推荐）——挂在 `#s05` 下，与既有 `08b 剪贴板·设置层`、`09b 下载·设置层` 命名惯例一致 |
 | 备选编号 | `31`——若前端将环境管理做成全局独立界面而非 05 的子面板 |
 | 挂载位置 | `03-ui-design.html` 的 `#s05` 图卡之后、`<div class="diffs">` 之前（保持 05 家族连续） |
-| 触发入口 | 05 标题栏 `● staging ⌄` pill 点击 → 打开环境管理界面（GPUI `env_editor_window` 为独立窗口，按**插件窗实底**规范，不用玻璃） |
+| 触发入口 | 05 标题栏 `● staging ⌄` pill 点击 → 打开环境管理界面（旧版 `env_editor_window` 为独立窗口，按**插件窗实底**规范，不用玻璃） |
 | 返回 | 关闭后回到 05，标题栏 pill 与状态栏「环境 staging · 22 个变量」同步刷新 |
 
 **任务流程图（核心路径）**
@@ -145,7 +145,7 @@
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-| 区块 | 元素 | 交互/状态 | GPUI 依据 |
+| 区块 | 元素 | 交互/状态 | 旧版依据 |
 |---|---|---|---|
 | 左栏·环境列表 | 每项：状态点 + 环境名 + 当前标记 | 单击即切换（`select_environment`）→ reload 右栏输入 + notice「已切换到 X」 | `env.rs:19–26` |
 | 左栏·操作 | ＋新建 / 复制 / 删除 / 导入 / 导出 | 新建「新环境」、复制当前、删除需二次确认、JSON 导入导出 | `env.rs:62–120` |
@@ -166,9 +166,9 @@
 | 快捷键文案 | `⌘S 保存` | `Ctrl+S 保存`（`.win-kbd` 显隐） |
 | 滚动条 | `--scrollbar-gutter:0` | `--scrollbar-gutter:12px`（stable） |
 
-### 2.4 「GPUI 完整能力」vs「当前 TSX 降级现状」（实现映射记录）
+### 2.4 「旧版完整能力」vs「当前 TSX 降级现状」（实现映射记录）
 
-| 能力项 | GPUI 完整能力（设计稿按此出） | 当前 TSX 实际能力 | 实现状态 |
+| 能力项 | 旧版完整能力（设计稿按此出） | 当前 TSX 实际能力 | 实现状态 |
 |---|---|---|---|
 | 环境列表 | 多环境，`environments` 表 | ❌ 无列表 | **未实现** |
 | 环境切换 | `select_environment` + reload 输入 + notice | ❌ 固定 `envName=signal("staging")` | **未实现** |
@@ -182,7 +182,7 @@
 | 保存/重置 | `save/reset_environment_changes` + notice | ⚠️ 自动保存（`save()`），无显式保存/重置 | 部分 |
 | 状态栏反馈 | notice 多状态 | ⚠️ 仅「环境 staging · N 个变量 · 自动保存」 | 部分 |
 
-> **P02-2 标注偏差（必改）**：`02-feature-audit.md:147` 将「环境/变量切换」标为 ✅（来源 GPUI+代码）。实际上 TSX 只实现了**单环境 + 变量编辑**，无环境列表/切换/base_url 独立字段/请求头/CRUD。建议改标为 **⚠️ 部分（GPUI 完整，TSX 降级为单环境 + 变量）**，并在实现映射记录中保留上表"未实现"项。
+> **P02-2 标注偏差（必改）**：`02-feature-audit.md:147` 将「环境/变量切换」标为 ✅（来源旧版+代码）。实际上 TSX 只实现了**单环境 + 变量编辑**，无环境列表/切换/base_url 独立字段/请求头/CRUD。建议改标为 **⚠️ 部分（旧版完整，TSX 降级为单环境 + 变量）**，并在实现映射记录中保留上表"未实现"项。
 
 ### 2.5 与「只收纳不删除」纪律的衔接
 
@@ -245,7 +245,7 @@
 
 ### 🟠 P1 · 新增界面/结构删除
 
-- [ ] **P1-1** 新增图卡 **05b「API 调试器 · 环境管理」**，按 §2.2 线框实现（先出 GPUI 完整能力结构）
+- [ ] **P1-1** 新增图卡 **05b「API 调试器 · 环境管理」**，按 §2.2 线框实现（先出旧版完整能力结构）
 - [ ] **P1-2** 将实现映射表"未实现"项登记到实现记录；`02-feature-audit.md:147` 的 P02-2 改标 ⚠️ 部分
 - [ ] **P1-3** 删除远程管理 L875–877 连接标签条（仅此 3 行）
 - [ ] **P1-4** 按 §3.3 把「+ 新建连接」迁到标题栏（或状态栏），入口不丢

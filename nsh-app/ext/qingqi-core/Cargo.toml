@@ -3,7 +3,7 @@ name = "qingqi-core"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "青柒能力内核：纯 Rust 实现，不依赖任何 UI 框架，可被任意宿主层复用"
+description = "QingQi 能力内核：纯 Rust 实现，不依赖任何 UI 框架，可被任意宿主层复用"
 
 # 独立 crate：自带空 workspace 节，避免被上层目录的 workspace 吸收。
 # 这样 nsh 生成的 .nsh/rust workspace 仍可按 path 依赖引用 qingqi-native，

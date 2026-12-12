@@ -1,4 +1,4 @@
-# 青柒插件开发指南
+# QingQi插件开发指南
 
 > 面向插件开发者。读完你能：理解插件**怎么运行**（原理），知道**能开发什么**（能力），并**动手写一个插件**（实战）。
 > 契约细节见 [plugin-api.md](plugin-api.md)；架构分层见 [plugin-platform.md](plugin-platform.md)。
@@ -7,7 +7,7 @@
 
 ## 0. 一句话上手
 
-一个青柒插件 = **一个 `.nshpkg` 包**，默认导出一个 `definePlugin({...})`，里面用 `qingqi.*` 原子接口读写系统能力、用 JSX 写界面。装进 `plugins/` 目录，启动器就能搜到、点击即**内联展示**（不另开窗）。
+一个QingQi插件 = **一个 `.nshpkg` 包**，默认导出一个 `definePlugin({...})`，里面用 `qingqi.*` 原子接口读写系统能力、用 JSX 写界面。装进 `plugins/` 目录，启动器就能搜到、点击即**内联展示**（不另开窗）。
 
 ```tsx
 // 一个完整的、可运行的最小插件
@@ -29,7 +29,7 @@ export default definePlugin({
   async render(ctx) {
     return (
       <view class="flex-1 items-center justify-center gap-3">
-        <text class="text-2xl font-semibold">Hello, 青柒</text>
+        <text class="text-2xl font-semibold">Hello, QingQi</text>
         <button onPress={() => qingqi.clipboard.writeText("hello")}>
           复制到剪贴板
         </button>
@@ -39,7 +39,7 @@ export default definePlugin({
 });
 ```
 
-> **核心变化**：青柒对齐 uTools——插件**默认内嵌在启动器画布**（`form: "inline"`），输入匹配后内联展示，想专注才「分离」成独立窗口。所以写一个「单面板即用」的工具，你甚至不用关心「窗口」这个概念。
+> **核心变化**：QingQi对齐 uTools——插件**默认内嵌在启动器画布**（`form: "inline"`），输入匹配后内联展示，想专注才「分离」成独立窗口。所以写一个「单面板即用」的工具，你甚至不用关心「窗口」这个概念。
 
 ---
 
@@ -146,7 +146,7 @@ discovered → registered → activating → active → inactive
 
 **你只需要提供元数据**（标题、关键字、`cmds`、`recommendMatchers`），排序权在宿主，插件之间不会互相打架。
 
-> 系统已安装应用走**同一条打分轴**（这是 GPUI 版的做法，nsh 版逐条对齐）：应用先按名称 / 路径 / 别名 / 拼音做 `LIKE` 式预过滤，再和插件命令一起进 `sort_commands`。所以「safari」会把 Safari 顶上来，「safari 插件」这类组合词也不会因为分属两套分数而错位。跨种类同分时插件优先（`plugin → action → app`），你的功能入口不会被应用挤下去。
+> 系统已安装应用走**同一条打分轴**（沿用旧版规则）：应用先按名称 / 路径 / 别名 / 拼音做 `LIKE` 式预过滤，再和插件命令一起进 `sort_commands`。所以「safari」会把 Safari 顶上来，「safari 插件」这类组合词也不会因为分属两套分数而错位。跨种类同分时插件优先（`plugin → action → app`），你的功能入口不会被应用挤下去。
 
 ### 2.4 错误隔离
 
@@ -179,7 +179,7 @@ discovered → registered → activating → active → inactive
 
 ### 3.2 命令排序设计
 
-青柒的命令排序由三层权重叠加，目标是「既尊重使用习惯，又让上下文相关的插件主动浮现」：
+QingQi的命令排序由三层权重叠加，目标是「既尊重使用习惯，又让上下文相关的插件主动浮现」：
 
 ```
 total = keyword + (intent + clipboard_boost) × INTENT_WEIGHT + effective_frecency × USAGE_WEIGHT
@@ -353,9 +353,8 @@ nsh init plugin com.example.hello
 > 目录结构与 `.nshpkg` 包内结构一一对应，发布时打包成 `plugins/<id>.nshpkg` 即可。
 > 内置插件（剪贴板 / 设置 / 关于 / 托盘）在 `nsh-app/src/builtin/`，与动态插件走同一套契约。
 > 对外的 SDK 入口在 `packages/sdk/`（包名 `@qingqi/sdk`，`apiVersion = "1.0"`）。
-> `manifest` 与 `features` 由 `scripts/gen-manifests.py` 抽到各插件的 `manifest.ts`，
-> 作为元数据单一来源；改完清单后跑 `cd nsh-app && python3 ../scripts/gen-manifests.py` 重新生成。
-> 插件元数据汇总在 `plugins/manifests.ts`，注册/搜索阶段只读它，不加载插件实现。
+> `manifest` 与 `features` 放在插件自带的 `manifest.json`，`manifest.ts` 只做类型适配；
+> 改完清单直接保存即可，不再需要生成步骤。
 
 `nsh.json` 关键字段：
 
@@ -446,7 +445,7 @@ interface PluginContext {
 | `form` | — | `"inline"`（默认）\| `"window"` \| `"background"` |
 | `background` | — | `true` 时启动即拉起常驻服务（`startBackground`/`stopBackground`，见 plugin-api §28.4） |
 | `inline` | — | 内联画布默认高度 `defaultHeight` |
-| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`idleTimeoutSecs`（空闲回收） |
+| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别，默认 `normal`）、`idleTimeoutSecs`（空闲回收） |
 | `restore` | — | `"windows"`（默认）\| `"full"` \| `"none"`：工作区恢复级别 |
 | `contributes.features` | — | 静态功能入口元数据（不加载即可搜到） |
 
@@ -454,7 +453,7 @@ interface PluginContext {
 
 ## 6. 安全立场（用户负责）
 
-青柒插件**没有权限机制，也不验签**：
+QingQi插件**没有权限机制，也不验签**：
 
 - 你的插件可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎），**宿主不拦截、不弹授权框、不返回 `E_DENIED`**。
 - `.nshpkg` 插件包**不验签**——不校验签名、证书、来源，直接解包加载。

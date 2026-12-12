@@ -1,44 +1,36 @@
-// 共享控件（兼容层）：设置行、小节标题、分段选择、文本按钮、空状态与状态栏。
-// 度量统一来自 Kit.tsx（对齐 03-ui-design.html），这里只保留旧调用名，避免各页面重复手写。
+// 共享控件兼容层：保留旧调用名，样式与度量全部来自 kit/（对齐 03-ui-design.html）。
+// 这里只做 prop 名适配，不再重复实现任何样式，避免两处控件库各自漂移。
 import { Text, View } from "nsh";
 import type { JSX } from "nsh";
-import { Segmented as KitSegmented, StatusBar as KitStatusBar } from "./Kit";
+import {
+  BtnText as KitBtnText,
+  Card as KitCard,
+  Empty as KitEmpty,
+  Row as KitRow,
+  Segmented as KitSegmented,
+  StatusBar as KitStatusBar,
+} from "./kit";
 
-export { Switch as Toggle, Btn, BtnText, Pill, Progress } from "./Kit";
+export { Switch as Toggle, Btn, BtnText, Pill, Progress, NumberField } from "./kit";
 
 /** 左侧文字、右侧控件的设置行。 */
 export function SettingRow(props: {
   label: string;
   hint?: string;
   children?: JSX.Element;
-  /** 最后一行不画分隔线。 */
   last?: boolean;
 }) {
-  return (
-    <View class={"flex-row items-center gap-3 py-3 " + (props.last ? "" : "border-b border-border")}>
-      <View class="flex-1 gap-[2px]">
-        <Text class="text-[12px] leading-[17px] text-foreground" style={{ numberOfLines: 1 }}>
-          {props.label}
-        </Text>
-        <If when={props.hint}>
-          <Text class="text-[11px] leading-[16px] text-ink-3" style={{ numberOfLines: 1 }}>
-            {props.hint ?? ""}
-          </Text>
-        </If>
-      </View>
-      {props.children}
-    </View>
-  );
+  return <KitRow {...props} />;
 }
 
-/** 分类小节标题。 */
+/** 分类小节标题（Kit 无对应控件，保留于此）。 */
 export function SectionTitle(props: { title: string; hint?: string; right?: JSX.Element }) {
   return (
     <View class="flex-row items-end gap-2 pb-1 pt-2">
       <View class="flex-1 gap-[2px]">
         <Text class="text-[13px] leading-[19px] font-semibold text-foreground">{props.title}</Text>
         <If when={props.hint}>
-          <Text class="text-[11px] leading-[16px] text-ink-3">{props.hint ?? ""}</Text>
+          <Text class="text-[11px] leading-[16px] text-ink-3">{props.hint}</Text>
         </If>
       </View>
       {props.right}
@@ -63,43 +55,12 @@ export function TextButton(props: {
   tone?: "primary" | "muted" | "danger";
   disabled?: boolean;
 }) {
-  return (
-    <View
-      class="shrink-0 rounded-[6px] px-1.5 py-1"
-      onPress={() => {
-        if (!props.disabled) props.onPress();
-      }}
-    >
-      <Text
-        class="text-[11.5px] leading-[17px]"
-        classList={{
-          "text-primary": (props.tone ?? "primary") === "primary" && !props.disabled,
-          "text-ink-2": props.tone === "muted" && !props.disabled,
-          "text-destructive": props.tone === "danger" && !props.disabled,
-          "text-ink-3 opacity-60": props.disabled ?? false,
-        }}
-        style={{ numberOfLines: 1 }}
-      >
-        {props.label}
-      </Text>
-    </View>
-  );
+  return <KitBtnText {...props} />;
 }
 
 /** 空状态：图标或符号 + 一句主文案 + 一句说明。 */
 export function EmptyState(props: { symbol?: string; title: string; hint?: string; children?: JSX.Element }) {
-  return (
-    <View class="flex-1 items-center justify-center gap-2 px-6 py-10">
-      <View class="h-[30px] w-[30px] items-center justify-center rounded-full bg-secondary">
-        <Text class="text-[13px] leading-[19px] text-ink-3">{props.symbol ?? "○"}</Text>
-      </View>
-      <Text class="text-[13px] leading-[19px] font-semibold text-foreground">{props.title}</Text>
-      <If when={props.hint}>
-        <Text class="text-center text-[11px] leading-[16px] text-ink-2">{props.hint}</Text>
-      </If>
-      {props.children}
-    </View>
-  );
+  return <KitEmpty glyph={props.symbol} title={props.title} hint={props.hint} action={props.children} />;
 }
 
 /** 底部状态栏：左、中、右三栏（26 高）。`left` 只接受纯文本，直接交给 Kit 渲染。 */
@@ -129,9 +90,11 @@ export function StatusBar(props: {
   );
 }
 
-/** 页面内的分区面板。 */
+/** 页面内的分区面板（无内边距，由调用方决定内容留白）。 */
 export function Panel(props: { children: JSX.Element; class?: string }) {
   return (
-    <View class={"rounded-[10px] border border-border bg-card " + (props.class ?? "")}>{props.children}</View>
+    <KitCard pad={false} class={props.class}>
+      {props.children}
+    </KitCard>
   );
 }

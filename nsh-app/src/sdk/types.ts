@@ -1,5 +1,5 @@
 /**
- * 青柒插件 SDK 的公开类型契约。
+ * QingQi插件 SDK 的公开类型契约。
  *
  * 插件作者能看到的一切都在这里：宿主能力对象 {@link Qingqi}、插件定义
  * {@link PluginDefinition}、运行上下文 {@link PluginContext} 与生命周期钩子。
@@ -86,7 +86,7 @@ export type Platform = "macos" | "windows" | "linux";
 
 /** 宿主应用与运行环境的静态信息。由 {@link AppAPI.info} 返回。 */
 export interface AppInfo {
-  /** 应用名，固定为 `"青柒"`。 */
+  /** 应用名，固定为 `"QingQi"`。 */
   name: string;
   /** 应用版本，如 `"0.9.2"`。 */
   version: string;
@@ -735,7 +735,7 @@ export interface TimestampInfo {
  * ```ts
  * const pretty = qingqi.data.json.format('{"a":1}');
  * const ok = qingqi.data.json.validate(pretty);
- * const token = qingqi.data.base64.encode("青柒");
+ * const token = qingqi.data.base64.encode("QingQi");
  * const parsed = qingqi.data.timestamp.parse(1700000000);
  * ```
  */
@@ -1732,7 +1732,7 @@ export interface RemoteConnectOptions {
 /**
  * 高级能力后端集合。
  *
- * ⚠️ 这些能力主要服务于青柒的内置插件（下载管理器、外接屏优化、抓包、远程管理等），
+ * ⚠️ 这些能力主要服务于QingQi的内置插件（下载管理器、外接屏优化、抓包、远程管理等），
  * 作为独立 helper 后端运行。普通插件应优先使用上层基础能力；使用本命名空间
  * 意味着依赖宿主的具体实现，升级时请关注 apiVersion。
  *
@@ -2166,6 +2166,14 @@ export type RestoreLevel = "full" | "windows" | "none";
 /** 插件清单里可声明的显示形态（不含运行时的 `"none"`）。 */
 export type ManifestForm = Exclude<PluginForm, "none">;
 
+/**
+ * 独立窗口的浮层级别，决定它相对其他 App 窗口的高度。
+ * - `normal`：普通窗口层级，不覆盖全屏 App（默认）。
+ * - `floating`：悬浮层级，浮于普通窗口之上。
+ * - `aboveDock`：最高层级，覆盖全屏 App；只给启动器、剪贴板这类全局入口用。
+ */
+export type WindowLevel = "normal" | "floating" | "aboveDock";
+
 /** 插件清单：描述插件身份、形态与能力声明。 */
 export interface PluginManifest {
   /** 插件显示名。 */
@@ -2204,6 +2212,8 @@ export interface PluginManifest {
     minHeight?: number;
     /** 是否允许多个实例。 */
     multiple?: boolean;
+    /** 浮层级别，默认 `normal`（普通窗口，不覆盖全屏 App）；全局入口可设 `aboveDock`。 */
+    level?: WindowLevel;
     /** 空闲多少秒后回收，0 表示不回收。 */
     idleTimeoutSecs?: number;
   };

@@ -1,5 +1,4 @@
 /target/
-/archive/gpui/target/
 .claude/
 docs/.claude/
 dist/
@@ -7,7 +6,6 @@ dist/
 /.vscode/
 /.openidea/
 .tmp/
-__pycache__/
 .DS_Store
 *.log
 
@@ -19,3 +17,18 @@ workspace/
 
 # nsh 在仓库根目录运行时产生的构建中间物
 /.nsh/
+
+# nsh 为每个 app / 插件生成的编辑器声明与类型（`nsh check` / `nsh init` 会重建）
+**/.nsh/
+
+# 旧版归档已移出当前树，保留在 git 历史（be3b2918 及更早提交）中备查
+/archive/
+
+# 设计审计的历史中间版本：当前树只保留 final-audit-v4，旧版本见 git 历史
+/docs/design/refactor/images/audit/
+/docs/design/refactor/images/final-audit/
+/docs/design/refactor/images/final-audit-v2/
+/docs/design/refactor/images/final-audit-v3/
+
+# AI 工作记忆，属于本地过程文件，不入库
+/.workbuddy/

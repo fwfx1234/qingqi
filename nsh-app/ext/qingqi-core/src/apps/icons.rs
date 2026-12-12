@@ -1,4 +1,4 @@
-//! 应用图标：与 GPUI `qingqi-platform::apps` 同一套提取与校验规则。
+//! 应用图标：与旧版 `qingqi-platform::apps` 同一套提取与校验规则。
 //!
 //! icns 先用 `iconutil` 拆 iconset 取最大 PNG（保留 Retina 细节），其余格式直接解码；
 //! 统一裁掉透明边再缩放到 64px，写入 `<cache>/app_icons/<hash>-v2.png`。

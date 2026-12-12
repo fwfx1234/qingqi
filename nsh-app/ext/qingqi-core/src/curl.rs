@@ -1,6 +1,6 @@
 //! cURL 命令解析（设计稿 s22）：把开发者粘来的命令拆成结构化请求。
 //!
-//! 从 GPUI `qingqi-feature-api-debugger/src/curl_parser.rs` 平移，去掉 `KeyValueRow`
+//! 从旧版 `qingqi-feature-api-debugger/src/curl_parser.rs` 平移，去掉 `KeyValueRow`
 //! 与 `BodyMode` 依赖，改为直接产出可序列化的 JSON，TSX 只做展示与导入。
 
 use crate::Outcome;

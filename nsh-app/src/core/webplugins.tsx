@@ -106,11 +106,21 @@ export async function refreshWebPlugins(): Promise<WebPackage[]> {
   }
 }
 
+/** 定义缓存：目录 / 服务地址不变就复用同一批对象，避免每次目录查询都重建闭包。 */
+let cachedDefinitions: PluginDefinition[] = [];
+let cachedPackages: WebPackage[] | null = null;
+let cachedBase = "";
+
 /** 已安装插件对应的定义（交给 registry 合并）。 */
 export function webDefinitions(): PluginDefinition[] {
   const base = webBaseUrl();
+  const packages = webPackages();
   if (!base) return [];
-  return webPackages().map((pkg) => toDefinition(pkg, base));
+  if (cachedBase === base && cachedPackages === packages) return cachedDefinitions;
+  cachedBase = base;
+  cachedPackages = packages;
+  cachedDefinitions = packages.map((pkg) => toDefinition(pkg, base));
+  return cachedDefinitions;
 }
 
 /**

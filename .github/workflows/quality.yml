@@ -27,8 +27,8 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: 生成宿主插件清单（开发版：全部插件随宿主）
-        run: python3 scripts/gen-registry.py
+      - name: 生成宿主插件清单（测试版：全部插件随宿主）
+        run: node scripts/gen-registry.mjs --dev
 
       - name: 类型检查（含 Rust 原生模块的 cargo check）
         working-directory: nsh-app
@@ -52,9 +52,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 校验插件元数据可解析、清单生成可用
+      - name: 校验宿主清单生成
         run: |
-          python3 scripts/tsmeta.py nsh-app/plugins > /dev/null
-          python3 scripts/gen-registry.py --release
+          node scripts/gen-registry.mjs --release
           test -f nsh-app/src/core/registry.generated.ts
-          grep -q "HOST_PLUGINS: PluginDefinition\[\] = \[\]" nsh-app/src/core/registry.generated.ts
+          grep -q "HOST_PLUGINS: PluginDefinition\[\] = \[" nsh-app/src/core/registry.generated.ts
+          ! grep -q '^import .* from "../../plugins/' nsh-app/src/core/registry.generated.ts
+
+      - name: 校验根清单与 nsh-app/nsh.json 同步
+        run: node scripts/sync-manifest.mjs --check
+
+      - name: 校验生成物未入库
+        run: |
+          if git ls-files | grep -q '/\.nsh/'; then
+            echo "::error::检测到已跟踪的 .nsh 生成物，请运行 git rm -r --cached '**/.nsh'"
+            exit 1
+          fi

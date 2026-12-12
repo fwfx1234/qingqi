@@ -1,4 +1,4 @@
-// 命令目录与唯一排序函数：对齐 GPUI 的 `qingqi-plugin::command` +
+// 命令目录与唯一排序函数：对齐旧版的 `qingqi-plugin::command` +
 // `qingqi-core::plugin::PluginManager::sort_commands`。
 //
 // 打分（字面命中，整数分值）：
@@ -8,14 +8,13 @@
 //   total = keyword + (intent + clipboard_boost) × 0.25 + effective_frecency × 1.5
 //   依次比较 total ↓ → kind（插件 0 → 动作 1 → 应用 2）→ 标题（码点序）。
 import type { FeatureDescriptor, PluginDefinition } from "../sdk/types";
-import { query, run } from "./db";
 import { signal } from "nsh";
+import { commandId, frecencyScore } from "./usage";
 
-const OWNER = "com.qingqi.host";
-const TABLE = "q_com_qingqi_host_frecency";
-let schemaReady = false;
+// 使用度实现已独立到 usage.ts；这里重导出保持 App / Launcher / app-index 的既有导入路径。
+export { commandId, frecencyScore, loadFrecency, recordUse, frequencyReady, usageTick } from "./usage";
 
-/** 命令种类：决定同分时的先后（对齐 GPUI `CommandKind`）。 */
+/** 命令种类：决定同分时的先后（对齐旧版 `CommandKind`）。 */
 export type CommandKind = "plugin" | "action" | "app";
 
 /** 同分时的种类优先级：插件 → 动作 → 应用。 */
@@ -27,7 +26,7 @@ export const INTENT_WEIGHT = 0.25;
 export const USAGE_WEIGHT = 1.5;
 /**
  * 插件声明的 matcher `weight`（0–1.5 量级）到关键字分值的换算系数。
- * GPUI 里意图分本来就是 120 / 180 这种点数量级，乘 100 后与字面分可比。
+ * 旧版里意图分本来就是 120 / 180 这种点数量级，乘 100 后与字面分可比。
  */
 export const INTENT_SCALE = 100;
 
@@ -43,7 +42,7 @@ export type ContextKind =
 
 /**
  * 启动器的一条候选命令：应用与插件功能统一到同一形状，
- * 排序函数只认这个结构（对齐 GPUI `Command`）。
+ * 排序函数只认这个结构（对齐旧版 `Command`）。
  */
 export interface LauncherCommand {
   /** 全局唯一 id（应用为 `app:<path>`，插件为 `<pluginId>#<featureId>`）。 */
@@ -76,7 +75,7 @@ export interface LauncherCommand {
   recommendMatchers?: { kind?: string; regex?: string; weight?: number }[];
 }
 
-/** 上下文打分的两个分量（对齐 GPUI `MatchScore`）。 */
+/** 上下文打分的两个分量（对齐旧版 `MatchScore`）。 */
 export interface MatchScore {
   /** 字面命中分（含前缀加成）。 */
   keyword: number;
@@ -86,25 +85,9 @@ export interface MatchScore {
 
 /** 启动器当前的插件命令目录。 */
 export const catalog = signal<LauncherCommand[]>([]);
-/** 使用度数据是否已装载。 */
-export const frequencyReady = signal(false);
 
-const frecency = new Map<string, number[]>();
-
-function ensureSchema() {
-  if (schemaReady) return;
-  schemaReady = true;
-  try {
-    run(OWNER, `CREATE TABLE IF NOT EXISTS ${TABLE} (command_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
-  } catch {
-    // 排序降级为无 frecency，不影响搜索。
-  }
-}
-
-/** 命令 id：插件功能用 `<pluginId>#<featureId>`，历史上就这么存使用度。 */
-export function commandId(pluginId: string, featureId: string): string {
-  return `${pluginId}#${featureId}`;
-}
+/** 上一次下发的目录指纹，见 {@link rebuildCatalog}。 */
+let lastCatalogSignature = "";
 
 /* ------------------------------ 输入类型识别 ------------------------------ */
 
@@ -171,7 +154,7 @@ function isBase64Like(value: string): boolean {
 
 /**
  * 识别输入的全部类型（顺序：text 打底，更具体的在后）。
- * 与 GPUI `detect_text_context_kinds` 同构，另支持时间戳 / base64 / 图片 data URI。
+ * 与旧版 `detect_text_context_kinds` 同构，另支持时间戳 / base64 / 图片 data URI。
  * @param text 输入框文本。
  * @returns 命中的类型数组，空输入返回空数组。
  */
@@ -247,7 +230,7 @@ export function scoreCommand(command: LauncherCommand, text: string): number {
   return scorePlain(command, query);
 }
 
-/** 解析后的启动器上下文（对齐 GPUI `LauncherContext`）。 */
+/** 解析后的启动器上下文（对齐旧版 `LauncherContext`）。 */
 export interface LauncherContext {
   /** 显式前缀（小写），未命中为 null。 */
   prefix: string | null;
@@ -353,56 +336,6 @@ export function sortCommands(
   return decorated.map((item) => item.command);
 }
 
-/* -------------------------------- 使用度 -------------------------------- */
-
-/** 半年内的使用次数，按 7 天半衰期衰减（与 GPUI `effective_frecency` 等价）。 */
-export function frecencyScore(id: string, now = Date.now()): number {
-  const uses = frecency.get(id);
-  if (!uses?.length) return 0;
-  const halfLife = 7 * 24 * 3600 * 1000;
-  let score = 0;
-  for (const at of uses) {
-    const age = now - at;
-    if (age < 0) continue;
-    score += Math.pow(0.5, age / halfLife);
-  }
-  return score;
-}
-
-/** 装载使用度记录。表缺失时从空开始，不阻塞启动。 */
-export function loadFrecency(): void {
-  ensureSchema();
-  try {
-    const rows = query(OWNER, `SELECT command_id, at FROM ${TABLE}`);
-    for (const row of rows) {
-      const id = String(row.command_id);
-      const list = frecency.get(id) ?? [];
-      list.push(Number(row.at));
-      frecency.set(id, list);
-    }
-  } catch {
-    // 首次启动没有表：从空开始。
-  }
-  frequencyReady.set(true);
-}
-
-/**
- * 记录一次使用：内存里留最近 200 条（衰减后权重已可忽略），数据库全量保留。
- * @param id 使用度键（应用 `app:<path>`，插件 `<pluginId>#<featureId>`）。
- */
-export function recordUse(id: string): void {
-  ensureSchema();
-  const now = Date.now();
-  const list = frecency.get(id) ?? [];
-  list.push(now);
-  frecency.set(id, list.slice(-200));
-  try {
-    run(OWNER, `INSERT INTO ${TABLE} (command_id, at) VALUES (?, ?)`, [id, now]);
-  } catch {
-    // 记录失败不影响使用。
-  }
-}
-
 /* -------------------------------- 目录构建 -------------------------------- */
 
 function modeOf(form: string | undefined): "inline" | "window" {
@@ -414,9 +347,8 @@ function featureCommand(
   feature: FeatureDescriptor,
   manifestKeywords: string[]
 ): LauncherCommand {
-  if (!feature.title) console.warn("DIAG 无标题 feature:", def.id, JSON.stringify(feature));
   const prefixes = def.manifest.prefixes ?? [];
-  // GPUI 只把 manifest 的 keywords 当作插件命令的关键字；这里再补上功能自身的标题 /
+  // 旧版只把 manifest 的 keywords 当作插件命令的关键字；这里再补上功能自身的标题 /
   // 说明 / 关键字 / 精确命令，保证 features 一等公民的检索能力不退化。
   const keywords = [
     feature.title,
@@ -443,7 +375,24 @@ function featureCommand(
 }
 
 /**
+ * 目录指纹：只包含「会改变展示或行为」的字段。
+ * 使用度、意图分都会随时间变，但不属于目录内容，不该触发重建。
+ * @param entries 待下发的目录。
+ * @returns 指纹字符串。
+ */
+function catalogSignature(entries: LauncherCommand[]): string {
+  return entries
+    .map((entry) => `${entry.id}|${entry.title}|${entry.subtitle}|${entry.kind}|${entry.mode}|${entry.icon ?? ""}`)
+    .join("\n");
+}
+
+/**
  * 重建插件命令目录；不执行任何插件代码，只读静态清单。
+ *
+ * 启动期 `boot()`、注册表变化、`registerFeatures` / `descriptors` 钩子会连续调用多次，
+ * 每次都 `catalog.set(新数组)` 会让搜索结果整体重排一次（首屏几百行白算）。
+ * 内容没变就直接返回，指纹一致时不通知下游。
+ *
  * @param definitions 已注册的插件定义。
  * @param enabled 插件是否启用（禁用 / 卸载即从目录移除）。
  */
@@ -477,5 +426,8 @@ export function rebuildCatalog(definitions: PluginDefinition[], enabled: (id: st
     }
     for (const feature of features) entries.push(featureCommand(def, feature, manifestKeywords));
   }
+  const signature = catalogSignature(entries);
+  if (signature === lastCatalogSignature) return;
+  lastCatalogSignature = signature;
   catalog.set(entries);
 }

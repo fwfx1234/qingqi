@@ -1,13 +1,13 @@
-// 软件索引：对齐 GPUI `AppIndexService` + `AppIndexStore` + `AppCatalog`。
+// 软件索引：对齐旧版 `AppIndexService` + `AppIndexStore` + `AppCatalog`。
 //
 // 职责划分：
 //   Rust（qingqi-native 的 Apps 模块）：探查路径、扫 plist、本地化名、别名、拼音、图标与缓存；
-//   TS（本文件）：装载缓存、`LIKE` 式过滤（GPUI `search_page`）、转成启动器命令、启动应用。
+//   TS（本文件）：装载缓存、`LIKE` 式过滤（旧版 `search_page`）、转成启动器命令、启动应用。
 // 扫描策略：启动只探查（路径没变就复用缓存），用户 ⌘R 才强制重扫；重活全在后台线程。
 import { signal } from "nsh";
 import { Apps } from "qingqi-native";
 import type { HostOutcome } from "qingqi-native";
-import { recordUse } from "./catalog";
+import { recordUse } from "./usage";
 import type { LauncherCommand } from "./catalog";
 import { paths } from "./paths";
 
@@ -41,9 +41,9 @@ export const appIndexStatus = signal<{ scanning: boolean; lastScan: number; erro
   lastScan: 0,
 });
 
-/** 与 GPUI `PROBE_SCAN_MIN_INTERVAL_SECS` 一致：30 秒内不重复探查。 */
+/** 与旧版 `PROBE_SCAN_MIN_INTERVAL_SECS` 一致：30 秒内不重复探查。 */
 const PROBE_INTERVAL_MS = 30_000;
-/** GPUI 的轮询节奏：后台线程写，UI 只读轻量快照。 */
+/** 旧版的轮询节奏：后台线程写，UI 只读轻量快照。 */
 const POLL_INTERVAL_MS = 300;
 /** 应用命令的前缀：`app safari` / `open safari` 直接把应用顶上来。 */
 const APP_PREFIXES = ["app", "open"];
@@ -54,7 +54,7 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let seenRevision = -1;
 
 /**
- * 归一化查询：去掉空格 / 连字符 / 下划线 / 点 / 斜杠并转小写（GPUI `normalize_query`）。
+ * 归一化查询：去掉空格 / 连字符 / 下划线 / 点 / 斜杠并转小写（旧版 `normalize_query`）。
  * @param value 原始输入。
  * @returns 归一化后的字符串。
  */
@@ -66,7 +66,7 @@ export function normalizeQuery(value: string): string {
 }
 
 /**
- * GPUI `query_terms`：原样小写一份 + 归一化一份，两者都要命中。
+ * 旧版 `query_terms`：原样小写一份 + 归一化一份，两者都要命中。
  * @param value 原始查询。
  * @returns 词项数组，空查询返回空数组（表示不过滤）。
  */
@@ -147,7 +147,7 @@ export function scanAppIndex(force = false): void {
 }
 
 /**
- * 按 GPUI `search_page` 的方式过滤应用：每个词项都要在检索文本里出现（不分词）。
+ * 按旧版 `search_page` 的方式过滤应用：每个词项都要在检索文本里出现（不分词）。
  * 命中顺序固定为 `名称小写 → 名称`，真正的相关性交给统一排序函数。
  * @param text 启动器输入。
  * @returns 过滤后的应用；空查询返回全部应用（默认页需要）。
@@ -166,7 +166,7 @@ export function matchApps(text: string): AppEntry[] {
   });
 }
 
-/** 应用转启动器命令：关键字与 GPUI `app_command` 一致（名称 / bundle id / 路径 / 别名 / 拼音）。 */
+/** 应用转启动器命令：关键字与旧版 `app_command` 一致（名称 / bundle id / 路径 / 别名 / 拼音）。 */
 function appCommand(entry: AppEntry): LauncherCommand {
   const keywords = [entry.name, entry.bundleId ?? "", entry.path, ...entry.aliases];
   if (entry.pinyin) keywords.push(entry.pinyin);
@@ -195,7 +195,7 @@ export function appCommands(text: string): LauncherCommand[] {
 }
 
 /**
- * 打开应用并记录使用度（对齐 GPUI `AppCatalog::launch`）。
+ * 打开应用并记录使用度（对齐旧版 `AppCatalog::launch`）。
  * @param path `.app` 绝对路径。
  * @throws 启动失败时抛出带原因的 Error。
  */

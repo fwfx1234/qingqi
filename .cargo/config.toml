@@ -6,3 +6,12 @@ replace-with = "rsproxy-sparse"
 
 [source.rsproxy-sparse]
 registry = "sparse+https://rsproxy.cn/index/"
+
+# macOS 27（Xcode 27 / dyld）会拒收被 rustc 后处理 strip 过的 dylib，报
+# "mis-aligned LINKEDIT string pool"：strip 把 __LINKEDIT 的字符串表留在
+# 4 字节边界。`nsh package` 用 `--profile runner` 现编 release runner，
+# 依赖里的 proc-macro 正好走这条路径，于是打包在编译阶段就失败。
+# Rust 1.98 修复了该问题（rust-lang/rust#157750）；项目仍锁 1.97，
+# 因此 runner profile 先不 strip。升级工具链后可删除这一节。
+[profile.runner]
+strip = "none"

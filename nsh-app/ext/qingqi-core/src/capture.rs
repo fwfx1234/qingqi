@@ -1,6 +1,10 @@
 //! 本地 HTTP 抓包代理：监听 127.0.0.1，转发明文 HTTP 并记录请求 / 响应。
 //! HTTPS 走 CONNECT 隧道：能记录目标主机与隧道流量，但不做证书 MITM，因此看不到密文内容。
+//! 报文解析工具在 `http` 子模块，本文件负责状态、规则与代理循环。
 
+mod http;
+
+use http::{find_subslice, header_value, parse_request, read_headers, split_host_port};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
@@ -331,65 +335,6 @@ fn record(mut entry: Entry) {
     guard.entries.insert(0, entry);
     if guard.entries.len() > 1000 {
         guard.entries.truncate(1000);
-    }
-}
-
-fn read_headers(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
-    stream.set_read_timeout(Some(Duration::from_secs(15))).ok();
-    let mut buffer: Vec<u8> = Vec::new();
-    let mut chunk = [0u8; 4096];
-    loop {
-        let read = stream.read(&mut chunk).ok()?;
-        if read == 0 {
-            break;
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-        if let Some(index) = find_subslice(&buffer, b"\r\n\r\n") {
-            let head = String::from_utf8_lossy(&buffer[..index]).to_string();
-            let rest = buffer[index + 4..].to_vec();
-            return Some((head, rest));
-        }
-        if buffer.len() > 64 * 1024 {
-            break;
-        }
-    }
-    if buffer.is_empty() { None } else { Some((String::from_utf8_lossy(&buffer).to_string(), Vec::new())) }
-}
-
-fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
-}
-
-fn header_value(headers: &str, name: &str) -> Option<String> {
-    for line in headers.lines().skip(1) {
-        if let Some((key, value)) = line.split_once(':') {
-            if key.trim().eq_ignore_ascii_case(name) {
-                return Some(value.trim().to_string());
-            }
-        }
-    }
-    None
-}
-
-fn parse_request(head: &str) -> Option<(String, String, String, String)> {
-    let mut lines = head.lines();
-    let first = lines.next()?;
-    let mut parts = first.split_whitespace();
-    let method = parts.next()?.to_string();
-    let target = parts.next()?.to_string();
-    let version = parts.next().unwrap_or("HTTP/1.1").to_string();
-    Some((method, target, version, head.to_string()))
-}
-
-fn split_host_port(host: &str, default_port: u16) -> (String, u16) {
-    if let Ok(socket) = host.parse::<std::net::SocketAddr>() {
-        return (socket.ip().to_string(), socket.port());
-    }
-    match host.rsplit_once(':') {
-        Some((name, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
-            (name.to_string(), port.parse().unwrap_or(default_port))
-        }
-        _ => (host.to_string(), default_port),
     }
 }
 

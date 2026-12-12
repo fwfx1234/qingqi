@@ -1,0 +1,49 @@
+{
+  "id": "com.qingqi.display-optimizer",
+  "manifest": {
+    "name": "外接屏优化",
+    "description": "为外接 2K 显示器启用真正的 HiDPI",
+    "icon": "display",
+    "keywords": [
+      "显示器",
+      "hidpi",
+      "缩放",
+      "外接屏"
+    ],
+    "prefixes": [
+      "dp"
+    ],
+    "type": "jsx",
+    "form": "window",
+    "window": {
+      "width": 860,
+      "height": 560,
+      "minWidth": 720,
+      "minHeight": 424,
+      "multiple": false,
+      "idleTimeoutSecs": 300
+    },
+    "inline": {
+      "defaultHeight": 320
+    },
+    "restore": "windows"
+  },
+  "features": [
+    {
+      "id": "open",
+      "title": "外接屏优化",
+      "description": "为外接 2K 显示器启用真正的 HiDPI",
+      "keywords": [
+        "显示器",
+        "hidpi",
+        "缩放",
+        "外接屏"
+      ],
+      "cmds": [
+        "显示",
+        "hidpi"
+      ],
+      "recommendMatchers": []
+    }
+  ]
+}

@@ -4,7 +4,9 @@
 import { Text, View } from "nsh";
 import { Icon, type IconName } from "../ui/Icon";
 import { definitionOf } from "../core/registry";
-import { detachInline, closeInline, InlinePluginView, type InlineSession } from "../core/runtime";
+import { detachInline, closeInline } from "../core/runtime";
+import type { InlineSession } from "../core/runtime";
+import { InlinePluginView } from "./InlinePluginView";
 
 export function InlineCanvas(props: { session: InlineSession }) {
   const def = definitionOf(props.session.pluginId);
