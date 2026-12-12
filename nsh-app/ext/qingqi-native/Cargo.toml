@@ -8,12 +8,17 @@ publish = false
 
 [dependencies]
 qingqi-core = { path = "../qingqi-core" }
-nsh-core = "0.8.1"
-nsh-base = "0.8.1"
+nsh-core = "=0.9.0"
+nsh-base = "=0.9.0"
+nsh-engine = { version = "=0.9.0", features = ["js"] }
+sha2 = "0.10"
+semver = "1"
+tokio = { version = "1", features = ["rt", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.9.0", default-features = false, features = ["js"] }
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",

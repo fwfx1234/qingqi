@@ -7,6 +7,7 @@ import { scheduleInlineIdle } from "./idle";
 import { detachInline, attachToInline } from "./windows";
 import {
   inlineSession,
+  windows,
   inlineHeights,
   inlineListeners,
   inlineCallbacks,
@@ -98,7 +99,8 @@ export function contextFor(
   return {
     qingqi: hostApiFor(pluginId),
     id: pluginId,
-    input: inlineSession()?.input ?? "",
+    get featureId() { return inline ? inlineSession()?.featureId : windows.get(windowId ?? "")?.featureId; },
+    get input() { return inline ? inlineSession()?.input ?? "" : ""; },
     inline: inline
       ? {
           height: () => inlineHeightOf(pluginId),

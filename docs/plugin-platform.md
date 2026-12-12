@@ -1,7 +1,7 @@
 # QingQi插件平台规划（启动器内联画布 + 宿主 API 能力 + 动态插件）
 
 > 状态：草案 v4 · 2026-12-07
-> 范围：`nsh-app`（UI 层，nsh 0.8.1）与 `nsh-app/ext/qingqi-native`（原生能力层）；旧的 Rust 桌面实现已删除
+> 范围：`nsh-app`（UI 层，nsh 0.9.0）与 `nsh-app/ext/qingqi-native`（原生能力层）；旧的 Rust 桌面实现已删除
 > 配套：[plugin-api.md](plugin-api.md)（原子接口契约）、[plugin-guide.md](plugin-guide.md)（插件开发教程与运行原理）
 
 ---
@@ -20,32 +20,19 @@
 | SQLite 剪贴板 / 插件 KV / frecency | ✅ | `src/core/clipboard.ts`、`db.ts`、`store.ts`、`catalog.ts` |
 | 15 秒未确认自动回滚 | ✅ | `ext/qingqi-native/src/display.rs`（CoreGraphics FFI）+ `src/core/engines.ts` |
 | helper 独立进程 | ⚠️ | 当前为**进程内引擎**（`src/core/engines.ts`），接口按 helper 契约冻结；未拆成独立二进制 |
-| `.nshpkg` 整包签名 | ✅ | `nsh keygen` / `nsh certify` / `nsh publish` / `nsh verify` 实测可用；NSHP 格式，用于**整个 app 的自更新**（updater.packages），一个 app 只有一个 running package |
-| `.nshpkg` 作为「插件包」运行期加载 | ❌ | 不适用。nsh 0.8.1 的 `.nshpkg` 是整包签名格式，不是插件分发格式；TSX 宿主无 `loadPackage` 入口。不能用它做「每个插件一个包、运行期注入」 |
-| 放入目录即生效、不重编译宿主 | ✅ | `src/core/loader.ts` + `src/builtin/plugin-workbench.tsx`：把 `plugin.json` 放进 `<dataDir>/qingqi/plugins/<id>/`，在工作台点「重新加载」即注册进目录，**无需重编译** |
+| `.nshpkg` 整包签名 | ✅ | `nsh keygen` / `nsh certify` / `nsh publish` / `nsh verify` 实测可用；NSHP 格式，既用于 app 自更新，也用于插件包（每个包一个 app 身份），宿主用 `nsh_engine::package` 校验/加载 |
+| `.nshpkg` 作为插件包运行期加载 | 已接入首个入口 | NSH 0.9.0，macOS 独立 `AppView`，11 个原生插件包，签名验证开关默认关闭，详见 `distribution.md` |
+| 放入目录即生效、不重编译宿主 | ✅ | `src/core/packages.tsx` + `src/builtin/plugin-workbench.tsx`，安装 `.nshpkg` 后注册到目录 |
 | Windows 平台等价 | ⚠️ | 未适配；macOS 走真实系统 API，其它平台如实降级报错 |
 
-### 关于运行期加载的实测结论（重要）
+### NSH 0.9.0 原生包更新（2026-12-12）
 
-对 nsh 0.8.1 做了逐项实测，结论如下 —— 这决定了插件包格式不能照搬原文的 `.nshpkg`：
+`.nshpkg` 支持独立工具与 mini app 分发。当前通过 Rust 注册原生组件，为每个包创建独立
+`AppView` 和 JS 引擎，由 `host.call` 调用宿主 API。macOS 的 11 个外置插件包已接入，安装和运行时使用
+`verifyPluginSignatures` 偏好决定是否验证可信签名，默认关闭。具体命令、信任根配置及待实现项见
+[打包与分发](distribution.md)。
 
-1. **`.nshpkg` 是整包签名，不是插件包**。`nsh publish` 产出 NSHP 格式（`NSHP` magic + 签名清单 + bundle 字节码），
-   `nsh verify` 校验，`updater.packages` 一次只运行一个包，用于 app 自更新。没有「一 app 多插件包」的概念。
-2. **TSX 宿主禁止字符串代码执行**。正式构建里 `eval` / `new Function` 被禁用
-   （`the Function constructor is disabled: nsh runs no code from strings`），所以运行期插件**不能携带 JS 源码**。
-3. **字面量 `import()` 可用**，`nsh build --split` 会拆出独立 chunk 并按需加载（`import("./X")` 实测在点击时才执行）。
-   但导入路径必须构建期已知，做不到「扫描目录里的任意新文件并 import」。
-
-因此本仓库采用**双加载器**：
-
-- **BuildTimeLoader**（`src/core/registry.ts`）：JSX 插件（需要 `nsh:rt`）随宿主构建，`--split` 下按需加载 chunk。
-- **RuntimeLoader**（`src/core/loader.ts`）：template 插件用**纯 JSON DSL**（`plugin.json`）描述行为，`enter.op` 支持
-  `text / template / timestamp / json / upper / lower / trim`，宿主用写死的解释器执行 —— 数据/代码分离，
-  符合 nsh 安全模型。放入目录即生效，工作台提供**加载 / 测试 / 打包 / 安装**四件套。
-
-插件工作台入口：启动器搜「插件工作台」。它真实可跑：安装一个 `plugin.json` → 立即出现在命令目录 → 可被搜索与执行。
-宿主 API 契约（`definePlugin` / `qingqi.*`）对上述两种插件完全一致，未来若换成 Rust root host 加载真正的
-`.nshpkg`，template 插件的 JSON 包可直接平移，JSX 插件只需改加载器。
+开发期可随宿主编译 JSX，发布插件统一使用 `.nshpkg`，模板插件在包内渲染。
 
 ---
 
@@ -55,7 +42,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 
 - 核心交互范式对齐 uTools：**插件默认内嵌在启动器画布**，用户输入 → 匹配功能入口（feature）→ 内联展示，想独立才「分离」成窗口。
 - 安装包内置基座 + 剪贴板核心 + 轻量宿主 API 能力；**重引擎**（SSH 终端、HTTP 抓包、下载引擎、显示控制）以 **helper 进程**形式随包预装，但**不常驻内存**，插件首次使用时才按需唤起。
-- 其余插件全部以 **`.nshpkg`** 打包、运行期加载，通过宿主 API 接口或 helper 通道开发。**插件不验签、接口不校验权限**，用户对所用插件负全责（见 §6）。
+- 其余插件全部以 **`.nshpkg`** 打包、运行期加载，通过宿主 API 接口或 helper 通道开发。签名验证可选（默认关闭，见 [打包与分发](distribution.md)），宿主 API 走通道白名单；用户对所用插件负全责（见 §6）。
 - **插件按「界面形态」分三种**：① `inline`（内联画布，**默认与一等公民**）；② `window`（独立窗口，「分离」后）；③ `background`（无 UI 后台）。另有正交的 `template` 模板插件（低门槛，只填数据不写 UI）。
 - 目标是「内置 + 动态插件覆盖全部现有功能，macOS + Windows 双平台」，接口预留系统能力与 AI 能力的扩展位。
 
@@ -73,7 +60,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 | G4 | 能力可组合 | 截图 → 二维码 → 剪贴板 → 下载，全部由原子接口串起来 |
 | G5 | 现有插件能力 100% 覆盖 | 每个插件功能点都有对应接口（见 §8 对照表） |
 | G6 | 双平台一致 | macOS / Windows 语义一致，平台差异由基座内部消化 |
-| G7 | 插件免校验、用户负责 | 接口不做权限校验、包不验签；插件管理器展示来源/版本供用户判断 |
+| G7 | 插件来源由用户负责 | 签名验证可选、宿主 API 有通道白名单；插件管理器展示来源/版本供用户判断 |
 | G8 | 重引擎不常驻 | 宿主启动时 helper 不加载；首次使用才 spawn，空闲回收 |
 | G9 | 内联画布为中心 | 插件默认内嵌启动器画布，输入→匹配→内联展示，可「分离」成窗口 |
 | G10 | 低门槛模板插件 | 非前端开发者用 `template` 形态（只填数据+回调）也能出插件 |
@@ -81,7 +68,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 ### 非目标（明确不做）
 
 - 不做**功能重做**——以现有插件功能面为准，不新增业务。
-- 不做**权限校验与签名验证**——插件接口不做权限拦截、`.nshpkg` 不验签，用户对所用插件负全责（见 §6）。
+- 不做**细粒度权限弹窗**——宿主只做通道白名单与能力授予；`.nshpkg` 默认不验签、可选开启，用户对所用插件负全责（见 §6）。
 - 不做**进程级沙箱**（见 §6）。
 - 不做插件间的**共享依赖注入**——每个 `.nshpkg` 单文件、自包含。
 - P0–P2 不实现 **UI + helper 插件的完整形态**——仅预留接口与设计（见 §7.3），P3 落地。
@@ -94,7 +81,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 
 | 层 | 位置 | 依赖 | 职责 |
 |---|---|---|---|
-| 能力内核 | `ext/qingqi-core` | **零** `nsh-*` / 零 UI 依赖；纯 Rust + `serde` | 12 个能力模块（`apps/capture/curl/db/display/host/http/image/json/net/plugins/qr`）、通用 `Outcome` DTO、`ProgressSink` 回调抽象、下载 / 抓包 / 索引状态机。可单独 `cargo test`，可被任何宿主层复用 |
+| 能力内核 | `ext/qingqi-core` | **零** `nsh-*` / 零 UI 依赖；纯 Rust + `serde` | 12 个能力模块（`apps/capture/curl/db/display/host/http/image/json/net/qr/transfer`）、通用 `Outcome` DTO、`ProgressSink` 回调抽象、下载 / 抓包 / 索引状态机。可单独 `cargo test`，可被任何宿主层复用 |
 | 绑定层 | `ext/qingqi-native` | `nsh-core` / `nsh-base` + `qingqi-core`（path） | **唯一**依赖 nsh 的 crate。只保留 `#[module]` 壳、`JsObject` DTO、`Outcome → XxxOutcome` 转换、`Callback → ProgressSink` 适配；不含任何业务策略 |
 | SDK 契约 | `nsh-app/src/sdk` | 绑定层生成的类型 | `types.ts` 全量中文 JSDoc 契约、`host-api.ts` 的 snake_case→camelCase + `HostError` 包装 |
 | UI 层 | `src/host`、`plugins/*/view.tsx` | 仅 `ctx.qingqi.*` | 只渲染信号，不含策略；换 UI 层时整层替换 |
@@ -160,11 +147,11 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 
 | # | 结论 | 依据 | 影响 |
 |---|---|---|---|
-| F1 | nsh 0.8.1 支持 JS 动态导入，但 bundler 只重写**字面量** `import()` | `nsh-js/src/chunks.rs` 的 `__nsh_import` | 运行期加载需 `globalThis.__nsh_import("id", deps)`，见 §5.3 |
-| F2 | **宿主 Rust 可以加载 `.nshpkg`** | `nsh_engine::load_package` / `verify_package` 返回 `LoadedPackage { bundle, assets, app }` | 「打包后下发插件」这条路是通的；签名验证为可选，本设计不验签 |
+| F1 | 运行期插件不走 JS 动态导入 | nsh 打包器只重写字面量 `import()`，但宿主可直接加载完整 `.nshpkg` | 插件以整包 + 独立 `AppView` 加载，见 §5.3 |
+| F2 | **宿主可加载并运行 `.nshpkg`** | `nsh_engine::package` 的 `App` / `Bundle` / `TrustStore`；`package_plugins.rs` 已落地 | 「打包后下发插件」已实现；签名验证可选，默认关闭 |
 | F3 | 包内**不能带 Rust**，只有 source/bytecode/sourceMap/asset | `nsh-package` 包格式 | 系统能力必须预编译进宿主（宿主 API 能力）或独立 helper 进程——这就是做「宿主 API + helper」分层的原因 |
 | F4 | `Storage` 上限 5 MB | nsh storage 实现 | 剪贴板历史必须用 SQLite + 图片落盘（P0 必做） |
-| F5 | 包可声明 `capabilities`，运行期 `Access` 判定 | `Header.capabilities` → `policy.declared` | 本设计**不启用** capabilities 权限闸门（用户负责，见 §6） |
+| F5 | 包声明 `capabilities`，运行期按 `policy.granted` 限制 | `Header.capabilities` → `policy.declared`；`package_view.rs` 只授予 `qingqi.call` 等受控能力 | 插件不能直接使用未授予的宿主能力（见 §6） |
 | F6 | helper 进程是**独立二进制**，不走 `.nshpkg` | 包格式限制（F3） | helper 随宿主导入 `helpers/` 目录，插件只通过 RPC 调用 |
 
 ---
@@ -182,7 +169,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 | **内联画布** | 启动器预留的内嵌渲染区，承载 `inline` 插件与 `template` 插件的展示（uTools BrowserView 的对应物） |
 | **输入源识别** | 自动识别输入/剪贴板类型（json/base64/时间戳/文件/图片/窗口），驱动上下文打分与 feature 路由 |
 | 插件管理器 | 发现、启用/禁用、版本、来源展示、卸载 |
-| 设置中心 | 主题、快捷键、开机自启、插件管理、窗口保留时长等全局设置 |
+| 设置中心 | 主题、快捷键、开机自启、窗口保留时长等全局设置 |
 | 托盘 | 单例系统资源，插件只能 `contribute`（见 §7） |
 | 事件总线 | 跨插件的 `AppEvent` 发布/订阅 |
 | **helper 调度器** | 按需 spawn / 回收 helper 进程，管理 RPC 通道（见 §7.2） |
@@ -192,7 +179,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 | 插件 | 归属理由 |
 |---|---|
 | **剪贴板核心** | 高频、需后台常驻监听、是启动器上下文打分的数据源；但**历史存储**走宿主 API 能力的 `clipboard.history` |
-| **设置** | 基座自身 UI，管理全局配置与插件管理 |
+| **设置** | 基座自身 UI，管理全局配置；插件管理由插件工作台承担 |
 | **关于** | 基座自身 UI |
 | **托盘** | 单例系统资源，多插件注册会互相覆盖，归基座 |
 
@@ -206,86 +193,71 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 
 ### 5.1 插件包 = `.nshpkg`
 
-- 每个插件一个 `.nshpkg`，内含编译后的 chunk（默认导出 `definePlugin(...)`）+ manifest + 资源。
-- **不验签**：宿主直接加载包内容，不校验签名、证书、来源。用户对所用插件负全责（见 §6）。
-
-**构建与加载**：
-
-```bash
-nsh build          # 产出 com.qingqi.quick-launch.nshpkg
-```
-
-**宿主加载**（不验签，直接解包加载）：
-
-```rust
-let loaded = nsh_engine::load_package(&bytes, assets_root)?;
-// loaded.bundle -> 交给运行时；loaded.assets -> asset:/ 根目录
-// loaded.app -> id / name / version / build
-```
+- 每个插件一个 `.nshpkg`（NSHP 签名包），内含源码 / 字节码 / source map / manifest 资源与能力声明。
+- 构建：`npm run plugins`（`scripts/build-nshpkg.mjs` 调 `nsh publish` + `nsh verify`）。
+- 宿主加载：`PackagePlugins.prepare` 校验结构、哈希、manifest 与最低运行时版本，生成一次性凭据；
+  `PluginPackage` 把凭据交给原生组件，在独立 `AppView` / QuickJS 引擎中执行包内 `mountPackagePlugin`。
+- 签名验证默认关闭；开启后使用 `TrustStore` 校验签名、证书与已接受的 build 记录，详见
+  [打包与分发](distribution.md)。
 
 ### 5.2 目录布局
 
-```
-plugins/
-└── com.qingqi.quick-launch.nshpkg   # 单文件包（或解包目录）
+```text
+<dataDir>/qingqi/plugins/
+├── packages/<id>/current.json          # 当前版本记录（id / version / sha256 / package）
+├── packages/<id>/<sha256>/plugin.nshpkg
+├── assets/<id>/<sha256>/...            # 解出的资源，asset:/ 根目录
+└── trust/...                           # 开启验签时的 TrustStore
 
-helpers/                              # 官方预装 helper（随宿主安装包）
-├── qingqi-remote-helper              # SSH / SFTP / FTP 引擎
-├── qingqi-proxy-helper               # 抓包代理 / CA 引擎
-├── qingqi-download-helper            # 下载引擎
-└── qingqi-display-helper             # 显示控制引擎
+helpers/                                # 官方预装 helper（随宿主安装包）
+├── qingqi-remote-helper                # SSH / SFTP / FTP 引擎
+├── qingqi-proxy-helper                 # 抓包代理 / CA 引擎
+├── qingqi-download-helper              # 下载引擎
+└── qingqi-display-helper               # 显示控制引擎
 ```
 
 | 场景 | 路径 |
 |---|---|
-| 用户安装插件（macOS） | `~/Library/Application Support/qingqi/plugins/` |
-| 用户安装插件（Windows） | `%APPDATA%\qingqi\plugins\` |
-| 内置（随包，仅剪贴板核心） | `Contents/Resources/plugins/`（只读） |
+| 用户安装插件（macOS / Linux） | `<dataDir>/qingqi/plugins/` |
+| 用户安装插件（Windows） | `%APPDATA%\...\qingqi\plugins\` |
+| 内置（随包） | 宿主 bundle，不占插件目录 |
 | helper（随包预装） | `Contents/Resources/helpers/`（macOS）/ `%ProgramFiles%\qingqi\helpers\`（Windows） |
-| 开发 | `QINGQI_PLUGIN_DIR` / `QINGQI_HELPER_DIR` 覆盖 |
+| 开发 | `process.dataDir` / `QINGQI_PLUGIN_DIR` 覆盖 |
 
-### 5.3 加载器（BuildTime → Runtime 演进）
+### 5.3 加载器
 
-```ts
-interface PluginLoader {
-  load(id: string): Promise<PluginDefinition>;
-  unload(id: string): void;
-}
-```
-
-| 实现 | 机制 | 阶段 |
-|---|---|---|
-| `BuildTimeLoader` | 构建期 `import()` 字面量，插件与宿主同一次构建 | P0（先落地，验证整条链路） |
-| `RuntimeLoader` | 运行期 `globalThis.__nsh_import("<id>", [])`，chunk 指向插件包 | P1（spike 验证后启用） |
-
-**RuntimeLoader spike 清单（1–2 天，验证 F1/F2）**：
-
-- [ ] 独立构建的 chunk 能否只依赖宿主 API（`qingqi`）而不带自身 bundle。
-- [ ] `__nsh_import` 以运行时字符串调用是否可行。
-- [ ] 多插件 chunk 的模块名是否冲突（必要时每包**单文件** chunk，禁用共享 split）。
-- [ ] 卸载后模块表是否释放。
-
-任一项失败 → 保持 `BuildTimeLoader`，运行期安装推迟到上游支持，不影响接口契约本身。
+- **内置插件**：`src/core/registry.ts` 构建期字面量 import，随宿主编译。
+- **外置插件**：`src/core/packages.tsx` 读取 `<dataDir>/qingqi/plugins/packages/*/current.json`，
+  生成 `PluginDefinition`；`PluginPackage` 通过原生组件 `qingqi.package` 创建独立 `AppView` 与
+  QuickJS 引擎，包内 `mountPackagePlugin` 渲染 JSX 或模板。
+- 安装 / 卸载 / 更新只 bump `packageVersion` 信号，目录由 `allDefinitions()` 重算，不重编译宿主。
+- 加载层、超时、签名开关与实测耗时见 [打包与分发](distribution.md)。
 
 ---
 
 ## 6. 安全立场（用户负责）
 
-QingQi插件平台**不做权限校验，也不做签名验证**：
+QingQi 插件平台的信任模型是「用户负责 + 工程隔离」，不是进程级沙箱：
 
-- 插件 JS 与宿主**同一上下文**，可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎），宿主**不拦截、不弹授权框、不返回 `E_DENIED`**。
-- `.nshpkg` 插件包**不验签**——不校验签名、证书、来源，直接解包加载。
-- **责任在使用插件的用户**：安装/启用某个插件，即表示用户信任该插件来源并接受其行为。
+- 插件在**独立 `AppView` / QuickJS 引擎**中运行，不直接共享宿主 JS 上下文；`qingqi.*` 经 `qingqi.call`
+  通道转发，宿主按 API 路径白名单与包声明的能力授予。
+- `.nshpkg` **默认不验签**，只校验包结构、资源路径、哈希与最低运行时版本；可在工作台开启签名验证
+  （`TrustStore` 校验签名、证书与 build 记录）。
+- 插件仍可调用文件、进程、网络、剪贴板等能力，宿主不做细粒度授权弹窗。**责任在使用插件的用户**：
+  安装 / 启用某个插件，即表示用户信任该插件来源并接受其行为。
 
 宿主仅提供**工程层面的隔离**（不是安全边界）：
 
 | 隔离 | 说明 |
 |---|---|
+| 运行隔离 | 每个插件包独立 `AppView` / JS 引擎，崩溃不直接拖垮宿主 |
+| 通道白名单 | 插件只能经受控的 `qingqi.call` 路径访问宿主能力，非法路径被拒 |
 | 数据隔离 | `store`/`db`/`secrets` 按插件 id 隔离，插件间互不可见 |
 | 命名隔离 | `db` 表名自动加 `plugin_<id>_` 前缀，防跨插件表冲突 |
 | 单例资源 | 托盘/全局热键等单例资源归基座，插件只能 `contribute`，避免互相覆盖 |
 
-> **明确不做**：进程级沙箱、权限声明与校验、代码签名与公证、第三方/官方插件区分。若将来要构建更严格的信任体系，属于独立演进方向，不在当前设计内。
+> **明确不做**：进程级沙箱、细粒度权限弹窗、第三方/官方插件区分。若将来要构建更严格的信任体系，
+> 属于独立演进方向，不在当前设计内。
 
 ---
 
@@ -486,15 +458,22 @@ export default definePlugin({
 | `false`（默认） | 单例：重复 `open` 聚焦已有窗口 | 大多数工具 |
 | `true` | 多开：每次 `open` 新建窗口 | 多会话工具（如 SSH 多连接） |
 
-**浮层级别**（`manifest.window.level`）：
+**浮层级别**（`manifest.window.level`，只控制窗口高度）：
 
 | `level` | 行为 | 适用 |
 |---|---|---|
-| `normal`（默认） | 普通窗口层级，不浮在全屏 App 之上 | 绝大多数窗口插件 |
+| `normal`（默认） | 普通窗口层级 | 绝大多数窗口插件 |
 | `floating` | 浮在普通窗口之上 | 需常驻可见的小工具 |
-| `aboveDock` | 最高层级，覆盖全屏 App | 仅启动器、剪贴板这类全局入口 |
+| `aboveDock` | 浮在 Dock / 菜单栏之上 | 仅启动器、剪贴板这类全局入口 |
 
-只有显式声明 `level` 的插件才会浮在其他 App（含全屏）之上；未声明的一律 `normal`，与系统普通窗口一致。
+**跨 App 全屏**（`manifest.window.overFullscreen`，与 `level` 正交）：
+
+| `overFullscreen` | 行为 | 适用 |
+|---|---|---|
+| `false`（默认） | 窗口只留在当前桌面 Space；nsh 会补 `FullScreenPrimary`，明确退出其他 App 的全屏 Space | 绝大多数窗口插件 |
+| `true` | 窗口使用 `workspaces="all"`，并由宿主补 `CanJoinAllApplications`，可显示在其他 App 的全屏软件之上 | 仅启动器、剪贴板这类随时要唤起的全局入口 |
+
+`level` 与 `overFullscreen` 是两件事：`level` 高只代表窗口层级高，**不代表**会覆盖别人的全屏软件；只有显式声明 `overFullscreen: true` 才会进入其他 App 的全屏 Space。开启 `overFullscreen` 但未声明 `level` 时，宿主按 `floating` 处理。默认不覆盖全屏，只有剪贴板插件声明了 `overFullscreen: true`。
 
 #### 7.4.4 内联形态生命周期（`inline`，一等公民）
 
@@ -526,7 +505,7 @@ export default definePlugin({
 
 **卸载的语义**（区别于「删除插件」）：
 
-- 卸载 = 释放这次会话的视图实例、WebView、宿主 API 缓存、持久界面状态、定时器与标题状态；插件的安装文件与目录项保留，下次搜索即重新加载。
+- 卸载 = 释放这次会话的视图实例、独立引擎、宿主 API 缓存、持久界面状态、定时器与标题状态；插件的安装文件与目录项保留，下次搜索即重新加载。
 - `deactivate` 只回调插件的清理钩子；这里两者都会执行，不再只调 `deactivate` 就把状态留在内存里。
 - nsh 的 JS 模块本身不能按 id 从运行时里 GC，所以「卸载」指会话实例卸载；编译进 bundle 的静态定义仍在，但不再持有任何会话资源。
 - 后台插件的采集服务不受窗口 / 内联卸载影响，只有宿主退出或被禁用时才 stop。
@@ -558,6 +537,8 @@ export default definePlugin({
 
 ## 9. 演进路线
 
+> 以下保留 2026-12-07 的原始计划与验收口径；实际落地状态以开头「当前实现状态」为准。
+
 ### P0 · 基座与契约（2–3 周）
 
 - [ ] 抽出 `qingqi-native` 宿主 API 骨架，先落地 P0 子集：`host` / `fs` / `store` / `db` / `app` / `clipboard` / `data` / `proc` / `net.request` / `window` / `notify` / `hotkey` / `settings` / `commands` / `helper`（通道骨架）。
@@ -565,14 +546,13 @@ export default definePlugin({
 - [ ] 启动器内核：命令注册表、排序、上下文打分、**输入源自动识别**、**内联画布**、执行。
 - [ ] `@qingqi/sdk`：`definePlugin`、`qingqi` 宿主 API、类型定义、UI 原语。
 - [ ] 插件管理器 UI。
-- [ ] `BuildTimeLoader` + JSON 插件作为第一个包（打通链路，JSON 插件作为首个 `inline` 形态样板）。
+- [x] 内置插件注册表 + 首批 nshpkg 插件包（`src/core/registry.ts` / `src/core/packages.tsx`）。
 
 **验收**：删掉 JSON 插件包后启动器不再显示该命令；放回即恢复；`nsh check && nsh test` 全绿。
 
 ### P1 · 运行期加载 + 全插件落地（2–3 周）
 
-- [ ] RuntimeLoader spike（§5.3 清单），产出结论与最小实现。
-- [ ] `.nshpkg` 安装/卸载/更新（原子替换，不验签）。
+- [x] `.nshpkg` 安装/卸载/更新（内容哈希归档 + 原子 `current.json`；签名验证可选）。
 - [ ] 落地全部 10 个动态插件：二维码、防窥屏、图片压缩、快速启动、下载、API 调试、抓包、SSH、显示优化。
 - [ ] 补齐 P1 命名空间：`media` / `download` / `proxy` / `capture` / `remote` / `display` / `secrets` / `i18n` / `events`。
 - [ ] **helper 通道落地**：`remote` / `download` / `proxy` / `capture` / `display` 五个命名空间实现为 helper 进程（先进程内、后跨进程，接口签名不变）。
@@ -603,9 +583,9 @@ export default definePlugin({
 
 | 风险 | 影响 | 对策 |
 |---|---|---|
-| 运行期 chunk 加载不可用（F1/F2 验证失败） | 无法「装完即用」 | 保留 `BuildTimeLoader`；插件目录作为构建输入；向上游提 chunk loader 需求 |
-| 多插件 chunk 模块名冲突 | 串包、白屏 | 每包**单文件** chunk；禁止包间共享 split |
-| QuickJS 单上下文，插件互相影响 | 一个插件卡死启动器 | 重活一律走 helper/异步线程池；`activate` 超时；插件内禁止同步长循环 |
+| 插件首屏 `render` 耗时（当前 30–55 ms） | 打开有可感知延迟 | 插件首帧先出骨架、重数据异步；包加载与引擎装载已降到个位数毫秒，见 [打包与分发](distribution.md) |
+| 插件包体积过大（sourceMap / 资源） | 安装与首次 `prepare` 变慢 | 构建期只带必要资源；内容哈希归档去重；当前 73–291 KB 实测 `prepare` ≤5 ms |
+| 单个插件卡死其引擎 | 该插件窗口无响应 | 每个包独立 `AppView` / QuickJS 引擎；30 秒首帧超时；重活走宿主异步线程池 |
 | helper 进程泄漏（僵尸进程） | 资源占用 | 引用计数 + 空闲超时回收；宿主退出强杀；崩溃自动重启策略 |
 | helper RPC 通道异常（helper 崩溃/断连） | 功能不可用 | 宿主检测断连 → 标记会话失效 → 插件可重试 `spawn`；错误码 `E_ENGINE_GONE` |
 | Storage 5 MB | 历史丢失 | P0 即迁 SQLite（已列入） |
@@ -614,7 +594,7 @@ export default definePlugin({
 | 恢复失败（SSH 需密码、资源已失效） | 启动卡顿、半恢复状态 | 降级恢复：窗口先恢复、会话标记「待重连」；超时熔断 |
 | 接口过早固化 | 后期难改 | 只增不改 + `apiVersion` 主版本；宿主 API 命名空间化，加能力 = 加命名空间 |
 | 包化后 UI 漂移 | 与设计稿不一致 | SDK 提供 `Chrome/Form/List` 等原语，插件不自绘外壳 |
-| 插件来源不可信却可自由调用系统能力 | 潜在恶意行为 | 不设门槛，责任归用户：管理器展示来源/版本，用户在安装前自行判断（§6） |
+| 插件来源不可信却可自由调用系统能力 | 潜在恶意行为 | 签名验证可选 + 通道白名单；管理器展示来源/版本，用户在安装前自行判断（§6） |
 | 托盘/热键被多插件抢占 | 冲突 | 单例资源归基座，插件只能 `contribute` |
 | Windows 平台差异（路径/注册表/证书） | 功能不等价 | 平台差异收敛在宿主 API 能力层与 helper，插件无感 |
 
@@ -622,7 +602,7 @@ export default definePlugin({
 
 ## 11. 待定决策
 
-1. **分发渠道**：自建 registry、GitHub Releases，还是先只做「本地导入 `.nshpkg`」？建议先本地导入，P3 再上渠道。
+1. **分发渠道**：GitHub Releases + `plugins.json` 索引已落地；是否再自建 registry 待定。
 2. **inline「分离」机制细节**：内联画布转独立窗口时，画布状态（输入/滚动/选中）的迁移范围、`setExpandHeight` 动态调整高度 API 的具体字段，待 P2 细化；已确定「inline 为默认、window 为分离后形态」。
 3. **UI 原语开放程度**：只开 `Chrome/Form/List` 最小集，还是全量 `src/ui/*`？建议最小集。
 4. **AI 能力接入方式**：直接走云服务（免密钥 LLM），还是抽象 `ai` 宿主 API 由用户配 provider？建议后者，接口先行、实现后置。

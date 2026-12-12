@@ -1,6 +1,6 @@
 # QingQi插件原子接口文档
 
-> 契约版本：`apiVersion = "1.0"`（插件 manifest 声明的主版本）· 宿主 nsh：`0.8.1`
+> 契约版本：`apiVersion = "1.0"`（插件 manifest 声明的主版本）· 宿主 nsh：`0.9.0`
 > 文档修订：1.4（见 §29 变更记录）
 > 配套：[plugin-platform.md](plugin-platform.md)（架构与落地计划）、[plugin-guide.md](plugin-guide.md)（插件开发教程与运行原理）
 > 本文是插件作者与宿主实现之间的**唯一契约**。宿主内部模块可自由重构，此文档中的名字与语义不得随意变更。
@@ -381,14 +381,14 @@ interface DbCollection<T> {
 
 ## 6. 安全立场（用户负责）
 
-QingQi插件接口**不做权限校验，也不做签名验证**。插件可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎等），宿主不拦截、不弹授权框。
+QingQi 插件接口**不做细粒度授权弹窗**；包签名验证默认关闭，可在工作台开启。插件可以调用 `qingqi.*` 暴露的能力（文件、进程、网络、剪贴板、系统设置、helper 引擎等），能力经 `qingqi.call` 通道转发。
 
 **责任在使用插件的用户**：安装/启用某个插件，即表示用户信任该插件来源并接受其行为。宿主仅提供：
 
 - 插件管理器里展示插件的**来源、作者、版本**等元数据（若有），供用户自行判断；
 - 数据层面的**隔离**（`store`/`db`/`secrets` 按插件 id 隔离），这是工程组织手段，不是安全边界。
 
-> 因此本设计**不区分官方/第三方插件**，也**不引入进程级沙箱**。若将来要构建更严格的信任体系（签名、权限、隔离），属于独立演进方向，不在当前接口契约内。
+> 因此本设计**不区分官方/第三方插件**，也**不引入进程级沙箱**。若将来要构建更严格的信任体系（细粒度权限、进程隔离），属于独立演进方向，不在当前接口契约内。
 
 ---
 
@@ -1356,7 +1356,8 @@ export default definePlugin({
       width: 1120, height: 720,
       minWidth: 980, minHeight: 640,
       multiple: false,        // false=单例（重复 open 聚焦）| true=多开
-      level: "normal",        // 浮层级别：normal（默认，不覆盖全屏 App）| floating | aboveDock（覆盖全屏，仅全局入口）
+      level: "normal",        // 浮层级别，只管窗口高度：normal（默认）| floating | aboveDock
+      overFullscreen: false,  // 是否显示在其他 App 的全屏软件之上；默认 false，仅启动器/剪贴板这类全局入口开启
       idleTimeoutSecs: 300,   // 窗口全部关闭后空闲回收时间；0=立即，-1=不回收（见平台文档 §7.4.5）
     },
     inline: {
@@ -1413,7 +1414,7 @@ interface PluginContext {
 | `form` | — | `"inline"`（默认）\| `"window"` \| `"background"` |
 | `background` | — | `true` 时宿主启动时拉起常驻服务（调用 `startBackground`），与窗口生命周期无关；`form:"background"` 隐式视为 `true` |
 | `inline` | — | 内联画布默认高度等（`defaultHeight`） |
-| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别）、`idleTimeoutSecs`（空闲回收） |
+| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别）、`overFullscreen`（是否覆盖其他 App 全屏，默认 `false`）、`idleTimeoutSecs`（空闲回收） |
 | `restore` | — | `"windows"`（默认）\| `"full"` \| `"none"`：session 快照恢复级别 |
 | `helper` | — | `type: "ui-helper"` 时，声明自带 helper（P3） |
 | `template` | — | `type: "template"` 时，声明模式与回调（见 28.3） |

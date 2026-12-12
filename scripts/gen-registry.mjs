@@ -3,9 +3,9 @@
 //
 // 宿主只有两种插件来源：
 //   1. 随宿主编译（本文件列出，dev 默认全部插件）；
-//   2. 运行期安装的 web 插件包（`<dataDir>/qingqi/plugins/<id>/`，见 docs/distribution.md）。
+//   2. 运行期安装的原生 `.nshpkg` 插件包（`<dataDir>/qingqi/plugins/packages/<id>/`，见 docs/distribution.md）。
 //
-// 默认就是发布态：宿主包只带 `src/builtin/` 的内置插件，官方插件一律走 `.nshplug`。
+// 默认就是发布态：宿主包只带 `src/builtin/` 的内置插件，官方插件一律走 `.nshpkg`。
 // 开发 / 端到端测试要调试官方插件时，显式执行 `--dev` 把它们临时编进宿主。
 //
 // 用法：
@@ -26,7 +26,7 @@ const OUT = join(ROOT, "nsh-app", "src", "core", "registry.generated.ts");
 const HEADER = [
   "// 生成文件：随宿主编译的插件清单。由 scripts/gen-registry.mjs 维护，请勿手改。",
   "//",
-  "// 发布构建只内置剪贴板等 `src/builtin/` 插件，其余插件走 web 插件包（docs/distribution.md）。",
+  "// 发布构建只内置剪贴板等 `src/builtin/` 插件，其余插件走原生 `.nshpkg` 包（docs/distribution.md）。",
 ];
 
 /** 列出带 `index.tsx` 的插件目录。 */
@@ -102,7 +102,7 @@ function main() {
   writeFileSync(out, lines.join("\n"), "utf8");
   console.log(`registry: ${chosen.length} 个插件 → ${relative(ROOT, out)}`);
   if (chosen.length === 0) {
-    console.log("（发布模式：宿主不内置任何官方插件，官方插件走 .nshplug）");
+    console.log("（发布模式：宿主不内置任何官方插件，官方插件走 .nshpkg）");
   }
 }
 

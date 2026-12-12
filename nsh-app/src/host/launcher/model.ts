@@ -124,13 +124,6 @@ export function useLauncher() {
    * 走到底边才向上滚一行（对齐 uTools / Raycast 的最小滚动手感）。
    */
   const view = { start: 0, count: 7 };
-  /**
-   * 滚轮把选中行带出视口时，`syncScrollFromList` 会把选中拉回视口首行。
-   * 这是「跟随滚动」而不是键盘导航：下一次 `selected` effect 不能再滚列表，
-   * 否则松手后会再滚一次，看起来就是列表闪一下、位置变了。
-   * 存的是同步到的下标而不是布尔值：若期间选中又被别处改掉，effect 仍然正常工作。
-   */
-  let followScrollTo = -1;
 
   /** 按列表实际高度量可见行数：扣掉内容区内边距，否则会多算一行。 */
   const measureViewport = () => {
@@ -161,17 +154,13 @@ export function useLauncher() {
     listRef?.scrollToOffset({ offset: 0, animated: false });
   };
   /**
-   * 选中项越出可视区时才滚动：向下越过底边把列表顶上去一行，向上越过顶边同理。
-   * 放在 effect 里而非 move 内，鼠标点击 / 删除等非键盘改选中也能统一处理。
+   * 把第 `at` 行滚进视口——**只由方向键调用**。
+   *
+   * 不能做成 `selected` 的 effect：鼠标悬停 / 点击也会改选中，而鼠标不该改变列表的
+   * 滚动位置；滚动过程中悬停到回收行时，过期的 `view` 还会让列表突然吸过去。
+   * 方向键在视口内移动时这里什么都不做，越过上下边才把列表挪一行。
    */
-  effect(() => {
-    const at = selected();
-    if (at === followScrollTo) {
-      // 选中是滚轮同步来的，已经落在视口内；这里的职责只是「键盘越界才滚」。
-      followScrollTo = -1;
-      return;
-    }
-    followScrollTo = -1;
+  const revealRow = (at: number) => {
     if (at < view.start) {
       view.start = at;
       listRef?.scrollToIndex({ index: at, viewPosition: 0, animated: false });
@@ -179,7 +168,7 @@ export function useLauncher() {
       view.start = at - view.count + 1;
       listRef?.scrollToIndex({ index: view.start, viewPosition: 0, animated: false });
     }
-  });
+  };
   /**
    * 结果集收缩（应用索引分页替换、插件卸载）时把选中夹回最后一行。
    * 不夹的话正在选中的行会越界：高亮消失、回车空转。
@@ -242,10 +231,14 @@ export function useLauncher() {
     else if (at >= view.start + view.count) at = Math.min(last, view.start + view.count - 1);
     const next = (at + delta + n) % n;
     selected.set(next);
-    // 滚动交给上面的 effect：只有选中项越出可视区才滚，区内移动列表保持静止。
+    // 滚动只在这里发生：选中项在视口内时列表保持静止，越界才滚一行。
     // 键盘走到已加载末尾时补一页，和滚动到底的效果一致。
+    revealRow(next);
     if (delta > 0 && next >= n - 3) loadMore();
   };
+
+  /** 鼠标悬停：只改高亮，绝不滚动列表（滚动只归方向键和滚轮）。 */
+  const highlight = (at: number) => selected.set(at);
 
   const focusInput = () => focusInputRef();
 
@@ -408,8 +401,8 @@ export function useLauncher() {
 
   /**
    * 鼠标滚轮 / 触控板滚动后同步视口首行，避免方向键基于过期下标误判。
-   * 选中行被滚出视口时只把高亮拉回视口首行，**不**再触发「越界才滚」effect：
-   * 滚动已经结束，再滚一次会让列表回弹。方向键的落位在 `move` 里处理。
+   * 选中行被滚出视口时只把高亮拉回视口首行，**不**再滚列表：滚动已经结束，
+   * 再滚一次会让列表回弹；方向键的落位在 `move` 里处理。
    * 内部读列表句柄，调用方只负责在 onScrollEnd 时喊一声。
    */
   const syncScrollFromList = () => {
@@ -419,10 +412,7 @@ export function useLauncher() {
       const start = Math.min(Math.max(0, pos.index), last);
       view.start = start;
       const at = selected();
-      if ((at < start || at > start + view.count - 1) && at !== start) {
-        followScrollTo = start;
-        selected.set(start);
-      }
+      if (at < start || at > start + view.count - 1) selected.set(start);
     });
   };
 
@@ -445,6 +435,7 @@ export function useLauncher() {
     resetForShow,
     activate,
     move,
+    highlight,
     focusInput,
     runAction,
     onKey,

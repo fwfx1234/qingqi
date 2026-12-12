@@ -1,42 +1,28 @@
-// 回归测试：插件 web 页与宿主之间的加载握手。
-//
-// 打开插件时页面自己的 html/body 是纯白/纯黑底，宿主必须先盖住加载层，
-// 等页面报 ready 再显示；否则就会看到一次闪白/闪黑。
 import { expect, test } from "nsh/test";
-import { parseMessage } from "../../src/host/plugin-web/protocol";
-import { announceReady } from "../../src/sdk/web-bridge";
+import { announceReady, decodeValue, encodeValue } from "../../src/sdk/package-protocol";
 
-test("ready 是宿主认识的插件消息", () => {
-  expect(parseMessage('{"kind":"ready"}')).toEqual({ kind: "ready" });
-  expect(parseMessage('{"kind":"note","text":"ok"}')).toEqual({ kind: "note", text: "ok" });
-  expect(parseMessage('{"kind":"unknown"}')).toBeNull();
+test("原生插件等待两帧后报告 ready", () => {
+  const previous = globalThis.requestAnimationFrame;
+  const frames: ((time: number) => void)[] = [];
+  let ready = false;
+  globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
+  try {
+    announceReady(() => { ready = true; });
+    expect(ready).toBe(false);
+    frames.shift()?.(0);
+    expect(ready).toBe(false);
+    frames.shift()?.(0);
+    expect(ready).toBe(true);
+  } finally {
+    globalThis.requestAnimationFrame = previous;
+  }
 });
 
-test("announceReady 等两帧后再告诉宿主", () => {
-  type Raf = (callback: () => void) => number;
-  const scope = globalThis as unknown as Record<string, unknown>;
-  const previousRaf = scope.requestAnimationFrame;
-  const previousNsh = scope.nsh;
-  const frames: (() => void)[] = [];
-  const posts: string[] = [];
-  scope.requestAnimationFrame = ((callback: () => void) => {
-    frames.push(callback);
-    return frames.length;
-  }) as Raf;
-  scope.nsh = { postMessage: (data: string) => posts.push(data) };
-
-  try {
-    announceReady();
-    expect(posts).toHaveLength(0);
-    frames.shift()?.();
-    expect(posts).toHaveLength(0);
-    frames.shift()?.();
-    expect(posts).toHaveLength(1);
-    expect(JSON.parse(posts[0])).toEqual({ kind: "ready" });
-  } finally {
-    if (previousRaf === undefined) delete scope.requestAnimationFrame;
-    else scope.requestAnimationFrame = previousRaf;
-    if (previousNsh === undefined) delete scope.nsh;
-    else scope.nsh = previousNsh;
-  }
+test("原生传输保留回调、句柄方法和二进制数据", () => {
+  const functions = new Map<string, (...args: any[]) => any>();
+  const source = { count: 3, add(value: number) { return this.count + value; }, bytes: new Uint8Array([0, 128, 255]) };
+  const encoded = encodeValue(source, (fn) => { const id = String(functions.size); functions.set(id, fn); return id; });
+  const decoded = decodeValue(JSON.parse(JSON.stringify(encoded)), (id) => functions.get(id)!);
+  expect(decoded.add(2)).toBe(5);
+  expect(Array.from(decoded.bytes)).toEqual([0, 128, 255]);
 });

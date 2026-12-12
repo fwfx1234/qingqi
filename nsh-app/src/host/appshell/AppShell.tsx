@@ -4,7 +4,7 @@ import { View, effect, setColorScheme } from "nsh";
 import { allDefinitions } from "../../core/registry";
 import { isPluginEnabled, loadPrefs, prefs, prefsReady } from "../../core/prefs";
 import { rebuildCatalog } from "../../core/catalog";
-import { loaderVersion } from "../../core/loader";
+import { packageVersion } from "../../core/packages";
 import { syncBackgroundServices } from "../../core/runtime";
 import { Launcher } from "../Launcher";
 import { boot } from "./boot";
@@ -27,7 +27,7 @@ export function AppShell() {
   // 运行期插件变化（安装/卸载/重载）+ 启用集合变化：重建命令目录，动态插件立刻可被搜索，
   // 后台服务同步启停。目录指纹一致时 rebuildCatalog 内部直接返回，重复调用不重排结果。
   effect(() => {
-    loaderVersion();
+    packageVersion();
     if (!prefsReady()) return;
     // 读一次启用集合：禁用 / 卸载插件时也要重建目录。
     prefs().disabledPlugins;

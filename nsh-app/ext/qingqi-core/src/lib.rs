@@ -29,7 +29,7 @@ pub mod http;
 pub mod image;
 pub mod json;
 pub mod net;
-pub mod plugins;
+pub mod transfer;
 pub mod qr;
 
 /// 跨边界通用结果。

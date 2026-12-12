@@ -12,7 +12,7 @@ import type { InlineSession } from "../core/runtime/state";
 export function InlinePluginView(props: { session: InlineSession }) {
   const def = definitionOf(props.session.pluginId);
   if (!def || !isPluginEnabled(def.id)) return null;
-  if (def.manifest.type === "template") {
+  if (def.manifest.type === "template" && !def.render) {
     const handler = def.template?.[props.session.featureId] ?? Object.values(def.template ?? {})[0];
     if (!handler) return null;
     return (

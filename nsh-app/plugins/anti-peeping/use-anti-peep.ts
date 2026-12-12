@@ -1,6 +1,6 @@
 // 防窥屏的设置模型：偏好加载、密码 / 图片、遮罩启停与提示。
 //
-// 偏好走宿主设置（跟用户走），不直接读宿主的 prefs 模块——web 包里没有它。
+// 偏好走宿主设置（跟用户走），不直接读宿主的 prefs 模块——独立插件引擎通过宿主通道访问它。
 // 遮罩窗口的渲染与窗口配置在 ./PeepOverlay，这里只编排状态与副作用。
 import { effect, signal } from "nsh";
 import { Window } from "nsh/desktop";

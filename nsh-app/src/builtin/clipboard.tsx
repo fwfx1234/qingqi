@@ -65,7 +65,16 @@ export default definePlugin({
     // 采监听在宿主启动时开启，关掉窗口 / 隐藏启动器都不影响。
     background: true,
     // 全局入口：像启动器一样浮在全屏 App 之上，随时唤起。
-    window: { width: 1100, height: 720, minWidth: 820, minHeight: 540, multiple: false, level: "aboveDock", idleTimeoutSecs: 300 },
+    window: {
+      width: 1100,
+      height: 720,
+      minWidth: 820,
+      minHeight: 540,
+      multiple: false,
+      level: "aboveDock",
+      overFullscreen: true,
+      idleTimeoutSecs: 300,
+    },
     restore: "windows",
   },
   contributes: {

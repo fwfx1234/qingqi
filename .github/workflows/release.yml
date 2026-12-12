@@ -19,7 +19,7 @@ env:
   # 仓库 .cargo/config.toml 已对 runner profile 关掉 strip，这里再显式兜底。
   CARGO_PROFILE_RUNNER_STRIP: "none"
   # 宿主与插件包的版本来源：tag 同名版本
-  NSH_VERSION: "0.8.1"
+  NSH_VERSION: "0.9.0"
 
 jobs:
   version:
@@ -51,12 +51,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           nsh --version
 
-      - name: 安装 web 运行时（插件打成静态站点用）
-        run: nsh component add web
-
       - name: 构建插件包
         run: |
-          node scripts/build-plugins.mjs \
+          node scripts/build-nshpkg.mjs \
             --out dist/plugins \
             --host "${{ needs.version.outputs.version }}"
 
@@ -208,7 +205,7 @@ jobs:
       - name: 打平目录
         run: |
           mkdir -p out
-          find dist -type f \( -name "*.zip" -o -name "*.dmg" -o -name "*.tar.gz" -o -name "*.nshplug" -o -name "plugins.json" \) -exec cp {} out/ \;
+          find dist -type f \( -name "*.zip" -o -name "*.dmg" -o -name "*.tar.gz" -o -name "*.nshpkg" -o -name "plugins.json" \) -exec cp {} out/ \;
           ls -la out
 
       - uses: softprops/action-gh-release@v2
@@ -217,7 +214,7 @@ jobs:
           body: |
             ## 青柒 ${{ needs.version.outputs.version }}
 
-            宿主安装包只内置**剪贴板**等基础插件；其余插件是独立的 `.nshplug` 包，
+            宿主安装包只内置**剪贴板**等基础插件；其余插件是独立的 `.nshpkg` 包，
             可在「插件工作台 → 安装插件包」填入下载地址安装，或直接下载后选择本地文件。
 
             插件索引见本页的 `plugins.json`（含版本、大小与 sha256）。

@@ -32,12 +32,12 @@ export function useDisplay(ctx: PluginContext) {
 
   /** 读一遍真实数据；`keep` 是希望保留的屏 id（挂载时为空，别在 effect 里读信号）。
    *  只收外接屏：内置屏的分辨率归系统设置管，这个插件不碰。 */
-  const load = (keep: string) => {
-    const list = withSystemNames(qingqi.engines.display.screens()).filter((s) => !s.builtin);
+  const load = async (keep: string) => {
+    const list = withSystemNames(await qingqi.engines.display.screens()).filter((s) => !s.builtin);
     screens.set(list);
     const target = keep && list.some((s) => s.id === keep) ? keep : (list[0]?.id ?? "");
     screenId.set(target);
-    const next = target ? qingqi.engines.display.list(target) : [];
+    const next = target ? await qingqi.engines.display.list(target) : [];
     modes.set(next);
     const current = next.find((m) => m.current);
     modeId.set(current?.id ?? next[0]?.id ?? "");
@@ -88,7 +88,7 @@ export function useDisplay(ctx: PluginContext) {
   effect(() => {
     if (loaded()) return;
     loaded.set(true);
-    load("");
+    void load("").catch((error) => notice.set(`检测失败：${String(error)}`));
   });
 
   // 右上角：屏幕数量与系统版本（设计稿同款）
@@ -98,16 +98,16 @@ export function useDisplay(ctx: PluginContext) {
     return () => qingqi.window.setStatus("");
   });
 
-  const selectScreen = (id: string) => {
+  const selectScreen = async (id: string) => {
     screenId.set(id);
-    const next = qingqi.engines.display.list(id);
+    const next = await qingqi.engines.display.list(id);
     modes.set(next);
     const current = next.find((m) => m.current);
     modeId.set(current?.id ?? next[0]?.id ?? "");
     notice.set("");
   };
 
-  const apply = () => {
+  const apply = async () => {
     if (currentScreen()?.builtin) {
       notice.set("内置屏不支持在这里切换分辨率");
       return;
@@ -124,7 +124,7 @@ export function useDisplay(ctx: PluginContext) {
     busy.set(true);
     try {
       const before = currentMode()?.label ?? "原模式";
-      const result = qingqi.engines.display.apply(mode.id, REVERT_SECS);
+      const result = await qingqi.engines.display.apply(mode.id, REVERT_SECS);
       revertMode.set(before);
       notice.set(`已切换到 ${mode.label}`);
       // 用 refresh 而不是 reload：reload 会清掉刚启动的倒计时，这里只需要刷新模式表。
@@ -137,16 +137,16 @@ export function useDisplay(ctx: PluginContext) {
     }
   };
 
-  const confirm = () => {
-    qingqi.engines.display.confirm();
+  const confirm = async () => {
+    await qingqi.engines.display.confirm();
     stopCountdown();
     revertIn.set(null);
     notice.set("已保留当前模式，不再自动恢复");
     refresh();
   };
 
-  const restoreNow = () => {
-    qingqi.engines.display.restore();
+  const restoreNow = async () => {
+    await qingqi.engines.display.restore();
     stopCountdown();
     revertIn.set(null);
     notice.set("已恢复切换前的模式");

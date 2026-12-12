@@ -19,7 +19,7 @@
   types.ts        纯类型 / 常量 / 默认数据
 ```
 
-插件的 `index.tsx` / `web.tsx` / `manifest.*` / `nsh.json` 留在根目录（打包器与清单约定），
+插件的 `index.tsx` / `package.tsx` / `manifest.*` / `nsh.json` 留在根目录（打包器与清单约定），
 其余文件按角色分：模型在根、面板在 `panes/`。这样根目录一眼能看出「入口 / 状态 / 数据」，
 不会和十几个 UI 组件混在一起。
 

@@ -28,18 +28,20 @@ function typeLabel(item: Item): string {
 export function ResultRow(props: {
   item: Item;
   selected: boolean;
-  onSelect: () => void;
+  testID: string;
+  onHover: () => void;
   onActivate: () => void;
 }) {
   return (
     <View
+      testID={props.testID}
       class="h-[60px] flex-row items-stretch overflow-hidden rounded-(--radius-card)"
       classList={{
         "bg-card shadow-sm": props.selected,
         "bg-transparent": !props.selected,
       }}
       onPress={props.onActivate}
-      onMouseEnter={props.onSelect}
+      onMouseEnter={props.onHover}
     >
       <View class="flex w-[6px] shrink-0 items-center justify-center">
         <View

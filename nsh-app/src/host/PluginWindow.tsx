@@ -22,7 +22,7 @@ function renderWindowBody(
   featureId: string,
   ctx: ReturnType<typeof contextFor>
 ): JSX.Element {
-  if (def.manifest.type === "template") {
+  if (def.manifest.type === "template" && !def.render) {
     const handler = def.template?.[featureId] ?? Object.values(def.template ?? {})[0];
     return handler ? (
       <TemplateView handler={handler} action={{ code: featureId, type: "text", payload: "" }} input="" />

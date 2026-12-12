@@ -1,5 +1,6 @@
 // 插件生命周期编排：activate / openInline / closeInline / invoke 与运行时钩子安装。
 import { clearExecutionFailure, reportExecutionFailure } from "../failures";
+import { beginOpen, markOpen } from "../perf";
 import { recordUse, commandId } from "../usage";
 import { definitionOf } from "../registry";
 import { hostHooks } from "../host";
@@ -36,10 +37,11 @@ export function openInline(pluginId: string, featureId = "open", input = ""): vo
   }
   const existing = inlineSession();
   if (existing) {
-    // 切换插件时旧插件立即卸载：释放 WebView / 宿主 API / 持久状态。
+    // 切换插件时旧插件立即卸载：释放 插件引擎 / 宿主 API / 持久状态。
     void unloadPluginSession(existing.pluginId);
   }
   inlineSession.set({ pluginId, featureId, input });
+  markOpen(pluginId, "session");
   void activate(pluginId, "inline");
   scheduleInlineIdle(pluginId);
 }
@@ -48,7 +50,7 @@ export function closeInline(): void {
   const session = inlineSession();
   if (!session) return;
   inlineSession.set(null);
-  // 画布一关就回收：不必等 5 分钟，Web 插件的 WebView 与跨形态状态都在此释放。
+  // 画布一关就回收：不必等 5 分钟，原生插件引擎 与跨形态状态都在此释放。
   void unloadPluginSession(session.pluginId);
 }
 
@@ -60,7 +62,10 @@ export function invoke(pluginId: string, featureId = "open", input = "", mode?: 
   }
   const retry = () => invoke(pluginId, featureId, input, mode);
   try {
-    const form = (def.manifest.form ?? "inline") as Form;
+    // 性能埋点起点：只跟踪会真正渲染插件视图的形态（background 没有首帧，跳过）。
+    const maybeForm = (def.manifest.form ?? "inline") as Form;
+    if (maybeForm !== "background") beginOpen(pluginId, featureId);
+    const form = maybeForm;
     if (form === "background") {
       const pending = def.activate?.(contextFor(pluginId, "background"));
       if (pending && typeof (pending as Promise<void>).catch === "function") {

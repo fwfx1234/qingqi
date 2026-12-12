@@ -195,7 +195,7 @@ function scorePlain(command: LauncherCommand, query: string): number {
   if (title.startsWith(query)) return 105;
   if (title.includes(query)) return 90;
 
-  // 插件清单来自外部包（template / web），keyword 可能是 null 或数字：只认字符串。
+  // 插件清单来自外部包（template / nshpkg），keyword 可能是 null 或数字：只认字符串。
   for (const keyword of command.keywords) {
     if (typeof keyword !== "string") continue;
     const value = keyword.toLowerCase();

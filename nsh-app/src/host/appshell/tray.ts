@@ -138,7 +138,7 @@ export function installTrayEffects(): void {
           },
           { type: "separator" },
           ...contributed.map((item) => ({ label: item.label, onSelect: item.onSelect })),
-          { label: "插件管理", onSelect: () => openPluginWindow("com.qingqi.settings") },
+          { label: "插件管理", onSelect: () => openPluginWindow("com.qingqi.workbench") },
           { label: "关于QingQi", onSelect: () => openPluginWindow("com.qingqi.about") },
           { type: "separator" },
           { label: "退出QingQi", role: "quit" },

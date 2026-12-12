@@ -45,6 +45,8 @@ export interface Prefs {
   antiPeepPassword: string;
   /** 防窥遮罩的自定义图片绝对路径；空串表示用深色遮罩（设计稿 15）。 */
   antiPeepImage: string;
+  /** 安装和打开 nshpkg 时验证可信签名，默认关闭。 */
+  verifyPluginSignatures: boolean;
   devDiagnostics: boolean;
   apiEnv: { name: string; vars: { key: string; value: string }[] };
   /** 剪贴板设置（设计稿 08b）：采集类型、长度上限、过滤规则。 */
@@ -85,6 +87,7 @@ export const DEFAULT_PREFS: Prefs = {
   imageOutput: "~/Desktop/compressed",
   antiPeepPassword: "",
   antiPeepImage: "",
+  verifyPluginSignatures: false,
   devDiagnostics: false,
   apiEnv: {
     name: "staging",
@@ -120,6 +123,7 @@ function normalize(raw: Partial<Prefs> | null | undefined): Prefs {
   merged.disabledPlugins = Array.isArray(raw.disabledPlugins)
     ? raw.disabledPlugins.filter((item): item is string => typeof item === "string")
     : [];
+  merged.verifyPluginSignatures = raw.verifyPluginSignatures === true;
   merged.apiEnv = raw.apiEnv && typeof raw.apiEnv === "object" ? raw.apiEnv : DEFAULT_PREFS.apiEnv;
   // 网速：排列只认两个值；上下两路至少留一路，否则菜单栏会出现一个空项。
   merged.traySpeedLayout = raw.traySpeedLayout === "horizontal" ? "horizontal" : "vertical";

@@ -20,7 +20,7 @@ import {
 } from "./impl/integration";
 import { createEnginesApi } from "./impl/engines";
 
-// 保持既有导出路径：`sdk/index.ts` 与 `PluginWeb.tsx` 都从 host-api 取 isHostError。
+// 保持既有导出路径：`sdk/index.ts` 与原生包宿主 都从 host-api 取 isHostError。
 export { isHostError } from "./errors";
 
 /**

@@ -166,13 +166,13 @@ test("[矩阵] 防窥屏：开始 → 解除遮罩", async () => {
   await waitText(app, "开始防窥");
 });
 
-test("[矩阵] 系统设置：八分区导航与分类切换", async () => {
+test("[矩阵] 系统设置：七分区导航与分类切换", async () => {
   const app = await openApp();
-  // 「系统设置」同时命中插件与系统应用，用插件独有副标题定位。
+  // 「系统设置」同时命中插件与系统应用，按回车打开排在最前的插件。
   await app.type("text:输入命令或搜索", "系统设置");
-  await app.press("text:主题、快捷键、插件管理与诊断");
+  await app.keyboard.press("Enter");
   await waitText(app, "开机自启动");
-  for (const label of ["主题与外观", "快捷键", "插件管理", "应用索引", "数据目录", "系统检测", "开发诊断"]) {
+  for (const label of ["主题与外观", "快捷键", "应用索引", "数据目录", "系统检测", "开发诊断"]) {
     expect(hasText(app, label)).toBe(true);
   }
   await app.press("text:主题与外观");

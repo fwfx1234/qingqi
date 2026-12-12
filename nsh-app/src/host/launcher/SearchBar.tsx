@@ -1,8 +1,7 @@
-// 启动器顶栏：放大镜 + 输入框 + 输入类型徽章 + 右侧状态（执行失败 / 内联 / 命中数）。
+// 启动器顶栏：放大镜 + 输入框 + 输入类型徽章 + 右侧状态（执行失败 / 命中数）。
 import { Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { Icon } from "../../ui/Icon";
-import { inlineSession } from "../../core/runtime";
 import { executionFailure } from "../../core/failures";
 import { IDLE_HINT, type LauncherModel } from "./model";
 
@@ -33,11 +32,9 @@ export function SearchBar(props: { model: LauncherModel }) {
       >
         {executionFailure()
           ? "执行失败"
-          : inlineSession()
-            ? "内联"
-            : model.query().trim()
-              ? `共 ${model.resultCount()} 项`
-              : IDLE_HINT}
+          : model.query().trim()
+            ? `共 ${model.resultCount()} 项`
+            : IDLE_HINT}
       </Text>
       <View class="rounded-(--radius-control) bg-muted px-2 py-1">
         <Text class="text-[11px] text-ink-3">esc</Text>

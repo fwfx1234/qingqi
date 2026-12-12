@@ -1,5 +1,31 @@
 // 回归测试：用户报告的快捷键 / Esc / 托盘 / 毛玻璃相关 bug。
 import { expect, open, test } from "nsh/test";
+import { DEFINITIONS, definitionOf } from "../../src/core/registry";
+import { windowFullscreenMode } from "../../src/core/runtime/windows";
+
+test("默认插件窗口不进其他 App 全屏，只有剪贴板显式开启", () => {
+  // 启动器窗口由 App.tsx 直接声明 workspaces="all"；插件窗口走 openPluginWindow。
+  const clipboard = definitionOf("com.qingqi.clipboard");
+  const quickLaunch = definitionOf("com.qingqi.quick-launch");
+  expect(clipboard).toBeTruthy();
+  expect(quickLaunch).toBeTruthy();
+
+  const clipboardMode = windowFullscreenMode(clipboard!.manifest);
+  expect(clipboardMode.overFullscreen).toBe(true);
+  expect(clipboardMode.workspaces).toBe("all");
+  expect(clipboardMode.level).toBe("aboveDock");
+
+  const quickMode = windowFullscreenMode(quickLaunch!.manifest);
+  expect(quickMode.overFullscreen).toBe(false);
+  expect(quickMode.workspaces).toBe("current");
+  expect(quickMode.level).toBe("normal");
+
+  // 通用不变量：只有 overFullscreen 的窗口才申请 all spaces。
+  for (const def of DEFINITIONS) {
+    const mode = windowFullscreenMode(def.manifest);
+    expect(mode.workspaces).toBe(mode.overFullscreen ? "all" : "current");
+  }
+});
 
 test("Cmd+K 打开命令面板（输入框聚焦时）", async () => {
   const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
@@ -26,6 +52,24 @@ test("Esc 清空搜索词后再次 Esc 关闭启动器", async () => {
     }
   };
   await app.waitUntil(hidden, { timeout: 3000 });
+});
+
+test("内联插件顶栏由启动器承载，不再叠加搜索栏", async () => {
+  const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
+  await app.type("text:输入命令或搜索", "json");
+  expect(app.shows("id:launcher-input")).toBe(true);
+  // 键盘打开选中的 JSON 解析（不依赖鼠标命中行，内联优先走键盘模型）。
+  await app.keyboard.press("enter");
+  await app.waitFor("JSON 源");
+  // 进入内联后顶栏整条换成插件身份：返回、插件名与独立窗口入口都在启动器这一条里。
+  expect(app.shows("id:inline-header")).toBe(true);
+  expect(app.shows("id:inline-back")).toBe(true);
+  // 搜索栏不再单独占一行，避免出现「搜索栏 + 画布顶栏」两层 header。
+  expect(app.shows("id:launcher-input")).toBe(false);
+  // Esc 收起画布，顶栏切回搜索栏。
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.texts().some((text) => text.includes("JSON 源")), { timeout: 3000 });
+  expect(app.shows("id:launcher-input")).toBe(true);
 });
 
 test("进入内联插件后 Esc 收起画布", async () => {

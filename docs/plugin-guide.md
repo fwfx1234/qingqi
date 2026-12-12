@@ -150,7 +150,7 @@ discovered → registered → activating → active → inactive
 
 ### 2.4 错误隔离
 
-你的插件 `activate` / `render` / 命令处理**抛错不会拖垮宿主**——宿主捕获后记日志、跳过你的插件，管理器里标「加载失败」可重试。`activate` 有超时（约 5s）。所以放心写，但**别在插件里写同步长循环**，重活走 `qingqi.*` 原子接口（它们异步、跑在线程池）。
+你的插件 `activate` / `render` / 命令处理**抛错不会拖垮宿主**——宿主捕获后记日志、跳过你的插件，管理器里标「加载失败」可重试。原生插件启动等待上限为 30 秒。所以放心写，但**别在插件里写同步长循环**，重活走 `qingqi.*` 原子接口（它们异步、跑在线程池）。
 
 ---
 
@@ -172,7 +172,7 @@ discovered → registered → activating → active → inactive
 │  │  EventBus（跨插件事件广播）                            │  │
 │  └────────────────────────────────────────────────────────┘  │
 │  ┌────────────────────────────────────────────────────────┐  │
-│  │  PluginLoader（加载器：BuildTimeLoader → RuntimeLoader）│  │
+│  │  PluginRegistry（内置 registry + 运行时 nshpkg 包）     │  │
 │  └────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -277,60 +277,17 @@ async function callPlugin<T>(id: string, fn: () => Promise<T>): Promise<T> {
 
 ## 4. 动态加载
 
-### 4.1 加载器抽象
+发布插件通过 `.nshpkg` 安装，`src/core/packages.tsx` 读取原生安装记录并注册功能入口。
+工作台安装后可立即搜索，也可手动点击「加载外置插件」刷新目录。
+用户打开插件时，`PackagePlugins.prepare` 校验包，`PluginPackage` 挂载独立 NSH 引擎。
+包内的 `mountPackagePlugin` 创建上下文、执行 `activate` 并渲染 JSX 或模板界面。
 
-```ts
-interface PluginLoader {
-  load(id: string): Promise<PluginDefinition>;   // 加载 .nshpkg 模块，取默认导出
-  unload(id: string): void;
-}
-```
+插件通过原生 host channel 调用宿主 API，订阅回调、二进制和返回的可调用句柄均经序列化传输。
+数据调用应使用 `await`，事件订阅同步返回取消函数，进程 spawn 返回接收输出事件的句柄。
+模板插件同样提供 `package.tsx`，由包内统一模板视图渲染。
 
-两个实现，接口一致，插件代码无感：
-
-| 实现 | 机制 | 阶段 |
-|---|---|---|
-| `BuildTimeLoader` | 构建期 `import()` 字面量 | P0（验证链路） |
-| `RuntimeLoader` | `globalThis.__nsh_import("<id>", [])` | P1（spike 后启用） |
-
-`PluginDefinition` 与 `definePlugin` 的产物一一对应（见 api 文档）：
-
-```ts
-interface PluginDefinition {
-  id: string;
-  manifest: Manifest;
-  contributes?: { commands?: CommandDescriptor[] };
-  activate?(ctx: PluginContext): Promise<void>;
-  render?(ctx: PluginContext): JSX.Element;
-  deactivate?(ctx: PluginContext): Promise<void>;
-}
-```
-
-### 4.2 发现 → 登记 → 激活的时序
-
-```
-启动
- ├─ 扫描内置目录（剪贴板核心）+ 用户插件目录 + QINGQI_PLUGIN_DIR
- ├─ 逐个读 manifest，校验（id 唯一 / apiVersion / engines.nsh）
- ├─ 校验通过的 contributes.features → 写入命令目录（持久化）
- └─ 启动器可搜索，但插件 JS 未加载
-
-用户点击命令
- ├─ RuntimeLoader.load(id) → 解包加载模块
- ├─ 取默认导出 PluginDefinition
- └─ activate(ctx) → 注册动态命令、启动后台任务
-```
-
-### 4.3 加载失败兜底
-
-`load` 抛错 → 插件回 `registered` 态 + 标记「不兼容/加载失败」，管理器展示原因，可重试。**不影响其他插件**（错误隔离 §3.7）。
-
-### 4.4 待 spike 验证的运行时问题
-
-- [ ] `RuntimeLoader.load()` 用运行时字符串调用 `__nsh_import` 是否可行（bundler 只重写字面量）。
-- [ ] 独立 `.nshpkg` 的 chunk 只依赖宿主 API `qingqi` 时能否正确解析。
-- [ ] 多插件 chunk 模块名冲突如何处理（必要时单文件 chunk）。
-- [ ] `unload` 后 QuickJS 模块表是否释放；不释放则「保留模块、只销毁实例」。
+加载失败会在插件视图展示原因，首帧等待上限为 30 秒。具体实现与验证命令见
+[打包与分发](distribution.md)。
 
 ---
 
@@ -362,7 +319,7 @@ nsh init plugin com.example.hello
 {
   "name": "com.example.hello",
   "type": "plugin",
-  "engines": { "nsh": "0.8.1" }
+  "engines": { "nsh": "0.9.0" }
 }
 ```
 
@@ -383,7 +340,7 @@ export default definePlugin({
     form: "inline",                  // "inline"（默认，内联画布）| "window" | "background"
     background: false,               // true=宿主启动时拉起常驻服务（剪贴板采集的样板）
     inline: { defaultHeight: 320 },  // 内联画布默认高度
-    window: { width: 640, height: 480, idleTimeoutSecs: 300 },
+    window: { width: 640, height: 480, overFullscreen: false, idleTimeoutSecs: 300 },
     restore: "windows",              // 工作区恢复级别
   },
 
@@ -445,7 +402,7 @@ interface PluginContext {
 | `form` | — | `"inline"`（默认）\| `"window"` \| `"background"` |
 | `background` | — | `true` 时启动即拉起常驻服务（`startBackground`/`stopBackground`，见 plugin-api §28.4） |
 | `inline` | — | 内联画布默认高度 `defaultHeight` |
-| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别，默认 `normal`）、`idleTimeoutSecs`（空闲回收） |
+| `window` | — | 窗口尺寸、`multiple`（多开/单例）、`level`（浮层级别，默认 `normal`）、`overFullscreen`（是否覆盖其他 App 全屏，默认 `false`）、`idleTimeoutSecs`（空闲回收） |
 | `restore` | — | `"windows"`（默认）\| `"full"` \| `"none"`：工作区恢复级别 |
 | `contributes.features` | — | 静态功能入口元数据（不加载即可搜到） |
 
@@ -453,10 +410,11 @@ interface PluginContext {
 
 ## 6. 安全立场（用户负责）
 
-QingQi插件**没有权限机制，也不验签**：
+QingQi 插件的签名验证**默认关闭、可在工作台开启**，宿主 API 经受控通道转发：
 
-- 你的插件可以自由调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎），**宿主不拦截、不弹授权框、不返回 `E_DENIED`**。
-- `.nshpkg` 插件包**不验签**——不校验签名、证书、来源，直接解包加载。
+- 你的插件可以调用 `qingqi.*` 暴露的全部能力（文件、进程、网络、剪贴板、系统设置、helper 引擎），**宿主不弹细粒度授权框**。
+- `.nshpkg` 包**默认不验签**，只校验包结构、资源路径、哈希与最低运行时版本；开启「验证插件签名」后使用 `TrustStore` 校验签名、证书与 build 记录。
+- 插件在独立 `AppView` / QuickJS 引擎中运行，能力经 `qingqi.call` 通道访问，不是与宿主共享同一 JS 上下文。
 - **责任在使用插件的用户**：安装/启用某个插件，即表示用户信任该插件来源并接受其行为。
 
 对插件开发者来说，这意味着：
@@ -712,16 +670,24 @@ export default definePlugin({
 
 ## 9. 打包与安装
 
-```bash
-nsh build                       # 产出 com.example.hello.nshpkg
+每个插件目录声明 `nsh.json`，入口为 `package.tsx`。
+
+```tsx
+import plugin from "./index";
+import descriptor from "./manifest.json?url";
+import { mountPackagePlugin } from "../../src/sdk/package-entry";
+
+mountPackagePlugin(plugin, descriptor);
 ```
 
-安装：把 `.nshpkg` 放进插件目录（重启生效，或开发期 `fs.watch` 热重载）：
+```bash
+npm run plugins
+npm run plugins -- --only qr-code
+```
 
-- macOS：`~/Library/Application Support/qingqi/plugins/`
-- Windows：`%APPDATA%\qingqi\plugins\`
-
-宿主启动时**不验签**，直接解包 → 校验兼容性（id / apiVersion / engines.nsh）→ 登记命令。不兼容的包会被拒绝并给出原因，不影响其他插件。
+通过插件工作台安装生成的 `.nshpkg`。签名验证开关默认关闭，设置会持久保存。
+开启时需要在 `nsh-app/plugin-roots.json` 配置可信根并重建宿主。
+当前原生运行容器支持 macOS，完整命令见 [打包与分发](distribution.md)。
 
 ---
 
@@ -730,7 +696,7 @@ nsh build                       # 产出 com.example.hello.nshpkg
 1. **id 只增不改**：改名会当成新插件，历史数据/使用频率都会丢。
 2. **不写同步长循环**：会卡住启动器（QuickJS 单上下文）。重活走 `qingqi.*` 异步接口。
 3. **资源句柄要释放**：`subscribe`/`onXxx`/`spawn` 返回的句柄记得在 `deactivate` 里 `close()`，否则内存泄漏、热键/托盘冲突。
-4. **如实告知用户插件行为**：接口不做权限/签名校验，用户负责；在插件说明里写清楚你的插件会读文件、跑命令、联网等，让用户知情。
+4. **如实告知用户插件行为**：宿主不做细粒度授权弹窗、签名验证默认关闭，用户负责；在插件说明里写清楚你的插件会读文件、跑命令、联网等，让用户知情。
 5. **不依赖宿主内部实现**：只认 `qingqi.*` 契约，宿主重构不影响你。
 6. **参数多用 options 对象**：单个对象便于后续加字段，不破坏旧插件。
 7. **一调用一效果**：`download.add()` 只登记不开始，别指望它自动下载。

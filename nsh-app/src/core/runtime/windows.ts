@@ -2,6 +2,7 @@
 // 窗口视图通过 hostHooks 注入，core 不直接 import 任何 JSX 组件。
 import { Window } from "nsh/desktop";
 import { Dock } from "qingqi-native";
+import type { PluginManifest, WindowLevel } from "../../sdk/types";
 import { definitionOf } from "../registry";
 import { hostHooks } from "../host";
 import { activate, openInline, closeInline } from "./lifecycle";
@@ -9,14 +10,38 @@ import { scheduleWindowUnload } from "./idle";
 import { inlineSession, windows, windowTick } from "./state";
 import { inlineHeightOf } from "./session";
 
+/**
+ * 独立插件窗口的「跨 App 全屏」设置。
+ * 只有显式声明 `window.overFullscreen: true` 才用 `workspaces: "all"`；
+ * 默认 `current`，nsh 会给窗口补 `FullScreenPrimary`，明确退出其他 App 的全屏 Space。
+ * 层级与是否跨全屏正交：没写 `level` 的跨全屏窗口至少按 `floating` 处理。
+ */
+export function windowFullscreenMode(manifest: PluginManifest): {
+  overFullscreen: boolean;
+  level: WindowLevel;
+  workspaces: "current" | "all";
+} {
+  const windowConfig = manifest.window;
+  const overFullscreen = windowConfig?.overFullscreen ?? false;
+  return {
+    overFullscreen,
+    level: windowConfig?.level ?? (overFullscreen ? "floating" : "normal"),
+    workspaces: overFullscreen ? "all" : "current",
+  };
+}
+
 export function openPluginWindow(pluginId: string, featureId = "open", opts?: { width?: number; height?: number }): void {
   const def = definitionOf(pluginId);
   if (!def) return;
-  const multiple = def.manifest.window?.multiple ?? false;
+  const windowConfig = def.manifest.window;
+  const { overFullscreen, level, workspaces } = windowFullscreenMode(def.manifest);
+  const multiple = windowConfig?.multiple ?? false;
   const base = `plugin:${pluginId}`;
   if (!multiple) {
     const opened = Window.get(base);
     if (opened) {
+      // 复用一个已存在的窗口时先补集合行为：它可能是在声明开启前创建的。
+      if (overFullscreen) Dock.enableFullscreenJoin();
       // 全屏 App 占前台时先强制激活（nsh focus() 的 activateIgnoringOtherApps 在 macOS 14+ 失效）。
       Dock.activate();
       opened.show();
@@ -26,8 +51,8 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
   }
   const id = multiple ? `${base}:${Date.now()}` : base;
   const size = {
-    width: opts?.width ?? def.manifest.window?.width ?? 1000,
-    height: opts?.height ?? def.manifest.window?.height ?? 700,
+    width: opts?.width ?? windowConfig?.width ?? 1000,
+    height: opts?.height ?? windowConfig?.height ?? 700,
   };
   Window.open(() => hostHooks.renderPluginWindow({ pluginId, featureId, windowId: id }), {
     id,
@@ -39,9 +64,9 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
     transparent: true,
     backdrop: "window",
     shadow: true,
-    // 浮层级别按插件声明，默认 normal：普通窗口不覆盖全屏 App。
-    level: def.manifest.window?.level ?? "normal",
-    workspaces: "all",
+    // level 只管窗口高度；overFullscreen 才决定是否进别人全屏 Space（见 windowFullscreenMode）。
+    level,
+    workspaces,
     activate: true,
     focusable: true,
     resizable: true,
@@ -53,8 +78,8 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
     closeOnEscape: true,
     defaultSize: size,
     minSize: {
-      width: def.manifest.window?.minWidth ?? 640,
-      height: def.manifest.window?.minHeight ?? 440,
+      width: windowConfig?.minWidth ?? 640,
+      height: windowConfig?.minHeight ?? 440,
     },
     defaultPosition: "center",
     restoreBounds: true,

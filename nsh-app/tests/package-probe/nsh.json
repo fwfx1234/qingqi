@@ -1,0 +1,8 @@
+{
+  "name": "原生包探针",
+  "id": "com.qingqi.package-probe",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "package.tsx",
+  "capabilities": { "host": ["qingqi.call", "qingqi.ready", "qingqi.note"] }
+}

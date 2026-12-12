@@ -12,14 +12,21 @@ mod dock;
 mod host;
 mod http;
 mod menubar;
-mod plugins;
+mod package_plugins;
+#[cfg(target_os = "macos")]
+mod package_view;
+
+#[native_components(macos)]
+fn package_components(components: &nsh_platform_macos::Components) {
+    package_view::register(components);
+}
 
 pub use host::Host;
 pub use http::Http;
-pub use plugins::Plugins;
+pub use package_plugins::PackagePlugins;
 pub use curl::Curl;
 
-/// 本 crate 导出给 TSX 的能力（`import { Json, Qr, Image, Net, Capture, Host, Plugins } from "qingqi-native"`）。
+/// 本 crate 导出给 TSX 的能力（`import { Json, Qr, Image, Net, Capture, Host, PackagePlugins } from "qingqi-native"`）。
 #[native_module("qingqi-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Json>();
@@ -32,7 +39,7 @@ fn native(registry: &mut Registry) {
     registry.module::<Display>();
     registry.module::<Host>();
     registry.module::<Http>();
-    registry.module::<Plugins>();
+    registry.module::<PackagePlugins>();
     registry.module::<Curl>();
     registry.module::<MenuBar>();
     registry.module::<Dock>();
@@ -55,9 +62,10 @@ impl Dock {
         dock::activate();
     }
 
-    /// 给所有窗口补上「加入其他 App 全屏 Space」的集合行为（macOS 13+ 的
-    /// `CanJoinAllApplications`），让启动器能显示在别人的全屏界面之上。
-    /// 窗口创建后调用；后续新开的窗口也要再补。
+    /// 给声明为「所有 Space」的全局入口窗口（启动器、`window.overFullscreen: true`
+    /// 的插件窗口）补上「加入其他 App 全屏 Space」的集合行为（macOS 13+ 的
+    /// `CanJoinAllApplications`）。普通插件窗口（`workspaces="current"`）会被跳过。
+    /// 窗口创建后调用；后续新开的入口窗口也要再补。
     pub fn enable_fullscreen_join() {
         dock::enable_fullscreen_join();
     }

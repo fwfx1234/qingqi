@@ -5,11 +5,11 @@
 // 换源只需改 `INDEX_URL` 或调用 `loadPluginIndex(url)`。
 import * as fsp from "fs/promises";
 import { signal } from "nsh";
-import { Plugins } from "qingqi-native";
+import { PackagePlugins } from "qingqi-native";
 import { paths } from "./paths";
-import { installWebPackageFromUrl, webPackages } from "./webplugins";
+import { installPackageFromUrl, installedPackages } from "./packages";
 
-/** 插件索引的一条记录（与 scripts/build-plugins.mjs 写出的字段一致）。 */
+/** 插件索引的一条记录（与 scripts/build-nshpkg.mjs 写出的字段一致）。 */
 export interface PluginIndexEntry {
   /** 插件 id。 */
   id: string;
@@ -51,7 +51,7 @@ function baseOf(url: string): string {
 
 /** 已安装插件 id 集合，用于在列表里标「已安装」。 */
 export function installedIds(): Set<string> {
-  return new Set(webPackages().map((pkg) => pkg.id));
+  return new Set(installedPackages().map((pkg) => pkg.id));
 }
 
 /**
@@ -70,7 +70,7 @@ export async function loadPluginIndex(url?: string): Promise<PluginIndexEntry[]>
   indexNotice.set("正在拉取插件索引…");
   const staged = `${paths.temp}/qingqi-plugins-index-${Date.now()}.json`;
   try {
-    const outcome = await Plugins.download(source, staged, "");
+    const outcome = await PackagePlugins.download(source, staged, "");
     if (!outcome.ok) throw new Error(outcome.error);
     const text = new TextDecoder().decode(await fsp.readFile(staged));
     const parsed = JSON.parse(text) as { plugins?: PluginIndexEntry[] };
@@ -82,6 +82,7 @@ export async function loadPluginIndex(url?: string): Promise<PluginIndexEntry[]>
     indexNotice.set(`拉取索引失败：${error instanceof Error ? error.message : String(error)}`);
     return [];
   } finally {
+    await fsp.unlink(staged).catch(() => {});
     indexLoading.set(false);
   }
 }
@@ -95,7 +96,7 @@ export async function installFromIndex(entry: PluginIndexEntry): Promise<string>
   const url = `${baseOf(pluginIndexUrl())}/${entry.file}`;
   indexNotice.set(`正在下载 ${entry.name} ${entry.version}…`);
   try {
-    await installWebPackageFromUrl(url, entry.sha256);
+    await installPackageFromUrl(url, entry.sha256);
     indexNotice.set(`已安装 ${entry.name} ${entry.version}`);
     return indexNotice();
   } catch (error) {

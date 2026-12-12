@@ -1,5 +1,6 @@
 // 批量插件测试：窗口插件能打开、核心交互可点、状态有反馈。
 import { expect, open, test } from "nsh/test";
+import * as fsp from "fs/promises";
 
 type App = Awaited<ReturnType<typeof open>>;
 
@@ -74,14 +75,12 @@ test("快速启动：切换动作并运行", async () => {
   await waitText(app, "已运行");
 });
 
-test("系统设置：分类切换与插件管理", async () => {
+test("系统设置：分类切换", async () => {
   const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
-  // 系统里也有个「系统设置.app」，用插件独有的副标题定位，避免选到应用行。
+  // 系统里也有个「系统设置.app」，插件结果排在前面，回车打开插件。
   await app.type("text:输入命令或搜索", "系统设置");
-  await app.press("text:主题、快捷键、插件管理与诊断");
+  await app.keyboard.press("Enter");
   await waitText(app, "开机自启动");
-  await app.press("id:nav-插件管理");
-  await waitText(app, "已安装");
   await app.press("id:nav-快捷键");
   await waitText(app, "打开启动器");
 });
@@ -127,68 +126,32 @@ test("防窥屏：开始与解除遮罩", async () => {
   expect(app.windowIds()).toContain("peep-overlay");
 });
 
-// ---------------------------------------------------------------------------
-// 运行期插件加载（RuntimeLoader）：工作台里安装 plugin.json → 加载 → 启动器可见。
-// ---------------------------------------------------------------------------
-
-const SAMPLE_PLUGIN_JSON = JSON.stringify({
-  id: "com.qingqi.probe-hello",
-  manifest: { name: "探针插件", description: "运行期加载测试", icon: "zap", type: "template", form: "inline" },
-  features: [{ id: "open", title: "探针插件", description: "运行期加载测试", cmds: ["探针插件"] }],
-  template: {
-    "open": { mode: "doc", enter: { op: "template", value: "运行期插件收到：{{payload}}" } },
-  },
-});
-
-test("插件工作台：安装 → 加载 → 启动器可见", async () => {
-  const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
-  await app.type("text:输入命令或搜索", "插件工作台");
-  await app.press("text:插件工作台");
-  await app.waitFor("插件工作台");
-  // 先选一个插件，右侧详情区（含安装框）才会渲染
-  await app.press("text:com.qingqi.workbench · jsx");
-  await app.type("id:plugin-package-input", SAMPLE_PLUGIN_JSON);
-  await app.press("text:安装并重扫");
-  // 安装动作内部已重扫；直接等运行期插件出现在列表与计数里。
-  await app.waitUntil(() => app.texts().some((t) => t.includes("运行期 1 个")), { timeout: 6000 });
-  expect(app.texts().some((t) => t.includes("com.qingqi.probe-hello"))).toBe(true);
-  expect(app.texts().some((t) => t.includes("已加载 1 个 action"))).toBe(true);
-});
-
-test("运行期插件：出现在启动器目录并可搜索", async () => {
-  const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
-  await app.type("text:输入命令或搜索", "插件工作台");
-  await app.press("text:插件工作台");
-  await app.waitFor("插件工作台");
-  await app.press("text:com.qingqi.workbench · jsx");
-  await app.type("id:plugin-package-input", SAMPLE_PLUGIN_JSON);
-  await app.press("text:安装并重扫");
-  await app.waitUntil(() => app.texts().some((t) => t.includes("运行期 1 个")), { timeout: 6000 });
-  await app.type("id:launcher-input", "探针");
-  expect(app.texts().some((t) => t.includes("运行期加载测试"))).toBe(true);
-});
-
-test("web 插件：装包 → 出现在启动器 → 桥接宿主能力", async () => {
+test("插件工作台：安装 nshpkg 并注册到目录", async () => {
   const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 700 });
-  // 工作台里装一个真实 .nshplug（ficture 是最小 web 插件：页面调 qingqi.app.info 并回一条 note）
-  await launch(app, "插件工作台");
+  await app.type("text:输入命令或搜索", "插件工作台");
+  await app.keyboard.press("Enter");
   await waitText(app, "安装插件包");
-  await app.type("id:web-plugin-source", "tests/fixtures/hello.nshplug");
-  await app.press("id:web-plugin-install");
-  await waitText(app, "已安装「你好网页」");
-  await app.window("plugin:com.qingqi.workbench").pressClose();
+  await app.type("id:plugin-source", "/tmp/qingqi-package-probe.nshpkg");
+  await app.press("id:plugin-install");
+  await waitText(app, "已安装「原生包探针」");
+  expect(app.texts().some((text) => text.includes("com.qingqi.package-probe"))).toBe(true);
+});
 
-  // 装完即进目录：搜索命中，内联画布加载页面
-  await launch(app, "你好网页");
-  await waitText(app, "在独立窗口打开");
-  await app.press("text:在独立窗口打开");
+test("插件工作台：文件夹路径批量安装", async () => {
+  // 文件夹里放两个同包副本，验证「选文件夹 → 装里面全部 .nshpkg」这条路径。
+  const folder = "/tmp/qingqi-package-folder";
+  await fsp.rmdir(folder).catch(() => {});
+  await fsp.mkdir(folder, { recursive: true });
+  const bytes = await fsp.readFile("/tmp/qingqi-package-probe.nshpkg");
+  await fsp.writeFile(`${folder}/probe-a.nshpkg`, bytes);
+  await fsp.writeFile(`${folder}/probe-b.nshpkg`, bytes);
 
-  // 页面 → 宿主的能力调用有回包，插件才会把版本号写进标题栏。
-  // headless 引擎不加载网页内容（WebView 停在「加载中…」），只在真实平台断言桥接。
-  const bridged = await waitText(app, "桥通了", 6000).then(() => true).catch(() => false);
-  if (!bridged) {
-    const headless = hasText(app, "加载中…") || hasText(app, "加载失败");
-    expect(headless).toBe(true);
-    console.log("headless：WebView 不加载页面，跳过桥接断言（--target macos 下会真断言）");
-  }
+  const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 700 });
+  await app.type("text:输入命令或搜索", "插件工作台");
+  await app.keyboard.press("Enter");
+  await waitText(app, "安装插件包");
+  await app.type("id:plugin-source", folder);
+  await app.press("id:plugin-install");
+  await waitText(app, "已安装");
+  expect(app.texts().some((text) => text.includes("com.qingqi.package-probe"))).toBe(true);
 });

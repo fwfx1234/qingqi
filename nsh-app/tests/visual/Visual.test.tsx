@@ -113,7 +113,7 @@ test("截图：二维码", async () => {
   }
 });
 // 系统里也有「系统设置.app」，用插件独有副标题定位，避免选到应用行。
-shot("系统设置", "/tmp/qingqi-14-settings.png", "开机自启动", "com.qingqi.settings", "主题、快捷键、插件管理与诊断");
+shot("系统设置", "/tmp/qingqi-14-settings.png", "开机自启动", "com.qingqi.settings", "主题、快捷键、索引与诊断");
 shot("外接屏优化", "/tmp/qingqi-17-display.png", "显示模式", "com.qingqi.display-optimizer");
 shot("关于 QingQi", "/tmp/qingqi-18-about.png", "已是最新版本", "com.qingqi.about");
 shot("托盘管理", "/tmp/qingqi-20-tray.png", "在菜单栏显示网速", "com.qingqi.tray");

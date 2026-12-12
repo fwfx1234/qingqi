@@ -3,7 +3,7 @@
 // 只跑一次（`booted` 闸门）；偏好加载完成后由 AppShell 调用。
 import { effect } from "nsh";
 import { DEFINITIONS, allDefinitions, definitionOf } from "../../core/registry";
-import { loaderVersion } from "../../core/loader";
+import { packageVersion } from "../../core/packages";
 import { installRuntimeHooks, restoreSnapshots, syncBackgroundServices } from "../../core/runtime";
 import { installHostHooks } from "../../core/host";
 import { installSettingsHooks, isPluginEnabled } from "../../core/prefs";
@@ -55,7 +55,7 @@ export function boot(): void {
   // 打包后随宿主只带内置插件，外置插件一律手动加载，不在启动时自动进启动器目录。
   // 装 / 卸插件只动 loader 版本号，目录跟着重算，不重编译宿主。
   effect(() => {
-    loaderVersion();
+    packageVersion();
     rebuildCatalog(allDefinitions(), isPluginEnabled);
   });
   rebuildCatalog(allDefinitions(), isPluginEnabled);

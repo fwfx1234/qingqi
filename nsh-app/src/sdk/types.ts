@@ -2167,10 +2167,13 @@ export type RestoreLevel = "full" | "windows" | "none";
 export type ManifestForm = Exclude<PluginForm, "none">;
 
 /**
- * 独立窗口的浮层级别，决定它相对其他 App 窗口的高度。
- * - `normal`：普通窗口层级，不覆盖全屏 App（默认）。
+ * 独立窗口的浮层级别，只决定它相对其他 App 窗口的高度。
+ * - `normal`：普通窗口层级（默认）。
  * - `floating`：悬浮层级，浮于普通窗口之上。
- * - `aboveDock`：最高层级，覆盖全屏 App；只给启动器、剪贴板这类全局入口用。
+ * - `aboveDock`：最高层级，浮于 Dock / 菜单栏之上。
+ *
+ * 是否进入其他 App 的全屏 Space 由 `window.overFullscreen` 单独控制，
+ * 与层级正交：层级高不代表会覆盖别人的全屏软件。
  */
 export type WindowLevel = "normal" | "floating" | "aboveDock";
 
@@ -2212,8 +2215,15 @@ export interface PluginManifest {
     minHeight?: number;
     /** 是否允许多个实例。 */
     multiple?: boolean;
-    /** 浮层级别，默认 `normal`（普通窗口，不覆盖全屏 App）；全局入口可设 `aboveDock`。 */
+    /** 浮层级别，默认 `normal`；只控制窗口高度，不决定是否进入其他 App 的全屏 Space。 */
     level?: WindowLevel;
+    /**
+     * 是否允许窗口显示在其他 App 的全屏 Space 之上。
+     * 默认 `false`：窗口只留在自己所在的桌面 Space，不覆盖全屏软件。
+     * 只有启动器、剪贴板这类随时要唤起的全局入口才应打开；开启后窗口会使用
+     * `workspaces="all"`，未声明 `level` 时按 `floating` 处理。
+     */
+    overFullscreen?: boolean;
     /** 空闲多少秒后回收，0 表示不回收。 */
     idleTimeoutSecs?: number;
   };
@@ -2352,6 +2362,8 @@ export interface PluginContext {
   qingqi: Qingqi;
   /** 当前插件 id。 */
   id: string;
+  /** 当前激活的功能入口。 */
+  featureId?: string;
   /** 当前输入文本。 */
   input: string;
   /** 内联画布句柄；非内联形态为 null。 */

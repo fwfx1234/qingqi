@@ -58,7 +58,7 @@
 
 | 稿 | 界面 | 代码落点 | 类别 | 动作要点 |
 |---|---|---|---|---|
-| 28 | 插件工作台【新】 | `src/builtin/plugin-workbench.tsx`（已有，W01–W08 逻辑齐）+ `src/core/loader.ts` | **新增组件（UI 精修）** | 逻辑已实现（加载/测试/打包/安装/卸载/扫描结果/确认）；需按稿精修左右分栏 42/58、徽标、danger 错误卡、卸载复用 25。挂 14b |
+| 28 | 插件工作台【新】 | `src/builtin/plugin-workbench.tsx`（W01–W08 逻辑齐）+ `src/core/packages.tsx` | **新增组件（UI 精修）** | 逻辑已实现（安装/加载/测试/卸载/Release 索引/确认）；需按稿精修左右分栏 42/58、徽标、danger 错误卡、卸载复用 25。挂 14b |
 | 29 | Win 托盘 pill【新】 | `App.tsx`（`Tray.set` 143-163，`traySpeed`/`trayRateText`）+ 新增 `src/host/TrayPill.tsx` | **新增组件+补能力** | 通知区图标已有；pill 需新 popup 窗口（`kind:"popup"`/`level:"floating"`）；Win 无 title 文字通道，见 §5 |
 | 20 | 托盘设置 | `src/pages/TraySettings.tsx` + `App.tsx` 托盘 effect | 微调 | 「样式」组加 Win-only 说明行（11px）；网速采样 `Net.sample` 已有 |
 | 22 | cURL 导入 | `plugins/api-debugger/view.tsx`（导入弹层） | 微调 | 520 宽；mono 12（win Cascadia）；解析反馈语义沿用 |

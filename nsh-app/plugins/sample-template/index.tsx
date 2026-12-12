@@ -1,6 +1,9 @@
 // 示例模板插件：不写 JSX，只声明 list 模式与数据回调（design 28.3）。
 import { definePlugin } from "../../src/sdk/define";
 import { id, manifest, features } from "./manifest";
+import type { Qingqi } from "../../src/sdk/types";
+
+let api: Qingqi;
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -10,6 +13,7 @@ export default definePlugin({
   id,
   manifest,
   contributes: { features },
+  activate(ctx) { api = ctx.qingqi; },
   template: {
     convert: {
       mode: "list",
@@ -34,8 +38,7 @@ export default definePlugin({
         ];
       },
       async select(_action, item) {
-        const { qingqi } = await import("../../src/sdk");
-        await qingqi.clipboard.writeText(item.title);
+        await api.clipboard.writeText(item.title);
       },
     },
   },

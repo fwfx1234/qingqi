@@ -9,8 +9,8 @@
     "manifest": "node scripts/sync-manifest.mjs",
     "manifest:check": "node scripts/sync-manifest.mjs --check",
     "registry": "node scripts/gen-registry.mjs",
-    "plugins": "node scripts/build-plugins.mjs",
-    "package:macos": "node scripts/gen-registry.mjs --release && cd nsh-app && nsh package --target macos --out ../dist/macos",
-    "package:windows": "node scripts/gen-registry.mjs --release && cd nsh-app && nsh package --target windows --out ../dist/windows"
+    "plugins": "node scripts/build-nshpkg.mjs",
+    "package:macos": "node scripts/package.mjs macos --out ../dist/macos",
+    "package:windows": "node scripts/package.mjs windows --out ../dist/windows"
   }
 }

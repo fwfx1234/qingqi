@@ -27,8 +27,9 @@ export function showLauncher(): void {
   const win = Window.get("main");
   if (!win) return;
   // 每次唤起前补一次集合行为：nsh 的 workspaces="all" 只给 CanJoinAllSpaces
-  // + FullScreenAuxiliary，进不了别的 App 的全屏 Space；这里在 Rust 侧给所有
-  // 窗口补上 macOS 13+ 的 CanJoinAllApplications，启动器才能浮在别人的全屏上。
+  // + FullScreenAuxiliary，对重新 show 的窗口不够稳；这里在 Rust 侧补上
+  // macOS 13+ 的 CanJoinAllApplications。Rust 侧只处理 workspaces="all" 的
+  // 全局入口窗口，普通插件窗口（workspaces="current"）不会被带进全屏 Space。
   Dock.enableFullscreenJoin();
   win.show();
   // focus() 用的 activateIgnoringOtherApps 在 macOS 14+ 已失效；这里用

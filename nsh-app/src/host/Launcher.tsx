@@ -6,6 +6,7 @@ import { Text, View } from "nsh";
 import { inlineSession } from "../core/runtime";
 import { executionFailure } from "../core/failures";
 import { InlineCanvas } from "./InlineCanvas";
+import { InlineHeader } from "./launcher/InlineHeader";
 import { SearchBar } from "./launcher/SearchBar";
 import { ResultList } from "./launcher/ResultList";
 import { ExecutionErrorBar } from "./launcher/ExecutionErrorBar";
@@ -17,7 +18,13 @@ export function Launcher() {
 
   return (
     <View class="flex-1 flex-col bg-transparent">
-      <SearchBar model={model} />
+      {/* 顶栏只有一条：内联时整条切换为插件身份，退出内联再切回搜索栏。 */}
+      <If when={Boolean(inlineSession())}>
+        <InlineHeader session={inlineSession() ?? { pluginId: "", featureId: "", input: "" }} />
+      </If>
+      <If when={!inlineSession()}>
+        <SearchBar model={model} />
+      </If>
 
       <If when={Boolean(model.notice())}>
         <View class="border-b border-border px-5 py-1.5">

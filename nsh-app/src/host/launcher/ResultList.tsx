@@ -1,6 +1,7 @@
 // 启动器结果列表：虚拟列表 + 分页加载 + 空态 / footer。
 //
 // 滚动位置上抛给模型（view.start），方向键「越界才滚」依赖它；这里不自己判断选中项位置。
+// 鼠标悬停只改高亮（model.highlight），绝不滚列表——滚动只由方向键和滚轮控制。
 import { List, Text, View } from "nsh";
 import { ROW_SIZE, type LauncherModel } from "./model";
 import { ResultRow } from "./ResultRow";
@@ -45,7 +46,8 @@ export function ResultList(props: { model: LauncherModel }) {
         <ResultRow
           item={item()}
           selected={index() === model.selected()}
-          onSelect={() => model.selected.set(index())}
+          testID={`launcher-row-${index()}`}
+          onHover={() => model.highlight(index())}
           onActivate={() => void model.activate(item(), false)}
         />
       )}

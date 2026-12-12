@@ -6,7 +6,6 @@ import { AppearanceSection } from "./AppearanceSection";
 import { DataDirSection } from "./DataDirSection";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import { GeneralSection } from "./GeneralSection";
-import { PluginsSection } from "./PluginsSection";
 import { ShortcutSection } from "./ShortcutSection";
 import { SystemCheckSection } from "./SystemCheckSection";
 import type { SettingsModel } from "./types";
@@ -20,12 +19,11 @@ export interface SettingsSection {
   Component: (props: { model: SettingsModel }) => JSX.Element;
 }
 
-/** 八个分类的顺序即侧栏顺序，与端到端测试的 `nav-*` 选择器一致。 */
+/** 七个分类的顺序即侧栏顺序，与端到端测试的 `nav-*` 选择器一致。 */
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "general", label: "通用", Component: GeneralSection },
   { id: "appearance", label: "主题与外观", Component: AppearanceSection },
   { id: "shortcut", label: "快捷键", Component: ShortcutSection },
-  { id: "plugins", label: "插件管理", Component: PluginsSection },
   { id: "app-index", label: "应用索引", Component: AppIndexSection },
   { id: "data-dir", label: "数据目录", Component: DataDirSection },
   { id: "system-check", label: "系统检测", Component: SystemCheckSection },

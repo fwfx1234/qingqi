@@ -12,7 +12,7 @@ npm run test     # 自动生成 dev 清单 + headless 端到端测试
 npm run build    # 自动生成 release 清单并构建 bundle（JS + 字节码）
 
 node scripts/gen-registry.mjs         # 手动切到发布态：只留内置插件（默认）
-cd nsh-app && nsh package --target macos --app-version 0.9.2 --out ../dist/macos   # 可安装的 .app
+npm run package:macos   # release 清单 + 打包 .app → dist/macos（显示阶段与已用时）
 ```
 
 `nsh-app/src/core/registry.generated.ts` 由 `scripts/gen-registry.mjs` 生成（dev / release 内容不同），
@@ -29,6 +29,11 @@ cd nsh-app && nsh package --target macos --app-version 0.9.2 --out ../dist/macos
 > macOS 27 上 `nsh package` 需要关闭 runner profile 的 strip，否则 dyld 会拒收
 > proc-macro dylib（`mis-aligned LINKEDIT string pool`）。仓库根 `.cargo/config.toml`
 > 已配置好；背景与升级说明见 `docs/distribution.md` §8。
+>
+> `nsh package` 每个步骤只在完成后打印一行。现编 release runner 是 fat LTO 单 codegen unit
+> 的链接，本机约 1.5 分钟完全没有输出，看起来像卡死。`npm run package:macos` /
+> `npm run package:windows` 走 `scripts/package.mjs`，会显示 spinner、已用时和当前阶段；
+> CI 等非 TTY 环境每 15 秒打印一行心跳。直接调 `nsh` 时加 `-v` 可以看到 cargo 的进度行。
 
 ## 架构
 
@@ -49,54 +54,36 @@ TSX 的分层与拆分约定（`view.tsx` / `model.ts` / `use-*.ts` / 面板组�
 `view.tsx` 是界面，`nsh.json` 声明包元数据。对外的 SDK 契约在 `packages/sdk/`（`@qingqi/sdk`），
 当前由 `nsh-app/src/sdk/` 转发实现。
 
-**双加载器**（实测结论见 `docs/plugin-platform.md` 开头）：
+### 原生插件包
 
-- `BuildTimeLoader`（`src/core/registry.ts`）：JSX 插件随宿主构建，`nsh build --split` 下按需加载 chunk。
-- `RuntimeLoader`（`src/core/loader.ts`）：template 插件用纯 `plugin.json`（JSON DSL）描述行为，
-  放进 `<dataDir>/qingqi/plugins/<id>/` 后在「插件工作台」点重新加载即生效，**无需重编译**。
-  启动器搜「插件工作台」即可加载 / 测试 / 打包 / 安装插件。
+11 个外置插件统一通过 NSH 0.9.0 的 `.nshpkg` 分发。每次打开由独立 `AppView` / JS 引擎
+渲染，使用原生 `host.call` 访问 `qingqi.*`，支持回调订阅、进程句柄与二进制数据。
+开发模式可随宿主编译插件，发布模式通过工作台安装原生包。目前原生容器支持 macOS。
 
-> nsh 0.8.1 的 `.nshpkg` 是**整包签名 + app 自更新**格式（NSHP），不是插件分发格式；
-> 正式构建禁用 `eval` / `new Function`，所以运行期插件不能携带 JS 源码 —— 这是平台硬限制。
+```bash
+npm run plugins                               # 全部 11 个原生包和 plugins.json → dist/plugins/
+npm run plugins -- --only qr-code              # 单独构建
+npm run plugins -- --probe                     # 端到端探针
+npm run plugins -- --out /tmp/qingqi-packages-test
+cd nsh-app && nsh test tests/e2e/Package.test.tsx --target macos
+```
 
-### 打包与分发（宿主只有内置剪贴板）
+用户在插件工作台填写 `.nshpkg` 或文件夹路径、选择本地包或文件夹（文件夹内全部 `.nshpkg` 批量安装），或浏览 Release 索引安装。
+安装完成后即可在启动器搜索。工作台的「加载外置插件」按钮重新读取已安装目录。
 
-发布产物分两层，全部挂在 GitHub Release 上（设计见 `docs/distribution.md`）：
+「验证插件签名」默认关闭并持久保存，安装和下一次打开时采用当前值。
+关闭时验证包结构、资源路径、哈希与最低运行时版本并执行源码。
+开启时使用官方 `TrustStore` 验证签名、证书及已接受 build 记录。
+可信根配置在 `nsh-app/plugin-roots.json`，修改后重建宿主。构建默认在 `.nsh/plugin-dev-keys/`
+生成开发密钥，也可用 `--key` 与 `--cert` 提供发布密钥及证书。
 
 | 产物 | 内容 |
 |---|---|
-| `QingQi-<版本>-<平台>.zip` | 宿主安装包，只内置剪贴板 / 设置 / 关于 / 托盘 / 插件工作台 |
-| `<插件 id>-<版本>.nshplug` | 单个插件（zip：`plugin.json` + `web/` 静态站点） |
-| `plugins.json` | 插件索引（版本、大小、sha256），工作台「浏览 Release」直接读它 |
+| `QingQi-<版本>-<平台>.zip` | 宿主安装包，包含剪贴板、设置、关于、托盘和插件工作台 |
+| `<插件 id>-<版本>.nshpkg` | 单个原生插件的代码、资源、能力声明与签名 |
+| `plugins.json` | Release 插件索引，包含版本、大小与 SHA-256 |
 
-插件是**静态 web 包**：宿主用 `<WebView>` 把页面嵌进内联画布 / 独立窗口，页面通过
-`window.nsh.postMessage` 调 `qingqi.*`，宿主执行后用 `evaluate` 回包。同一份 `view.tsx`
-既随宿主编译（开发），也能用 `nsh package --target web` 打成可下载的插件包（`plugins/<id>/web.tsx`）。
-
-两个容易踩的点（都已在代码里处理）：
-
-- **通道在父窗口**：web 包的业务代码跑在同源 `about:blank` iframe 里，`window.nsh` 挂在父窗口上，
-  所以 `src/sdk/web-bridge.ts` 沿 `self → parent → top` 找通道，并把 `__qingqiSettle` 同时挂到父窗口；
-- **包内布局要对齐 `entry`**：`nsh package --out X` 会写进 `X/<appId>/`，打包脚本会压平，
-  宿主侧 `Plugins::install` 还有一层 `hoist()` 兜底，缺入口直接拒装（不会留白屏插件）。
-
-闭环由 `nsh-app/Bridge.test.tsx` 端到端验证（装真实 `.nshplug` → 页面调 `qingqi.app.info()` →
-宿主回包 → 结果写剪贴板/文件，再从宿主侧断言）：
-
-```bash
-node scripts/build-plugins.mjs --probe                      # 探针包（2.7 MB，不随仓库提交）
-cd nsh-app && nsh test Bridge.test.tsx --target macos
-```
-
-```bash
-node scripts/gen-registry.mjs                   # 发布态：宿主不内置任何官方插件（默认）
-node scripts/build-plugins.mjs                  # 插件包 + plugins.json → dist/plugins/
-```
-
-用户侧安装插件有三条路，全部在「插件工作台」里：填 `.nshplug` 路径或 `https://` 地址、
-点「选择本地包」用系统选择器挑文件、点「浏览 Release」从 `plugins.json`
-（默认 `https://github.com/fwfx1234/qingqi/releases/latest/download/plugins.json`，可改成自己的仓库）下载安装。
-装完即出现在启动器，无需重启。
+构建和安装流程见 [打包与分发](docs/distribution.md)。
 
 ## 插件
 
@@ -136,7 +123,7 @@ qingqi/
 │       └── qingqi-native/      nsh 绑定层：只做 #[module] 暴露与 DTO 转换
 ├── nsh.json                    由 nsh-app/nsh.json 生成的根清单（`npm run manifest`）
 ├── packages/sdk/               @qingqi/sdk 对外入口（apiVersion 1.0）
-├── scripts/build-plugins.mjs   插件包 + plugins.json（`--probe` 生成 Bridge 夹具）
+├── scripts/build-nshpkg.mjs    原生包 + plugins.json（`--probe` 生成测试夹具）
 ├── scripts/gen-registry.mjs    宿主内置插件清单
 ├── scripts/sync-manifest.mjs   根 nsh.json 同步 / 校验
 └── docs/                       架构、插件 API、开发指南、设计稿

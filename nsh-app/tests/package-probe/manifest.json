@@ -1,0 +1,5 @@
+{
+  "id": "com.qingqi.package-probe",
+  "manifest": { "name": "原生包探针", "description": "原生包端到端测试", "apiVersion": "1.0", "form": "inline" },
+  "features": [{ "id": "open", "title": "原生包探针", "cmds": ["package-probe"] }]
+}

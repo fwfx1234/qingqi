@@ -53,13 +53,18 @@ mod imp {
         let _ = app.setActivationPolicy(policy);
     }
 
-    /// 给应用的所有窗口补上「加入其他 App 全屏 Space」的集合行为。
+    /// 给「全局入口」窗口补上「加入其他 App 全屏 Space」的集合行为。
+    ///
+    /// 只处理已经带 `CanJoinAllSpaces` 的窗口 —— 也就是 nsh `workspaces="all"`
+    /// 的窗口（启动器、剪贴板；插件只有在清单里声明 `window.overFullscreen: true`
+    /// 才会用 `workspaces="all"`）。普通插件窗口是 `workspaces="current"`，
+    /// nsh 会给它们 `FullScreenPrimary`，这是 Apple 文档里「退出其他 App 全屏
+    /// Space」的标志；这里必须跳过它们，不能再把 `FullScreenPrimary` 清掉。
     ///
     /// nsh 的 `workspaces="all"` 只设置 `CanJoinAllSpaces | FullScreenAuxiliary`，
-    /// 这两个标志只能让窗口跨「普通桌面 Space」和进入「自己 App」的全屏 Space，
-    /// **进不了别的 App 的全屏 Space**（用户在全屏浏览器/视频里按热键时，启动器
-    /// 只会显示在桌面 Space）。macOS 13 起提供 `CanJoinAllApplications`，才是让
-    /// 浮动窗口加入其他应用全屏 Space 与 Stage Manager 的正确标志。
+    /// 这两个标志能让新窗口进入当前全屏 Space，但对已存在/重新 show 的窗口不够稳。
+    /// macOS 13 起提供 `CanJoinAllApplications`，才是让浮动窗口持续加入其他应用
+    /// 全屏 Space 与 Stage Manager 的正确标志。
     ///
     /// 注意三个 Stage Manager 标志 `Primary` / `Auxiliary` / `CanJoinAllApplications`
     /// 互斥，必须先清掉前两个再加。
@@ -71,6 +76,10 @@ mod imp {
         for window in app.windows() {
             let window: &NSWindow = &window;
             let mut behavior = window.collectionBehavior();
+            // 普通插件窗口不参与：它们的 FullScreenPrimary 是「不进别人全屏」的开关。
+            if !behavior.contains(NSWindowCollectionBehavior::CanJoinAllSpaces) {
+                continue;
+            }
             // 清掉 FullScreenPrimary（若有）与 Stage Manager 的 Primary/Auxiliary，
             // 再补 CanJoinAllSpaces / FullScreenAuxiliary / CanJoinAllApplications。
             behavior &= !NSWindowCollectionBehavior::FullScreenPrimary;
@@ -123,8 +132,9 @@ pub fn set_icon_visible(visible: bool) {
     }
 }
 
-/// 给应用的所有窗口补上「加入其他 App 全屏 Space」的集合行为（任意线程可调用）。
-/// 必须在窗口创建之后、首次唤起之前调用一次；之后新开的窗口也要再补。
+/// 给「所有 Space」的全局入口窗口补上「加入其他 App 全屏 Space」的集合行为
+/// （任意线程可调用）。普通插件窗口（`workspaces="current"`）会被跳过。
+/// 必须在窗口创建之后、首次唤起之前调用一次；之后新开的入口窗口也要再补。
 /// 详见 `imp::enable_fullscreen_join` 的注释。与 `activate()` 一样同步执行：
 /// 热键唤起时要在紧随其后的 `win.show()` 之前把集合行为设置到位。
 pub fn enable_fullscreen_join() {

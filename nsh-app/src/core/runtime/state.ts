@@ -43,6 +43,8 @@ export const inlineListeners = new Set<(pluginId: string, text: string) => void>
 /** 插件的 onInput 回调：每个插件一个转发器，避免每次视图重挂载都泄漏一个闭包。 */
 export const inlineCallbacks = new Map<string, Set<(text: string) => void>>();
 export const inlineOwners = new Map<string, (pluginId: string, text: string) => void>();
+/** 插件的 onSubmit 回调：启动器输入框按 ↵ 时通知当前内联插件提交载荷。 */
+export const inlineSubmitCallbacks = new Map<string, Set<() => void>>();
 
 /** 后台服务插件常驻，窗口 / 内联关闭不参与回收。 */
 export function isBackground(def: PluginDefinition | undefined): boolean {
