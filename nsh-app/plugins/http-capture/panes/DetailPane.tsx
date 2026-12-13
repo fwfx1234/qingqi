@@ -1,5 +1,6 @@
-// 右侧详情（36%）：请求 / 响应 / Headers / 构造 四个页签 + 复制 cURL。
+// 右侧详情（36%）：请求 / 响应 / Headers / 构造 四个页签 + 复制 cURL + 备注。
 import { Scroll, Text, View } from "nsh";
+import { Input } from "nsh/base";
 import { EmptyState, TextButton } from "../../../src/ui/Controls";
 import type { CaptureModel } from "../model";
 
@@ -36,11 +37,16 @@ export function DetailPane(props: { model: CaptureModel }) {
                   {entry().scheme.toUpperCase()} · {entry().method} · {entry().host}
                 </Text>
               </View>
-              <If when={entry().note}>
-                <Text class="rounded-(--radius-control) bg-[#FBF3E6] px-2 py-1 text-[10px] text-warning">
-                  {entry().note}
-                </Text>
-              </If>
+              <View class="flex-row items-center gap-2">
+                <Text class="w-14 shrink-0 text-[10px] text-ink-3">备注</Text>
+                <Input
+                  testID="capture-note"
+                  value={entry().note}
+                  onChange={({ value }) => void model.setNote(value)}
+                  placeholder="给这条请求加备注"
+                  class="flex-1 rounded-(--radius-control) border border-input bg-card px-2 py-1 text-[10px] text-foreground"
+                />
+              </View>
               <If when={model.detailTab() === "request"}>
                 <Text class="text-[10px] text-ink-3">请求头</Text>
                 <Text class="font-mono text-[10px] leading-4 text-foreground">{entry().requestHeaders}</Text>
@@ -62,11 +68,38 @@ export function DetailPane(props: { model: CaptureModel }) {
                 </Text>
               </If>
               <If when={model.detailTab() === "curl"}>
-                <Text class="text-[10px] text-ink-3">复现命令</Text>
-                <Text class="font-mono text-[10px] leading-4 text-foreground">
-                  {`curl -X ${entry().method} '${entry().scheme}://${entry().host}${entry().path}'`}
+                <Text class="text-[10px] text-ink-3">复现命令（可编辑后直接发送）</Text>
+                <View class="flex-row items-center gap-2">
+                  <Input
+                    testID="send-method"
+                    value={model.draftMethod()}
+                    onChange={({ value }) => model.draftMethod.set(value.toUpperCase())}
+                    class="w-20 rounded-(--radius-control) border border-input bg-card px-2 py-1 text-center font-mono text-[10px] text-foreground"
+                  />
+                  <Input
+                    testID="send-url"
+                    value={model.draftUrl()}
+                    onChange={({ value }) => model.draftUrl.set(value)}
+                    placeholder="https://example.com/path"
+                    class="flex-1 rounded-(--radius-control) border border-input bg-card px-2 py-1 font-mono text-[10px] text-foreground"
+                  />
+                </View>
+                <Text class="text-[10px] text-ink-3">请求体</Text>
+                <Input
+                  testID="send-body"
+                  value={model.draftBody()}
+                  onChange={({ value }) => model.draftBody.set(value)}
+                  multiline
+                  placeholder="可选"
+                  class="h-[80px] rounded-(--radius-control) border border-input bg-card px-2 py-1 font-mono text-[10px] leading-4 text-foreground"
+                />
+                <View class="flex-row items-center gap-2">
+                  <TextButton label="发送" onPress={() => void model.send()} />
+                  <Text class="text-[10px] text-ink-2">{model.sendState()}</Text>
+                </View>
+                <Text class="text-[10px] leading-4 text-ink-3">
+                  发送走宿主 HTTP 客户端，不经过本机代理，也不会被自己抓到。
                 </Text>
-                <Text class="mt-2 text-[10px] text-ink-3">HTTPS 请求没有解密内容，只能复现目标地址。</Text>
               </If>
             </View>
           )}

@@ -20,12 +20,55 @@ export function useCaptureRules(qingqi: Qingqi, notice: Signal<string>) {
   const draftTarget = signal("http://127.0.0.1:3000");
   const draftStatus = signal("200");
   const draftBody = signal('{"code":0}');
+  /** 恢复标记：规则只在启动时从 store 灌回引擎一次。 */
+  let restored = false;
+  const RULES_KEY = "capture.rules.v1";
+  const DELAY_KEY = "capture.delay.v1";
+
+  /** 把当前规则与弱网延迟写回插件 store，供下次启动恢复。 */
+  const persistRules = async () => {
+    await qingqi.store.set(RULES_KEY, rules());
+    await qingqi.store.set(DELAY_KEY, delayMs());
+  };
+
+  /**
+   * 启动时恢复规则与弱网：Rust 引擎的规则只存内存，重启即丢，
+   * 这里把 store 里的快照逐条 addRule 灌回，并按原状态启用/停用。
+   */
+  const restoreRules = async () => {
+    if (restored) return;
+    restored = true;
+    try {
+      const saved = await qingqi.store.get<CaptureRule[]>(RULES_KEY);
+      if (Array.isArray(saved)) {
+        for (const rule of saved) {
+          const created = await qingqi.engines.capture.addRule({
+            kind: rule.kind,
+            pattern: rule.pattern,
+            method: rule.method,
+            status: rule.status,
+            body: rule.body,
+            target: rule.target,
+          });
+          if (!rule.enabled) await qingqi.engines.capture.toggleRule(created.id, false);
+        }
+      }
+      const savedDelay = await qingqi.store.get<number>(DELAY_KEY);
+      if (typeof savedDelay === "number" && savedDelay > 0) {
+        await qingqi.engines.capture.setDelay(savedDelay);
+      }
+      rules.set(await qingqi.engines.capture.rules());
+      delayMs.set(await qingqi.engines.capture.delay());
+    } catch {
+      // 恢复失败不阻断插件：规则留空，用户可重新添加。
+    }
+  };
 
   /** 轮询时同步挂起队列；规则面板打开时才额外读规则与弱网延迟。 */
   const sync = async () => {
     // 挂起队列每次都要看：断点命中后界面要立刻弹出处置条。
     const waiting = await qingqi.engines.capture.pending();
-    if (waiting.length !== held().length) held.set(waiting);
+    held.set(waiting);
     if (!rulesOpen()) return;
     rules.set(await qingqi.engines.capture.rules());
     delayMs.set(await qingqi.engines.capture.delay());
@@ -60,6 +103,7 @@ export function useCaptureRules(qingqi: Qingqi, notice: Signal<string>) {
         target: kind === "rewrite" ? draftTarget().trim() : "",
       });
       rules.set(await qingqi.engines.capture.rules());
+      await persistRules();
       notice.set(`已添加规则 #${created.id}：${pattern}`);
     } catch (error) {
       notice.set(`添加规则失败：${String(error)}`);
@@ -71,17 +115,20 @@ export function useCaptureRules(qingqi: Qingqi, notice: Signal<string>) {
     await qingqi.engines.capture.clearRules();
     rules.set(await qingqi.engines.capture.rules());
     held.set(await qingqi.engines.capture.pending());
+    await persistRules();
     notice.set("已清空全部规则");
   };
 
   const toggleRule = async (rule: CaptureRule) => {
     await qingqi.engines.capture.toggleRule(rule.id, !rule.enabled);
     rules.set(await qingqi.engines.capture.rules());
+    await persistRules();
   };
 
   const removeRule = async (rule: CaptureRule) => {
     await qingqi.engines.capture.removeRule(rule.id);
     rules.set(await qingqi.engines.capture.rules());
+    await persistRules();
     notice.set(`已删除规则 #${rule.id}`);
   };
 
@@ -102,10 +149,12 @@ export function useCaptureRules(qingqi: Qingqi, notice: Signal<string>) {
   const setDelay = async (ms: number) => {
     await qingqi.engines.capture.setDelay(ms);
     delayMs.set(await qingqi.engines.capture.delay());
+    await persistRules();
     notice.set(ms > 0 ? `弱网延迟 ${ms} ms` : "已关闭弱网");
   };
 
   return {
+    restoreRules,
     rulesOpen,
     ruleTab,
     rules,

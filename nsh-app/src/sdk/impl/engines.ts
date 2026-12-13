@@ -15,6 +15,23 @@ import { toCaptureRule } from "./shared";
 
 type Cleanups = (() => void)[];
 
+/** 把原生抓包状态（snake_case 字段）收敛成契约里的 CaptureStatus。 */
+function toCaptureStatus(status: {
+  running: boolean;
+  port: number;
+  count: number;
+  https_decrypt?: boolean;
+  error: string;
+}) {
+  return {
+    running: status.running,
+    port: status.port,
+    count: status.count,
+    httpsDecrypt: status.https_decrypt ?? false,
+    error: status.error,
+  };
+}
+
 export function createEnginesApi(owner: string, cleanups: Cleanups): Qingqi["engines"] {
   return {
     helper: {
@@ -89,11 +106,12 @@ export function createEnginesApi(owner: string, cleanups: Cleanups): Qingqi["eng
       },
     },
     capture: {
-      start: async (port = 8899) => Capture.start(port),
-      stop: async () => Capture.stop(),
-      status: async () => Capture.status(),
+      start: async (port = 8899) => toCaptureStatus(Capture.start(port)),
+      stop: async () => toCaptureStatus(Capture.stop()),
+      status: async () => toCaptureStatus(Capture.status()),
       list: async () => Capture.list(),
       clear: async () => Capture.clear(),
+      setNote: async (id, note) => Capture.setNote(id, note),
       rules: async () => Capture.rules().map(toCaptureRule),
       addRule: async (rule) =>
         toCaptureRule(
@@ -124,6 +142,8 @@ export function createEnginesApi(owner: string, cleanups: Cleanups): Qingqi["eng
         })),
       decide: async (id, options) =>
         Capture.decide(id, options.action, options.status ?? 0, options.body ?? ""),
+      setHttpsDecrypt: async (enabled) => Capture.setHttpsDecrypt(enabled),
+      caPem: async () => Capture.caPem(),
     },
     remote: {
       connect: (opts) => remoteEngine.connect(opts),

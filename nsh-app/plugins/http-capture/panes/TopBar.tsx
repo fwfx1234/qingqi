@@ -23,7 +23,21 @@ export function TopBar(props: { model: CaptureModel }) {
       >
         {model.systemProxy() ? "● 系统代理已指向本机" : "○ 系统代理未接管"}
       </Text>
-      <Text class="text-[11px] text-warning">HTTPS 仅记录隧道，不解密</Text>
+      <Text
+        testID="capture-https-toggle"
+        class="text-[11px]"
+        classList={{ "text-primary": model.httpsDecrypt(), "text-ink-3": !model.httpsDecrypt() }}
+        onPress={() => void model.toggleHttps()}
+      >
+        {model.httpsDecrypt() ? "◇ HTTPS 解密：开" : "◇ HTTPS 解密：关"}
+      </Text>
+      <Text
+        testID="capture-ca-export"
+        class="text-[10px] text-ink-2 underline"
+        onPress={() => void model.exportCa()}
+      >
+        导出 CA
+      </Text>
       <View
         testID="capture-rules-open"
         class="rounded-(--radius-control) border border-border px-2 py-0.5"

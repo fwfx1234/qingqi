@@ -2,7 +2,7 @@
   "id": "com.qingqi.qr-code",
   "manifest": {
     "name": "二维码",
-    "description": "输入文字实时生成二维码",
+    "description": "输入实时生成 · 剪贴板图片识别 · 历史记录",
     "icon": "qr",
     "keywords": [
       "二维码",
@@ -31,10 +31,12 @@
     {
       "id": "open",
       "title": "二维码",
-      "description": "输入文字实时生成二维码",
+      "description": "输入实时生成 · 剪贴板图片识别 · 历史记录",
       "keywords": [
         "二维码",
-        "qr"
+        "qr",
+        "扫码",
+        "识别"
       ],
       "cmds": [
         "qr",

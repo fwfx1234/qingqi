@@ -29,7 +29,7 @@ export function HttpCapture(props: { ctx: PluginContext }) {
         <StatusBar
           left={`${model.recording() ? "代理运行中" : "代理已停止"} · 127.0.0.1:${model.port()}`}
           center={<Text class="text-[10px] text-primary">{model.notice()}</Text>}
-          right={`系统代理 ${model.systemProxy() ? "开启" : "关闭"} · HTTPS 隧道`}
+          right={`系统代理 ${model.systemProxy() ? "开启" : "关闭"} · HTTPS ${model.httpsDecrypt() ? "已解密" : "仅隧道"}`}
         />
       </View>
 

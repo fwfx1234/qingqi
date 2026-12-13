@@ -19,10 +19,21 @@ export function useCaptureEntries(qingqi: Qingqi, notice: Signal<string>) {
   /** 折叠的域名。 */
   const collapsed = signal<string[]>([]);
 
-  /** 只拉列表；状态、挂起队列与规则由 model 的 refresh 统一编排。 */
+  /**
+   * 只拉列表；状态、挂起队列与规则由 model 的 refresh 统一编排。
+   * 用「数量 + 每条状态/大小/备注」的签名判断变化：请求状态从 0 变成 200、
+   * 或备注被编辑时条数不变，旧逻辑只比长度会漏掉这些更新。
+   */
+  const signatureOf = (list: CaptureEntry[]) =>
+    list.map((entry) => `${entry.id}:${entry.status}:${entry.size}:${entry.note}`).join("|");
+  let lastSignature = "";
   const refresh = async () => {
     const list = await qingqi.engines.capture.list();
-    if (list.length !== entries().length) entries.set(list);
+    const signature = signatureOf(list);
+    if (signature !== lastSignature) {
+      lastSignature = signature;
+      entries.set(list);
+    }
   };
 
   /** 当前过滤后的记录（Host 过滤 + 分类过滤）。 */
@@ -98,7 +109,19 @@ export function useCaptureEntries(qingqi: Qingqi, notice: Signal<string>) {
     await qingqi.engines.capture.clear();
     entries.set([]);
     selectedId.set(0);
+    lastSignature = "";
     notice.set("已清空记录");
+  };
+
+  /** 编辑当前记录的备注；写完立刻更新本地列表，不必等下一次轮询。 */
+  const setNote = async (note: string) => {
+    const entry = current();
+    if (!entry) return;
+    const ok = await qingqi.engines.capture.setNote(entry.id, note);
+    if (!ok) return;
+    entries.update((list) => list.map((item) => (item.id === entry.id ? { ...item, note } : item)));
+    lastSignature = signatureOf(entries());
+    notice.set(note ? "已保存备注" : "已清除备注");
   };
 
   return {
@@ -120,6 +143,7 @@ export function useCaptureEntries(qingqi: Qingqi, notice: Signal<string>) {
     copyCurl,
     exportHar,
     clear,
+    setNote,
   };
 }
 

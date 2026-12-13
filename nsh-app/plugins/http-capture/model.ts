@@ -31,6 +31,7 @@ export function useCapture(ctx: PluginContext) {
       proxy.applyStatus(await qingqi.engines.capture.status());
       await entries.refresh();
       await rules.sync();
+      replayModel.syncDraft();
     } catch (error) {
       proxy.proxyError.set(`抓包模块不可用：${String(error)}`);
     }
@@ -38,8 +39,12 @@ export function useCapture(ctx: PluginContext) {
 
   // 端口 / 系统代理偏好存插件自己的 store；800ms 轮询保持抓包列表实时。
   effect(() => {
-    void proxy.loadSettings();
-    void refresh();
+    void (async () => {
+      await proxy.loadSettings();
+      // 先恢复规则到引擎，再做第一次刷新，避免首屏规则数为 0。
+      await rules.restoreRules();
+      await refresh();
+    })();
     const timer = setInterval(() => void refresh(), 800);
     return () => clearInterval(timer);
   });

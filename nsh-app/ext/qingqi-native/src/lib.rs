@@ -566,6 +566,8 @@ pub struct CaptureStatus {
     pub port: u32,
     /// 已记录的请求数。
     pub count: u32,
+    /// HTTPS 解密（MITM）是否开启。
+    pub https_decrypt: bool,
     /// 启动失败时的原因。
     pub error: String,
 }
@@ -654,25 +656,63 @@ impl Capture {
     /// 启动代理；端口为 0 时用 8899。
     pub fn start(port: u32) -> CaptureStatus {
         let status = capture::start(port.min(u16::MAX as u32) as u16);
-        CaptureStatus { running: status.running, port: status.port as u32, count: status.count, error: status.error }
+        CaptureStatus {
+            running: status.running,
+            port: status.port as u32,
+            count: status.count,
+            https_decrypt: status.https_decrypt,
+            error: status.error,
+        }
     }
 
     /// 停止代理。
     pub fn stop() -> CaptureStatus {
         capture::stop();
         let status = capture::status();
-        CaptureStatus { running: status.running, port: status.port as u32, count: status.count, error: status.error }
+        CaptureStatus {
+            running: status.running,
+            port: status.port as u32,
+            count: status.count,
+            https_decrypt: status.https_decrypt,
+            error: status.error,
+        }
     }
 
     /// 当前状态。
     pub fn status() -> CaptureStatus {
         let status = capture::status();
-        CaptureStatus { running: status.running, port: status.port as u32, count: status.count, error: status.error }
+        CaptureStatus {
+            running: status.running,
+            port: status.port as u32,
+            count: status.count,
+            https_decrypt: status.https_decrypt,
+            error: status.error,
+        }
     }
 
     /// 清空记录。
     pub fn clear() {
         capture::clear();
+    }
+
+    /// 修改一条记录的备注，返回是否命中。
+    pub fn set_note(id: u32, note: String) -> bool {
+        capture::set_note(id as u64, note)
+    }
+
+    /// 开启 / 关闭 HTTPS 解密（MITM）。需先信任 CA 证书，否则浏览器会报证书错误。
+    pub fn set_https_decrypt(enabled: bool) {
+        capture::set_https_decrypt(enabled);
+    }
+
+    /// 当前 HTTPS 解密是否开启。
+    pub fn https_decrypt() -> bool {
+        capture::https_decrypt()
+    }
+
+    /// 导出 MITM 根证书 PEM，供用户安装到系统钥匙串并设为信任。
+    pub fn ca_pem() -> String {
+        capture::ca_pem()
     }
 
     /// 按时间倒序返回记录。

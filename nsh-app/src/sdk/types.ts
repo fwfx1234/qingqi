@@ -1598,6 +1598,8 @@ export interface CaptureStatus {
   port: number;
   /** 已捕获条数。 */
   count: number;
+  /** HTTPS 解密（MITM）是否开启。 */
+  httpsDecrypt: boolean;
   /** 最近一次失败原因；正常时为空串。 */
   error: string;
 }
@@ -1900,6 +1902,15 @@ export interface EnginesAPI {
      */
     clear(): Promise<void>;
     /**
+     * 修改一条捕获记录的备注。
+     * @param id 记录 id，来自 {@link CaptureEntry.id}。
+     * @param note 新的备注文本；空串清除。
+     * @returns 是否找到并修改了该记录。
+     * @example
+     * await qingqi.engines.capture.setNote(12, "待复现");
+     */
+    setNote(id: number, note: string): Promise<boolean>;
+    /**
      * 列出全部抓包规则（按添加顺序）。
      * @returns 规则数组，字段见 {@link CaptureRule}。
      * @example
@@ -1971,6 +1982,21 @@ export interface EnginesAPI {
       id: number,
       options: { action: CaptureDecision; status?: number; body?: string }
     ): Promise<void>;
+    /**
+     * 开启或关闭 HTTPS 解密（中间人）。
+     *
+     * 关闭时 CONNECT 只记录目标主机；开启后本地终止 TLS 并记录明文请求 / 响应。
+     * 必须先把 `caPem()` 导出的根证书安装到系统钥匙串并设为
+     * 「始终信任」，否则浏览器会因证书不受信任而中断连接。
+     * @param enabled 为 true 开启解密。
+     * @returns 设置完成后兑现。
+     */
+    setHttpsDecrypt(enabled: boolean): Promise<void>;
+    /**
+     * 导出 HTTPS 解密用的根证书 PEM。
+     * @returns 根证书的 PEM 文本；用户需写入 .cer 文件并安装信任。
+     */
+    caPem(): Promise<string>;
   };
   /** SSH / SFTP 远程引擎子 API。 */
   remote: {

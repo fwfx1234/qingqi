@@ -2,13 +2,10 @@
 //! 只负责字节流 → 请求行 / 头字段 / 主机端口的解析，不涉及抓包状态与规则。
 
 use std::io::Read;
-use std::net::TcpStream;
-use std::time::Duration;
 
-/// 从 TCP 流读取到 `\r\n\r\n` 分隔的头部，返回（头文本, 剩余字节）。
-/// 15 秒读超时、头部上限 64 KB；空流返回 None。
-pub(crate) fn read_headers(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
-    stream.set_read_timeout(Some(Duration::from_secs(15))).ok();
+/// 从字节流读取到 `\r\n\r\n` 分隔的头部，返回（头文本, 剩余字节）。
+/// 同时服务明文 TCP 与 TLS 流；头部上限 64 KB；空流返回 None。
+pub(crate) fn read_headers(stream: &mut dyn Read) -> Option<(String, Vec<u8>)> {
     let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {

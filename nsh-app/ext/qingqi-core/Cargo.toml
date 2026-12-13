@@ -25,3 +25,9 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
 futures-util = "0.3"
 sha2 = "0.10"
+# HTTPS 抓包（MITM）：本地终止 TLS 需要 rustls 服务端能力，rcgen 动态签发叶证书。
+# 统一用 ring 加密后端，与 reqwest 的 rustls-tls 保持一致，避免多 provider 冲突。
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls-pemfile = "2"
+webpki-roots = "0.26"

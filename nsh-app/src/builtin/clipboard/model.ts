@@ -2,6 +2,7 @@
 //
 // 数据全部来自 SQLite（core/clipboard），视图只读信号与动作。
 import { Clipboard, computed, effect, keymap, signal } from "nsh";
+import { readFile } from "fs/promises";
 import type { ListRef } from "nsh";
 import {
   clipVersion,
@@ -12,6 +13,7 @@ import {
   historyRemove,
   markSeen,
 } from "../../core/clipboard";
+import { bytesToBase64 } from "../../sdk/bytes";
 import type { ClipKind, ClipRecord, PluginContext } from "../../sdk/types";
 import { FILTERS, PAGE_SIZE } from "./format";
 
@@ -159,7 +161,10 @@ export function useClipboard(ctx?: PluginContext) {
     try {
       const text = record.files?.length ? record.files.join("\n") : record.content;
       if (record.imagePath) {
-        await Clipboard.writeImage(`file://${record.imagePath}`);
+        // writeImage 只收 data URL 或 readImage 给过的 url，裸 file:// 路径不认。
+        // 图片落盘固定为 PNG（见 core/clipboard::persistImage），读回字节转 data URL。
+        const bytes = await readFile(record.imagePath);
+        await Clipboard.writeImage(`data:image/png;base64,${bytesToBase64(bytes)}`);
       } else {
         await Clipboard.writeText(text);
         // 通知采集器这条是自己写回去的，别又记一遍。
