@@ -36,6 +36,11 @@ export function useClipboard(ctx?: PluginContext) {
   const loaded = signal(PAGE_SIZE);
   /** 虚拟列表句柄：键盘移动用原生 scrollToIndex，行是回收复用的，不能缓存行句柄。 */
   let listRef: ListRef | null = null;
+  /** 双击会先收到一次 clickCount=1，再收到 clickCount=2；只允许第二次真正写剪贴板。 */
+  let copying = false;
+  /** 部分后端不上报 clickCount，用时间戳兜底判定同一行的双击。 */
+  const DOUBLE_PRESS_MS = 450;
+  let lastPress = { at: 0, index: -1 };
   /**
    * 视口首行下标与可见行数（软件跟踪）。方向键只在选中项越出可视区时才滚动，
    * 区内上下移动列表保持静止，走到底边才滚一行；鼠标滚轮滚动后由 onScrollEnd 校正。
@@ -148,16 +153,18 @@ export function useClipboard(ctx?: PluginContext) {
   };
 
   /**
-   * 把当前选中的记录写回系统剪贴板并关窗。
+   * 把指定记录写回系统剪贴板并关窗（回车 / 双击共用）。
    *
    * 文本 / 链接 / 文件复制正文；图片优先写回图片。写失败时保留窗口并提示，
-   * 不假装成功，也不吞掉用户的选中。
+   * 不假装成功，也不吞掉用户的选中。传入具体记录而不是读 `selected()`，
+   * 是为了双击时复制的就是被双击那一行，不受信号更新时序影响。
+   *
+   * @param record 要复制的记录；列表为空时什么都不做。
    */
-  async function copySelected(): Promise<void> {
-    // 设置浮层 / 确认框打开时回车是在操作它们，不抢去复制记录。
-    if (settingsOpen() || confirmClear()) return;
-    const record = selected();
-    if (!record) return;
+  async function copyRecord(record: ClipRecord | undefined): Promise<void> {
+    // 设置浮层 / 确认框打开时不抢用户的操作；连续触发只写一次。
+    if (copying || settingsOpen() || confirmClear() || !record) return;
+    copying = true;
     try {
       const text = record.files?.length ? record.files.join("\n") : record.content;
       if (record.imagePath) {
@@ -174,7 +181,29 @@ export function useClipboard(ctx?: PluginContext) {
       ctx?.window?.close();
     } catch (error) {
       notice.set(`复制失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      copying = false;
     }
+  }
+
+  /** 回车：复制当前选中行并关窗。 */
+  function copySelected(): Promise<void> {
+    return copyRecord(selected());
+  }
+
+  /**
+   * 列表行的点击处理：单击只选中，同一行短时间内第二次点击即复制并关窗。
+   * 平台给了 clickCount 时由视图层直接触发复制，这里兜住 clickCount 恒为 1 的后端。
+   *
+   * @param at 被点击的行下标。
+   * @param record 被点击行的记录。
+   */
+  function tapRow(at: number, record: ClipRecord): void {
+    index.set(at);
+    const now = Date.now();
+    const isDouble = lastPress.index === at && now - lastPress.at <= DOUBLE_PRESS_MS;
+    lastPress = { at: now, index: at };
+    if (isDouble) void copyRecord(record);
   }
 
   const clear = () => {
@@ -216,6 +245,8 @@ export function useClipboard(ctx?: PluginContext) {
     togglePin,
     remove,
     copySelected,
+    copyRecord,
+    tapRow,
     clear,
     attachList,
     syncScrollFromList,

@@ -14,8 +14,8 @@
 |---|---|---|
 | 单一宿主 API `qingqi.*` | ✅ | `nsh-app/src/sdk/`（契约 + 宿主 API 构造）、`nsh-app/src/core/`（宿主实现）、`nsh-app/ext/qingqi-native/`（Rust nshm） |
 | `definePlugin` / manifest / features | ✅ | `packages/sdk/` 对外入口；各插件 `plugins/<id>/manifest.json` 是插件自带的元数据单一来源，`manifest.ts` 只做类型适配 |
-| 插件目录 `plugins/<id>/` | ✅ | 11 个插件，各自带 `nsh.json`（id/version/apiVersion/engines） |
-| 内置插件（剪贴板/设置/关于/托盘） | ✅ | `nsh-app/src/builtin/`，与动态插件同一套契约 |
+| 插件目录 `plugins/<id>/` | ✅ | 11 个插件，各自带 `nsh.json`（name/id/version/build/minRuntime/capabilities）与 `manifest.json`（含 apiVersion/features） |
+| 内置插件（剪贴板/设置/关于/托盘/插件工作台） | ✅ | `nsh-app/src/builtin/`，与动态插件同一套契约 |
 | inline 内联画布 / 分离 window / 模板插件 | ✅ | `src/host/InlineCanvas.tsx`、`PluginWindow.tsx`、`TemplateView.tsx` |
 | SQLite 剪贴板 / 插件 KV / frecency | ✅ | `src/core/clipboard.ts`、`db.ts`、`store.ts`、`catalog.ts` |
 | 15 秒未确认自动回滚 | ✅ | `ext/qingqi-native/src/display.rs`（CoreGraphics FFI）+ `src/core/engines.ts` |
@@ -38,9 +38,9 @@
 
 ## 0. 一句话结论
 
-QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成四层：**基座（启动器内核 + 内联画布）**、**宿主 API 能力（宿主内建，随包编译）**、**helper 进程（官方预装，按需唤起）**、**动态插件（nshpkg，纯 TSX）**。
+QingQi采用 **「内联画布为中心」** 的插件范式，拆成四层：**基座（启动器内核 + 内联画布）**、**宿主 API 能力（宿主内建，随包编译）**、**helper 进程（官方预装，按需唤起）**、**动态插件（nshpkg，纯 TSX）**。
 
-- 核心交互范式对齐 uTools：**插件默认内嵌在启动器画布**，用户输入 → 匹配功能入口（feature）→ 内联展示，想独立才「分离」成窗口。
+- 核心交互范式：**插件默认内嵌在启动器画布**，用户输入 → 匹配功能入口（feature）→ 内联展示，想独立才「分离」成窗口。
 - 安装包内置基座 + 剪贴板核心 + 轻量宿主 API 能力；**重引擎**（SSH 终端、HTTP 抓包、下载引擎、显示控制）以 **helper 进程**形式随包预装，但**不常驻内存**，插件首次使用时才按需唤起。
 - 其余插件全部以 **`.nshpkg`** 打包、运行期加载，通过宿主 API 接口或 helper 通道开发。签名验证可选（默认关闭，见 [打包与分发](distribution.md)），宿主 API 走通道白名单；用户对所用插件负全责（见 §6）。
 - **插件按「界面形态」分三种**：① `inline`（内联画布，**默认与一等公民**）；② `window`（独立窗口，「分离」后）；③ `background`（无 UI 后台）。另有正交的 `template` 模板插件（低门槛，只填数据不写 UI）。
@@ -77,7 +77,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 
 ## 2a. 实现分层：Rust 内核与可替换 UI（2026-12-09 落地）
 
-产品形态是类 uTools 的快捷键启动器 + 插件平台。实现层的硬约束是：**Rust 提供全面稳定的接口，UI 层与插件层只做简单封装，因为后期可能整体换掉 UI 层**。因此业务实现与状态机必须留在 Rust，不能沉淀在 TS 侧。
+产品形态是快捷键唤出的启动器 + 插件平台。实现层的硬约束是：**Rust 提供全面稳定的接口，UI 层与插件层只做简单封装，因为后期可能整体换掉 UI 层**。因此业务实现与状态机必须留在 Rust，不能沉淀在 TS 侧。
 
 | 层 | 位置 | 依赖 | 职责 |
 |---|---|---|---|
@@ -166,7 +166,7 @@ QingQi采用 **uTools 式「内联画布为中心」** 的插件范式，拆成�
 |---|---|
 | 命令注册表 | 合并内置命令 + 各插件 `features` 静态元数据，统一排序、上下文打分、前缀解析 |
 | 启动器 UI | 输入框 + 结果列表 + 弹层，全局热键唤起，Esc 逐层回退 |
-| **内联画布** | 启动器预留的内嵌渲染区，承载 `inline` 插件与 `template` 插件的展示（uTools BrowserView 的对应物） |
+| **内联画布** | 启动器预留的内嵌渲染区，承载 `inline` 插件与 `template` 插件的展示 |
 | **输入源识别** | 自动识别输入/剪贴板类型（json/base64/时间戳/文件/图片/窗口），驱动上下文打分与 feature 路由 |
 | 插件管理器 | 发现、启用/禁用、版本、来源展示、卸载 |
 | 设置中心 | 主题、快捷键、开机自启、窗口保留时长等全局设置 |
@@ -265,7 +265,7 @@ QingQi 插件平台的信任模型是「用户负责 + 工程隔离」，不是�
 
 ### 7.1 三种界面形态（内联为中心）
 
-> 本节对齐 uTools 的「搜索框内联为中心」范式：插件**默认内嵌在启动器画布**，只有需要独立窗口时才「分离」。这是本版设计相对前版的**范式反转**——`inline` 从「次要形态」提升为一等公民，`window` 降为「分离后的例外」。
+> 本节采用「搜索框内联为中心」范式：插件**默认内嵌在启动器画布**，只有需要独立窗口时才「分离」。这是本版设计相对前版的**范式反转**——`inline` 从「次要形态」提升为一等公民，`window` 降为「分离后的例外」。
 
 | 形态 | 说明 | 定位 |
 |---|---|---|
@@ -273,7 +273,7 @@ QingQi 插件平台的信任模型是「用户负责 + 工程隔离」，不是�
 | `window` | 独立窗口（用户从内联画布「分离」），统一外壳 | 需要长时、多面板、多开的工具 |
 | `background` | 无 UI 后台插件 | 剪贴板监听、托盘网速等常驻任务 |
 
-**关键交互模型（对齐 uTools）**：
+**关键交互模型**：
 
 ```
 用户唤起启动器（全局热键）
@@ -287,13 +287,13 @@ QingQi 插件平台的信任模型是「用户负责 + 工程隔离」，不是�
   └─ 用户可「分离」→ 内联画布转独立窗口（window 形态）
 ```
 
-**feature 是一等公民**（对齐 uTools 的 `features`）：一个插件不再等于「一个窗口」，而是等于「一组 feature」，每个 feature 有独立的触发指令（`cmds`）与职责。例：一个「编码工具」插件可提供 `md5` / `时间戳` / `base64` 三个 feature，各自独立被搜到、各自在内联画布里呈现。
+**feature 是一等公民**：一个插件不再等于「一个窗口」，而是等于「一组 feature」，每个 feature 有独立的触发指令（`cmds`）与职责。例：一个「编码工具」插件可提供 `md5` / `时间戳` / `base64` 三个 feature，各自独立被搜到、各自在内联画布里呈现。
 
-> 与 uTools 的对应：`features` ↔ 本设计的 `contributes.features`（原 `contributes.commands` 升级）；内联画布 ↔ BrowserView；「分离」↔ uTools 的分离功能；`template` 形态 ↔ uTools 的 `window.exports` 模板插件。
+> 形态对应关系：`features` 对应 `contributes.features`（由原 `contributes.commands` 升级）；内联画布承载 `inline` 与 `template` 插件；「分离」把内联画布转为独立窗口；`template` 为声明式模板插件形态。
 
 ### 7.1a 模板插件（`template` 形态，低门槛）
 
-> 对齐 uTools 的 `window.exports` 模板插件机制，目标是让**非前端开发者也能出插件**：不写 JSX，只声明模式 + 填数据 + 给回调，宿主负责渲染。
+> `template` 模板插件机制的目标是让**非前端开发者也能出插件**：不写 JSX，只声明模式 + 填数据 + 给回调，宿主负责渲染。
 
 | 模式 | 说明 | 典型场景 |
 |---|---|---|
@@ -303,7 +303,7 @@ QingQi 插件平台的信任模型是「用户负责 + 工程隔离」，不是�
 
 `template` 插件的 `manifest` 不写 `main`，改用 `template` 字段声明模式与回调；宿主内联画布按模式渲染。完整接口与示例见 [plugin-api.md](plugin-api.md) §28.3 与 [plugin-guide.md](plugin-guide.md) §8.2。
 
-> 注意：`template` 是「界面形态」之上的**开发范式**，与 `inline`/`window` 正交——`template` 默认渲染进内联画布（等价 uTools 的模板就是内联在搜索框里）。
+> 注意：`template` 是「界面形态」之上的**开发范式**，与 `inline`/`window` 正交——`template` 默认渲染进内联画布。
 
 ### 7.1b 形态与留存策略总表
 
@@ -487,7 +487,7 @@ export default definePlugin({
 | 启动器关闭/失焦 | inline 画布卸载，插件按留存策略回退 |
 | 命令执行 | inline 插件可直接在画布内完成操作，无需开窗 |
 
-**布局约束**：inline 画布由启动器分配高度（如 320px 弹层，可 `setExpandHeight` 动态调整，对齐 uTools），插件 `render(ctx)` 返回的 TSX 必须适配受限高度，不自绘外壳。适合 JSON 解析、二维码生成预览、单位换算、编码转换等「单面板即用」工具。
+**布局约束**：inline 画布由启动器分配高度（如 320px 弹层，可 `setExpandHeight` 动态调整），插件 `render(ctx)` 返回的 TSX 必须适配受限高度，不自绘外壳。适合 JSON 解析、二维码生成预览、单位换算、编码转换等「单面板即用」工具。
 
 **「分离」机制（inline → window）**：用户可将内联画布「分离」为独立窗口。分离时宿主调用插件 `onWindowOpen` 钩子，画布状态（输入、滚动、选中）迁移到窗口。窗口关闭后回到 inline 模式（若启动器仍开着）或 `registered` 态。
 

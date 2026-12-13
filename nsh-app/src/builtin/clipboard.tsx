@@ -36,7 +36,7 @@ export function ClipboardView(props: { ctx?: PluginContext }) {
 
       <StatusBar
         left={`已加载 ${model.visible().length} 条${model.hasMore() ? " · 继续滚动加载更多" : " · 已全部加载"}  ·  当前：${filterLabel(model)}`}
-        right={<Text class="text-[10px] text-ink-3">{model.notice() || "↵ 复制并隐藏  ·  采集 文本 / 图片 / 文件  ·  Alt+V"}</Text>}
+        right={<Text class="text-[10px] text-ink-3">{model.notice() || "双击 / ↵ 复制并关闭  ·  采集 文本 / 图片 / 文件  ·  Alt+V"}</Text>}
       />
 
       <ConfirmDialog

@@ -41,7 +41,7 @@ export function SectionTitle(props: { title: string; hint?: string; right?: JSX.
 /** 分段选择（主题、格式等）。 */
 export function Segmented<T extends string>(props: {
   value: T;
-  options: { value: T; label: string; count?: number }[];
+  options: { value: T; label: string; count?: number; testID?: string }[];
   onChange: (value: T) => void;
   class?: string;
 }) {

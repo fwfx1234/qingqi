@@ -1,8 +1,11 @@
 // 插件索引（Release 上的 `plugins.json`）：列出可安装的官方插件并逐个下载安装。
 //
-// 索引与插件包放在同一个 GitHub Release 上，宿主只认这一个地址：
-//   https://github.com/<owner>/<repo>/releases/latest/download/plugins.json
-// 换源只需改 `INDEX_URL` 或调用 `loadPluginIndex(url)`。
+// 工作台提供 GitHub / Gitee 两个渠道，各自记住自己的索引地址：
+//   GitHub 直接下载 `releases/latest/download/plugins.json`；
+//   Gitee 没有 latest/download 简写，默认走 API
+//   `https://gitee.com/api/v5/repos/<owner>/<repo>/releases/latest`，
+//   从最新 Release 的附件里找到 `plugins.json`，包也从这个附件所在目录下载。
+// 两个地址都能在工作台里改；换源不需要改代码。
 import * as fsp from "fs/promises";
 import { signal } from "nsh";
 import { PackagePlugins } from "qingqi-native";
@@ -31,17 +34,83 @@ export interface PluginIndexEntry {
   file: string;
 }
 
-/** 官方索引默认地址；换成自己的 fork 时改这里。 */
-export const INDEX_URL = "https://github.com/fwfx1234/qingqi/releases/latest/download/plugins.json";
+/** 下载渠道。 */
+export type PluginIndexChannel = "github" | "gitee";
+
+/** GitHub Release 索引默认地址。 */
+export const GITHUB_INDEX_URL = "https://github.com/fwfx1234/qingqi/releases/latest/download/plugins.json";
+/** Gitee 最新 Release 的 API 地址；解析出的附件才是索引文件。 */
+export const GITEE_INDEX_URL = "https://gitee.com/api/v5/repos/fwfx1234/qingqi/releases/latest";
+/** 兼容旧调用方：默认仍是 GitHub 渠道。 */
+export const INDEX_URL = GITHUB_INDEX_URL;
+
+/** 工作台渠道选项。 */
+export const INDEX_CHANNELS: { value: PluginIndexChannel; label: string }[] = [
+  { value: "github", label: "GitHub" },
+  { value: "gitee", label: "Gitee" },
+];
+
+/** 当前渠道。 */
+export const indexChannel = signal<PluginIndexChannel>("github");
+/** 每个渠道自己的索引地址（界面上改的地址只落到当前渠道）。 */
+export const indexUrls = signal<Record<PluginIndexChannel, string>>({
+  github: GITHUB_INDEX_URL,
+  gitee: GITEE_INDEX_URL,
+});
 
 /** 索引内容。 */
 export const pluginIndex = signal<PluginIndexEntry[]>([]);
-/** 索引地址（可在界面上改）。 */
-export const pluginIndexUrl = signal(INDEX_URL);
+/** 当前渠道的索引地址（可在界面上改）。 */
+export const pluginIndexUrl = signal(GITHUB_INDEX_URL);
+/** 索引文件实际所在目录：Gitee 渠道下由 API 解析出的附件地址算得。 */
+export const pluginIndexBase = signal(baseOf(GITHUB_INDEX_URL));
 /** 最近一次拉取/安装的说明。 */
 export const indexNotice = signal("");
 /** 是否正在拉取索引。 */
 export const indexLoading = signal(false);
+
+/**
+ * 切换下载渠道：套用该渠道上次填写的地址，清空上一个渠道的列表。
+ * 调用方负责随后重新拉取索引。
+ * @param channel 目标渠道。
+ */
+export function setIndexChannel(channel: PluginIndexChannel): void {
+  if (channel === indexChannel()) return;
+  indexChannel.set(channel);
+  pluginIndexUrl.set(indexUrls()[channel]);
+  pluginIndex.set([]);
+  indexNotice.set(`已切换到 ${channel === "gitee" ? "Gitee" : "GitHub"}，点「拉取」获取插件列表`);
+}
+
+/**
+ * 修改当前渠道的索引地址。
+ * @param url 新的索引地址。
+ */
+export function setIndexUrl(url: string): void {
+  const value = url.trim();
+  pluginIndexUrl.set(value);
+  indexUrls.update((urls) => ({ ...urls, [indexChannel()]: value }));
+}
+
+/**
+ * Gitee 的 API 只给元数据，需要把 `plugins.json` 附件换成真实下载地址。
+ * 其它地址（包括用户直接填的 Gitee 附件链接）原样返回。
+ * @param source 索引地址。
+ * @returns 真正可下载的索引 URL。
+ */
+async function resolveIndexUrl(source: string): Promise<string> {
+  if (!/^https:\/\/gitee\.com\/api\/v5\/repos\/[^/]+\/[^/]+\/releases\/latest(?:[?#]|$)/.test(source)) {
+    return source;
+  }
+  const response = await fetch(source);
+  if (!response.ok) throw new Error(`Gitee API 返回 ${response.status}`);
+  const release = (await response.json()) as {
+    assets?: { name?: string; browser_download_url?: string }[];
+  };
+  const asset = release.assets?.find((item) => item.name === "plugins.json");
+  if (!asset?.browser_download_url) throw new Error("最新 Release 没有 plugins.json 附件");
+  return asset.browser_download_url;
+}
 
 /** 把 URL 的最后一段去掉，得到同目录前缀。 */
 function baseOf(url: string): string {
@@ -65,18 +134,21 @@ export async function loadPluginIndex(url?: string): Promise<PluginIndexEntry[]>
     indexNotice.set("索引地址为空");
     return [];
   }
-  pluginIndexUrl.set(source);
+  setIndexUrl(source);
   indexLoading.set(true);
   indexNotice.set("正在拉取插件索引…");
   const staged = `${paths.temp}/qingqi-plugins-index-${Date.now()}.json`;
   try {
-    const outcome = await PackagePlugins.download(source, staged, "");
+    const indexUrl = await resolveIndexUrl(source);
+    const outcome = await PackagePlugins.download(indexUrl, staged, "");
     if (!outcome.ok) throw new Error(outcome.error);
     const text = new TextDecoder().decode(await fsp.readFile(staged));
     const parsed = JSON.parse(text) as { plugins?: PluginIndexEntry[] };
     const items = (parsed.plugins ?? []).filter((item) => item && item.id && item.file);
     pluginIndex.set(items);
-    indexNotice.set(items.length ? `索引里 ${items.length} 个插件` : "索引里没有插件");
+    // 包地址必须跟索引附件同目录；Gitee API 地址不能用来拼包路径。
+    pluginIndexBase.set(baseOf(indexUrl));
+    indexNotice.set(items.length ? `${indexChannel() === "gitee" ? "Gitee" : "GitHub"} 索引里 ${items.length} 个插件` : "索引里没有插件");
     return items;
   } catch (error) {
     indexNotice.set(`拉取索引失败：${error instanceof Error ? error.message : String(error)}`);
@@ -93,7 +165,7 @@ export async function loadPluginIndex(url?: string): Promise<PluginIndexEntry[]>
  * @returns 安装后的说明文本。
  */
 export async function installFromIndex(entry: PluginIndexEntry): Promise<string> {
-  const url = `${baseOf(pluginIndexUrl())}/${entry.file}`;
+  const url = `${pluginIndexBase() || baseOf(pluginIndexUrl())}/${entry.file}`;
   indexNotice.set(`正在下载 ${entry.name} ${entry.version}…`);
   try {
     await installPackageFromUrl(url, entry.sha256);

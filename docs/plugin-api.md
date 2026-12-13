@@ -1,7 +1,7 @@
 # QingQi插件原子接口文档
 
-> 契约版本：`apiVersion = "1.0"`（插件 manifest 声明的主版本）· 宿主 nsh：`0.9.0`
-> 文档修订：1.4（见 §29 变更记录）
+> 契约版本：`apiVersion = "1.0"`（插件 manifest 声明的主版本）· 插件运行时 `nsh 0.9.0` · 宿主最低版本 `0.9.2`
+> 文档修订：1.6（见 §28 变更记录）
 > 配套：[plugin-platform.md](plugin-platform.md)（架构与落地计划）、[plugin-guide.md](plugin-guide.md)（插件开发教程与运行原理）
 > 本文是插件作者与宿主实现之间的**唯一契约**。宿主内部模块可自由重构，此文档中的名字与语义不得随意变更。
 
@@ -76,8 +76,8 @@ type ErrorCode =
 
 ### 1.4 版本与兼容
 
-- `apiVersion` 主版本：`1.x` 兼容，`2.0` 才允许删改字段/方法。
-- 宿主启动校验插件 `manifest.apiVersion` major 与 `manifest.engines.nsh` 精确版本。
+- `apiVersion` 当前为 `"1.0"`；契约按主版本演进，`2.0` 才允许删改字段/方法。
+- 宿主安装/打开插件时校验 `manifest.apiVersion` 与包运行时版本：API 版本须为 `"1.0"`，包的 `minRuntime`（`nsh.json`）不得高于当前运行时（`0.9.0`）。
 - 不满足 → 插件置「不兼容」，管理器展示原因，**不加载、不影响其他插件**。
 
 ---
@@ -992,7 +992,7 @@ interface CommandDescriptor {
   title: string;
   subtitle?: string;
   keywords?: string[];
-  cmds?: string[];          // 触发指令（对齐 uTools 的 cmds；中文自动支持拼音/首字母）
+  cmds?: string[];          // 触发指令（中文自动支持拼音/首字母）
   prefixes?: string[];
   icon?: string;
   kind: "app" | "plugin" | "action";
@@ -1018,9 +1018,9 @@ interface CommandInvocation {
 }
 ```
 
-> **`features` vs `commands`**：`contributes.features` 是 manifest 里的**静态功能入口**（对齐 uTools 的 `features`，每个 feature 有独立 `cmds`），在 discovered 阶段写入命令目录、**不加载 JS** 即可被搜到；`commands.provide` 是**运行时动态命令**（在 `activate` 里注册），两者共用 `CommandDescriptor` 结构，统一进命令目录、统一排序。
+> **`features` vs `commands`**：`contributes.features` 是 manifest 里的**静态功能入口**（每个 feature 有独立 `cmds`），在 discovered 阶段写入命令目录、**不加载 JS** 即可被搜到；`commands.provide` 是**运行时动态命令**（在 `activate` 里注册），两者共用 `CommandDescriptor` 结构，统一进命令目录、统一排序。
 
-### 20.1 输入源自动识别（对齐 uTools）
+### 20.1 输入源自动识别
 
 启动器对用户输入/剪贴板自动识别类型，驱动 feature 路由与上下文打分：
 
@@ -1035,7 +1035,7 @@ interface CommandInvocation {
 | `window` | 当前活动窗口 | 标题/进程匹配 |
 | `text` | 其余文本 | 默认 |
 
-剪贴板 5 秒内有新内容时，唤起启动器**自动粘贴**到输入框（对齐 uTools 的自动粘贴）。非空输入时剪贴板内容不参与打分（安全语义，见 platform §安全）。
+剪贴板 5 秒内有新内容时，唤起启动器**自动粘贴**到输入框。非空输入时剪贴板内容不参与打分（安全语义，见 platform §安全）。
 
 ---
 
@@ -1366,7 +1366,7 @@ export default definePlugin({
     restore: "windows",       // "full" | "windows" | "none"：session 快照恢复级别（见平台文档 §7.4.2）
   },
   contributes: {
-    features: [               // 功能入口（对齐 uTools 的 features）
+    features: [               // 功能入口
       { id: "open", title: "快速启动", keywords: ["运行"] },
     ],
   },
@@ -1402,7 +1402,7 @@ interface PluginContext {
 }
 ```
 
-> **形态反转**：`form` 默认从「窗口」改为 **`inline`（内联画布）**。插件默认渲染进启动器内联画布，用户「分离」后才成为独立窗口。这是对齐 uTools 的关键变化。
+> **形态反转**：`form` 默认从「窗口」改为 **`inline`（内联画布）**。插件默认渲染进启动器内联画布，用户「分离」后才成为独立窗口。
 
 ### 28.2 manifest 字段速查
 
@@ -1422,7 +1422,7 @@ interface PluginContext {
 
 ### 28.3 模板插件（`type: "template"`，低门槛）
 
-> 对齐 uTools 的 `window.exports` 模板插件机制：**不写 JSX**，只声明模式 + 填数据 + 给回调，宿主负责渲染。目标是让非前端开发者也能出插件。`template` 插件渲染进内联画布（等价 uTools 模板内联在搜索框）。
+> `template` 模板插件机制：**不写 JSX**，只声明模式 + 填数据 + 给回调，宿主负责渲染。目标是让非前端开发者也能出插件。`template` 插件默认渲染进内联画布。
 
 ```ts
 export default definePlugin({
@@ -1476,7 +1476,7 @@ export default definePlugin({
 | `list` | 列表：提供数据源，宿主渲染列表 | `enter(action)` 返回行 + 可选 `select(action, item)` | 查词、换算、结果列表 |
 | `doc` | 文档展示：渲染富文本/markdown | `enter(action)` 返回 markdown 字符串 | 帮助、说明、命令手册 |
 
-**回调参数**（对齐 uTools 的 action）：
+**回调参数**：
 
 ```ts
 interface TemplateAction {
@@ -1568,7 +1568,7 @@ definePlugin({
 | 1.6 | 2026-12-08 | 新增常驻后台服务：`manifest.background` 与 `startBackground` / `stopBackground` 生命周期（§28.4），宿主启动幂等拉起、退出清理，剪贴板插件改为后台采集 |
 | 1.5 | 2026-12-08 | 能力下沉到 Rust：`qingqi-native` 新增 `Host` 模块（应用信息、系统打开/定位、文件树、进程执行、base64、时间戳），TS SDK 改为薄封装并统一抛 `HostError`；删除未实现的 `ai` 命名空间；`i18n.t` 接真实翻译表；`db.migrate` 实现版本化迁移；`proc.run` 支持环境变量；`fs.remove` 支持递归删除并报告真实错误；新增 `dispose()` 统一释放订阅；全部公开接口补齐 JSDoc 功能描述与示例 |
 | 1.4 | 2026-12-07 | 移除权限校验与签名验证：删除 `E_DENIED` 错误码、`host.requestPermission/checkPermission`、§6 权限清单、`manifest.permissions` 与 `PluginContext.permissions`；§6 改为「安全立场（用户负责）」；明确插件接口不做权限/签名校验，用户对所用插件负全责 |
-| 1.3 | 2026-12-07 | 对齐 uTools 范式：`form` 默认 `inline`（内联画布为中心，window 降为「分离」后形态）；`contributes.commands` 升级为 `contributes.features`（含 `cmds` 触发指令）；新增 `type: "template"` 模板插件（none/list/doc 模式）；`window` 新增 `detach`/`attach`（分离/归并）；`ContextKind` 扩充 `base64`/`timestamp`/`window`；新增输入源自动识别（§20.1） |
+| 1.3 | 2026-12-07 | 范式调整：`form` 默认 `inline`（内联画布为中心，window 降为「分离」后形态）；`contributes.commands` 升级为 `contributes.features`（含 `cmds` 触发指令）；新增 `type: "template"` 模板插件（none/list/doc 模式）；`window` 新增 `detach`/`attach`（分离/归并）；`ContextKind` 扩充 `base64`/`timestamp`/`window`；新增输入源自动识别（§20.1） |
 | 1.2 | 2026-12-07 | 新增 `qingqi.db`（SQL+对象双层）；`definePlugin` 增加 `form`/`window.multiple`/`window.idleTimeoutSecs`/`restore` 字段与 `snapshot`/`restore` 钩子、`InlineHandle` |
 | 1.1 | 2026-12-07 | 引入 helper 进程分层：`download`/`display`/`proxy`/`capture`/`remote` 改为 helper 承载；新增 `qingqi.helper` 通道；插件支持 `type: "jsx"` / `"ui-helper"` 两类形态（ui-helper 为 P3 预留） |
 | 1.0 | 2026-12-07 | 首次发布：23 个命名空间，覆盖内置与动态插件全部能力 + AI/系统能力预留 |

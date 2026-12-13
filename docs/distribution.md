@@ -44,6 +44,8 @@ strip 后处理会让 proc-macro dylib 的 `__LINKEDIT` 字符串表落在 4 字
 ## 安装与运行
 
 工作台支持本地 `.nshpkg` 或文件夹路径、系统文件选择器（可选包或文件夹）、HTTP(S) 下载地址与 Release 索引。
+Release 索引提供 GitHub / Gitee 两个渠道，各自记住自己的索引地址：GitHub 直接下载 `plugins.json`，
+Gitee 默认走 `api/v5/repos/<owner>/<repo>/releases/latest` 解析最新 Release 的 `plugins.json` 附件。
 下载使用流式传输，可按索引 SHA-256 校验。安装完成后命令进入启动器目录。
 「加载外置插件」重新扫描安装记录。
 

@@ -16,6 +16,8 @@ import {
 } from "../../core/packages";
 import { rebuildCatalog } from "../../core/catalog";
 import {
+  INDEX_CHANNELS,
+  indexChannel,
   indexLoading,
   indexNotice,
   installFromIndex,
@@ -23,6 +25,9 @@ import {
   loadPluginIndex,
   pluginIndex,
   pluginIndexUrl,
+  setIndexChannel,
+  setIndexUrl,
+  type PluginIndexChannel,
 } from "../../core/plugin-index";
 import { isPluginEnabled, setPluginEnabled } from "../../core/prefs";
 import { paths } from "../../core/paths";
@@ -163,6 +168,18 @@ export function useWorkbench() {
     void loadPluginIndex();
   };
 
+  /** 重新拉取当前渠道的索引。 */
+  const loadIndex = () => loadPluginIndex();
+
+  /** 切换 GitHub / Gitee 渠道，并立刻拉该渠道的索引。 */
+  const selectChannel = (channel: PluginIndexChannel) => {
+    setIndexChannel(channel);
+    void loadPluginIndex();
+  };
+
+  /** 编辑当前渠道的索引地址（只影响该渠道）。 */
+  const changeIndexUrl = (url: string) => setIndexUrl(url);
+
   /** 从索引装一个插件。 */
   const installIndexed = (entry: { id: string }) => {
     const found = pluginIndex().find((item) => item.id === entry.id);
@@ -201,10 +218,15 @@ export function useWorkbench() {
     installSource,
     installPicked,
     browseIndex,
+    loadIndex,
+    selectChannel,
+    changeIndexUrl,
     installIndexed,
     unload,
     pluginIndex,
     pluginIndexUrl,
+    indexChannel,
+    indexChannels: INDEX_CHANNELS,
     indexLoading,
     indexNotice,
     installedIds,

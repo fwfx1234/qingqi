@@ -14,8 +14,6 @@
 | [`refactor/03-implementation-map.md`](refactor/03-implementation-map.md) | 面向 TSX + nsh 的落地映射 |
 | [`refactor/05-titlebar-env-audit.md`](refactor/05-titlebar-env-audit.md) | 标题栏双平台修复规格 |
 | [`refactor/06-plugin-feature-audit.md`](refactor/06-plugin-feature-audit.md) | 逐插件功能核实与缺口 |
-| [`refactor/07-competitor-download-capture.md`](refactor/07-competitor-download-capture.md) | 下载 / 抓包竞品对标 |
-| [`refactor/08-competitor-ssh-api.md`](refactor/08-competitor-ssh-api.md) | SSH / API 竞品对标 |
 | [`refactor/09-final-audit.md`](refactor/09-final-audit.md) | 41 图卡最终验收 |
 
 ## 图片

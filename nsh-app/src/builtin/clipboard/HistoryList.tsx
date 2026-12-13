@@ -39,12 +39,17 @@ export function HistoryList(props: { model: ClipboardModel }) {
       >
         {(record, i) => (
           <View
+            testID={`clipboard-history-row-${i()}`}
             class="mb-1 flex-row items-stretch overflow-hidden rounded-(--radius-control)"
             classList={{
               "bg-card shadow-sm": i() === model.index(),
               "bg-transparent": i() !== model.index(),
             }}
-            onPress={() => model.index.set(i())}
+            onPress={(event) => {
+              // 单击只选中；双击（或双触）直接复制这一条并关窗，与回车一致。
+              model.tapRow(i(), record());
+              if (event.clickCount >= 2) void model.copyRecord(record());
+            }}
           >
             <View class="flex w-[5px] shrink-0 items-center justify-center">
               <View

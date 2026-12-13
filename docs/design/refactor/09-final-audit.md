@@ -63,7 +63,7 @@
 | `images/macOS-*.png` / `images/Windows-*.png` | 每平台分区图 + 整页长图（2x） |
 | `images/final-audit-v4/` | 41 图卡 × 双平台逐张验收截图（当前唯一有效版本） |
 | `01-visual-system.md` | 视觉规范与 token 差异 |
-| `06-plugin-feature-audit.md` / `07-competitor-download-capture.md` / `08-competitor-ssh-api.md` | 功能核实与竞品依据 |
+| `06-plugin-feature-audit.md` | 逐插件功能核实依据 |
 
 ---
 

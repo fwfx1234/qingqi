@@ -20,7 +20,7 @@ export default definePlugin({
     description: "最小示例插件",
     icon: "asset://icon.svg",
     keywords: ["hello", "示例"],
-    cmds: ["hello", "hi"],           // 触发指令（对齐 uTools 的 cmds）
+    cmds: ["hello", "hi"],           // 触发指令
     form: "inline",                  // 默认内联画布（可不写）
   },
   contributes: {
@@ -39,7 +39,7 @@ export default definePlugin({
 });
 ```
 
-> **核心变化**：QingQi对齐 uTools——插件**默认内嵌在启动器画布**（`form: "inline"`），输入匹配后内联展示，想专注才「分离」成独立窗口。所以写一个「单面板即用」的工具，你甚至不用关心「窗口」这个概念。
+> **核心变化**：插件**默认内嵌在启动器画布**（`form: "inline"`），输入匹配后内联展示，想专注才「分离」成独立窗口。所以写一个「单面板即用」的工具，你甚至不用关心「窗口」这个概念。
 
 ---
 
@@ -65,7 +65,7 @@ qingqi 宿主 API 对象（@qingqi/sdk，宿主注入）
 - **插件不打包任何宿主代码**，也不带 Rust。所有系统能力（文件、进程、网络、剪贴板、SSH…）都通过 `qingqi.*` 获得。
 - **宿主 API 是「读时绑定」**：`@qingqi/sdk` 只是类型定义 + 运行时从 `globalThis.qingqi` 取宿主注入的单例，零副作用。
 - **轻量能力在宿主内建**（`fs`/`clipboard`/`proc`/`net.request` 等），**重引擎在 helper 进程**（`remote`/`download`/`proxy`/`capture`/`display`）——但对你调用方式一致，都是 `qingqi.<namespace>.<verb>()`。
-- **内联画布是默认渲染位置**（对齐 uTools）：你的插件默认嵌在启动器里，不是独立窗口。
+- **内联画布是默认渲染位置**：你的插件默认嵌在启动器里，不是独立窗口。
 
 ### 1.1a 两类插件
 
@@ -239,7 +239,7 @@ LauncherContext {
 }
 ```
 
-**非空输入时，剪贴板内容绝不泄露给打分**——这是安全语义的硬约束。剪贴板 5 秒内有新内容时，唤起启动器自动粘贴到输入框（对齐 uTools 的自动粘贴）。
+**非空输入时，剪贴板内容绝不泄露给打分**——这是安全语义的硬约束。剪贴板 5 秒内有新内容时，唤起启动器自动粘贴到输入框。
 
 ### 3.6 事件总线
 
@@ -313,13 +313,17 @@ nsh init plugin com.example.hello
 > `manifest` 与 `features` 放在插件自带的 `manifest.json`，`manifest.ts` 只做类型适配；
 > 改完清单直接保存即可，不再需要生成步骤。
 
-`nsh.json` 关键字段：
+`nsh.json` 关键字段（与仓库插件一致）：
 
 ```json
 {
   "name": "com.example.hello",
-  "type": "plugin",
-  "engines": { "nsh": "0.9.0" }
+  "id": "com.example.hello",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "package.tsx",
+  "minRuntime": "0.9.0",
+  "capabilities": { "host": ["qingqi.call", "qingqi.ready"] }
 }
 ```
 
@@ -336,7 +340,7 @@ export default definePlugin({
     description: "示例插件",
     icon: "asset://icon.svg",
     keywords: ["hello", "示例"],
-    cmds: ["hello", "hi"],           // 触发指令（对齐 uTools）
+    cmds: ["hello", "hi"],           // 触发指令
     form: "inline",                  // "inline"（默认，内联画布）| "window" | "background"
     background: false,               // true=宿主启动时拉起常驻服务（剪贴板采集的样板）
     inline: { defaultHeight: 320 },  // 内联画布默认高度
@@ -557,7 +561,7 @@ contributes: {
 
 ## 8. 插件形态（内联为中心）
 
-> 对齐 uTools：插件**默认内嵌在启动器画布**，`window` 是「分离」后的形态，不再是默认。
+> 插件**默认内嵌在启动器画布**，`window` 是「分离」后的形态，不再是默认。
 
 | 形态 | 说明 | 何时用 |
 |---|---|---|
@@ -586,7 +590,7 @@ contributes: {
 
 ### 8.2 模板插件（`type: "template"`，零 JSX 低门槛）
 
-> 对齐 uTools 的 `window.exports`：**不会写 JSX 也能出插件**。只声明模式 + 填数据 + 给回调，宿主负责渲染。
+> `template` 模板插件：**不会写 JSX 也能出插件**。只声明模式 + 填数据 + 给回调，宿主负责渲染。
 
 **「汇率换算」模板插件示例**：
 

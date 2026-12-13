@@ -66,7 +66,7 @@ export function Switch(props: { checked: boolean; onChange: (next: boolean) => v
 /** 分段选择（`.segmented`）：底色 rail，选中卡片高亮。 */
 export function Segmented<T extends string>(props: {
   value: T;
-  options: { value: T; label: string; count?: number }[];
+  options: { value: T; label: string; count?: number; testID?: string }[];
   onChange: (value: T) => void;
   class?: string;
 }) {
@@ -75,6 +75,7 @@ export function Segmented<T extends string>(props: {
       <Each of={props.options} key={(o) => o.value}>
         {(o) => (
           <View
+            testID={o().testID}
             class="shrink-0 flex-row items-center rounded-[4px] px-2.5 py-1"
             classList={{ "bg-card shadow-sm": props.value === o().value }}
             onPress={() => props.onChange(o().value)}

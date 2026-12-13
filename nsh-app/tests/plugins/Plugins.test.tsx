@@ -156,3 +156,23 @@ test("插件工作台：文件夹路径批量安装", async () => {
   await waitText(app, "已安装");
   expect(app.texts().some((text) => text.includes("com.qingqi.package-probe"))).toBe(true);
 });
+
+test("插件工作台：GitHub / Gitee 双渠道切换", async () => {
+  const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 700 });
+  await launch(app, "插件工作台");
+  await app.press("id:plugin-index-load");
+  await app.waitFor("id:plugin-index-url");
+  const githubUrl = app.value("id:plugin-index-url") ?? "";
+  expect(githubUrl).toContain("github.com");
+
+  await app.press("id:plugin-index-gitee");
+  await app.waitUntil(() => (app.value("id:plugin-index-url") ?? "").includes("gitee.com"), { timeout: 4000 });
+  const giteeUrl = app.value("id:plugin-index-url") ?? "";
+  expect(giteeUrl).toContain("/api/v5/repos/");
+
+  // 来回切换时各自记住自己填的地址。
+  await app.press("id:plugin-index-github");
+  expect(app.value("id:plugin-index-url")).toBe(githubUrl);
+  await app.press("id:plugin-index-gitee");
+  expect(app.value("id:plugin-index-url")).toBe(giteeUrl);
+});
