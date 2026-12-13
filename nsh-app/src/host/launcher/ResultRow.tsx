@@ -41,7 +41,9 @@ export function ResultRow(props: {
         "bg-transparent": !props.selected,
       }}
       onPress={props.onActivate}
-      onMouseEnter={props.onHover}
+      // 只在鼠标真的移动时改选中：`onMouseEnter` 会在列表重排 / 行滚到光标下时
+      // 凭空触发，把键盘刚选好的行抢走。`onMouseMove` 不会在鼠标静止时发事件。
+      onMouseMove={props.onHover}
     >
       <View class="flex w-[6px] shrink-0 items-center justify-center">
         <View

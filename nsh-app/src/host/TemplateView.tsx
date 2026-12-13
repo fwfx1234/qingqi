@@ -7,7 +7,13 @@ import type { TemplateAction, TemplateHandler } from "../sdk/types";
 import { TemplateListView } from "./template/TemplateListView";
 import { useTemplate } from "./template/use-template";
 
-export function TemplateView(props: { handler: TemplateHandler; action: TemplateAction; input: string }) {
+export function TemplateView(props: {
+  handler: TemplateHandler;
+  action: TemplateAction;
+  input: string;
+  /** 宿主注入的实时输入订阅（内联 / 原生包容器各自提供）。 */
+  subscribeInput?: (cb: (text: string) => void) => () => void;
+}) {
   const model = useTemplate(props);
 
   if (props.handler.mode === "none") {

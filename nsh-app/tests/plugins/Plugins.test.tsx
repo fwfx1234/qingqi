@@ -6,8 +6,9 @@ type App = Awaited<ReturnType<typeof open>>;
 
 /** 启动器里搜到并打开一个插件（启动器输入框 → 结果行）。 */
 async function launch(app: App, label: string) {
+  // 键盘优先：输入后默认选中第一行，回车打开；不依赖鼠标命中行。
   await app.type("text:输入命令或搜索", label);
-  await app.press(`text:${label}`);
+  await app.keyboard.press("Enter");
 }
 
 /** 等某段文案出现（`waitFor` 只认选择器，这里按子串等文本）。 */

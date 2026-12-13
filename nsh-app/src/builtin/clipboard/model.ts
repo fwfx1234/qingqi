@@ -1,7 +1,7 @@
 // 剪贴板窗口的状态机：分类 / 搜索 / 选中 / 分页 / 置顶 / 删除 / 清空。
 //
 // 数据全部来自 SQLite（core/clipboard），视图只读信号与动作。
-import { computed, effect, keymap, signal } from "nsh";
+import { Clipboard, computed, effect, keymap, signal } from "nsh";
 import type { ListRef } from "nsh";
 import {
   clipVersion,
@@ -10,15 +10,17 @@ import {
   historyPin,
   historyQuery,
   historyRemove,
+  markSeen,
 } from "../../core/clipboard";
-import type { ClipKind, ClipRecord } from "../../sdk/types";
+import type { ClipKind, ClipRecord, PluginContext } from "../../sdk/types";
 import { FILTERS, PAGE_SIZE } from "./format";
 
 /**
  * 剪贴板模型：在 `ClipboardView` 渲染期调用一次。
+ * @param ctx 插件上下文：回车复制后用它关闭当前窗口。
  * @returns 信号、派生值与动作。
  */
-export function useClipboard() {
+export function useClipboard(ctx?: PluginContext) {
   const filter = signal<ClipKind | "all" | "pinned">("all");
   // 用「下标」而不是记录 id 作选中状态：初始 id 是 0，但列表首行 id 一般不是 0，
   // 旧逻辑第一次按 ↑↓ 时 findIndex 返回 -1，往下落在第 1 行（看起来没动）、
@@ -78,7 +80,12 @@ export function useClipboard() {
       if (delta > 0 && next >= n - 3) loadMore();
     };
     const off = keymap.bind(
-      { up: () => move(-1), down: () => move(1) },
+      {
+        up: () => move(-1),
+        down: () => move(1),
+        // 回车 = 选中即复制并隐藏窗口，和 uTools 的「选中即用」一致。
+        enter: () => void copySelected(),
+      },
       { scope: "window", when: "always", overFocused: true }
     );
     return () => off();
@@ -138,6 +145,33 @@ export function useClipboard() {
     notice.set("已删除记录");
   };
 
+  /**
+   * 把当前选中的记录写回系统剪贴板并关窗。
+   *
+   * 文本 / 链接 / 文件复制正文；图片优先写回图片。写失败时保留窗口并提示，
+   * 不假装成功，也不吞掉用户的选中。
+   */
+  async function copySelected(): Promise<void> {
+    // 设置浮层 / 确认框打开时回车是在操作它们，不抢去复制记录。
+    if (settingsOpen() || confirmClear()) return;
+    const record = selected();
+    if (!record) return;
+    try {
+      const text = record.files?.length ? record.files.join("\n") : record.content;
+      if (record.imagePath) {
+        await Clipboard.writeImage(`file://${record.imagePath}`);
+      } else {
+        await Clipboard.writeText(text);
+        // 通知采集器这条是自己写回去的，别又记一遍。
+        markSeen(text);
+      }
+      notice.set("已复制");
+      ctx?.window?.close();
+    } catch (error) {
+      notice.set(`复制失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   const clear = () => {
     const removed = historyClear(true);
     index.set(0);
@@ -176,6 +210,7 @@ export function useClipboard() {
     resetPage,
     togglePin,
     remove,
+    copySelected,
     clear,
     attachList,
     syncScrollFromList,

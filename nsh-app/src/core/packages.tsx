@@ -83,13 +83,17 @@ export async function installPackage(file: string): Promise<InstalledPackage> {
   return installed;
 }
 
+/** 系统选择器允许选什么：单个包、文件夹，或两者都行。 */
+export type PackagePickKind = "any" | "file" | "folder";
+
 /**
  * 选择一个本地插件包或文件夹。文件夹由原生侧递归找出全部 `.nshpkg`。
  *
+ * @param kind `"file"` 只选 `.nshpkg`，`"folder"` 只选文件夹，默认两者皆可。
  * @returns 选中的绝对路径；用户取消时为空串。
  */
-export async function pickPackagePath(): Promise<string> {
-  const picked = unwrap<{ path: string }>(await PackagePlugins.pickPath());
+export async function pickPackagePath(kind: PackagePickKind = "any"): Promise<string> {
+  const picked = unwrap<{ path: string }>(await PackagePlugins.pickPath(kind));
   return picked.path;
 }
 

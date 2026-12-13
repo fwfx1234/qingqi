@@ -2231,6 +2231,14 @@ export interface PluginManifest {
   inline?: {
     /** 默认高度。 */
     defaultHeight?: number;
+    /**
+     * 插件是否消费启动器顶栏的实时输入。
+     *
+     * 为 `true` 时进入内联后顶栏输入框保持焦点，用户直接打字即可把内容送进插件
+     * （二维码、模板换算这类没有自己的输入框的插件）；默认 `false`，焦点交给
+     * 插件自己的输入框 / 按钮，避免顶栏输入法浮层挡住插件内容。
+     */
+    launcherInput?: boolean;
   };
   /** 会话恢复级别，默认 `"windows"`。 */
   restore?: RestoreLevel;

@@ -34,6 +34,8 @@ export interface WindowRecord {
   pluginId: string;
   featureId: string;
   created: number;
+  /** 打开窗口时带的输入正文（如内联 detach），窗口插件可用 `ctx.input` 读取。 */
+  input?: string;
 }
 
 export const windows = new Map<string, WindowRecord>();

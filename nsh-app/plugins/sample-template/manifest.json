@@ -18,7 +18,8 @@
       "mode": "list"
     },
     "inline": {
-      "defaultHeight": 300
+      "defaultHeight": 300,
+      "launcherInput": true
     },
     "restore": "none"
   },

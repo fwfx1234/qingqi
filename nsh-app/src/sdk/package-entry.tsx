@@ -79,5 +79,6 @@ function TemplateContent(props: { plugin: PluginDefinition; context: PluginConte
     handler={current()}
     action={{ code: code(), type: "text", payload: props.context.input }}
     input={props.context.input}
+    subscribeInput={(cb) => props.context.inline?.onInput(cb) ?? (() => {})}
   />}</If>;
 }

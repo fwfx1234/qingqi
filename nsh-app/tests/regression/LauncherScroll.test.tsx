@@ -10,10 +10,10 @@ test("鼠标悬停选中行不滚动列表", async () => {
   await app.waitFor("id:launcher-row-0");
   const before = app.layout("id:launcher-row-0")!;
 
-  // 图片压缩是第 8 行：在视口底边可见，但超出软件跟踪的 7 行。
-  // 旧实现把它当越界，一悬停就把列表吸上去；现在只换高亮。
-  await app.hover("id:launcher-row-7");
-  expect(app.viewStyle("id:launcher-row-7")?.backgroundColor).toBeTruthy();
+  // 第 6 行在视口内可见（再多一行会被裁剪，hover 会先把它滚进来）。
+  // 旧实现把悬停当成越界，一悬停就把列表吸上去；现在只换高亮。
+  await app.hover("id:launcher-row-5");
+  expect(app.viewStyle("id:launcher-row-5")?.backgroundColor).toBeTruthy();
 
   const after = app.layout("id:launcher-row-0")!;
   expect(after.y).toBe(before.y);

@@ -25,7 +25,7 @@ export function TemplateListView(props: { model: TemplateModel }) {
                 model.selected.set(index());
                 void model.choose(item());
               }}
-              onMouseEnter={() => model.selected.set(index())}
+              onMouseMove={() => model.selected.set(index())}
             >
               <Icon name={(item().icon as IconName) ?? "zap"} size={14} />
               <View class="flex-1 gap-0.5">

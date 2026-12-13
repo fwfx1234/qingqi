@@ -97,6 +97,7 @@ test("剪贴板后台监听在窗口未打开时就采集", async () => {
   // 采集服务随宿主启动，与窗口无关：此刻还没有剪贴板窗口。
   expect(app.windowIds().some((id) => id.includes("clipboard"))).toBe(false);
   // 打开窗口，历史里已经有那条记录——证明它是在窗口外采到的。
-  await app.press("text:剪贴板历史");
+  await app.type("text:输入命令或搜索", "剪贴板历史");
+  await app.keyboard.press("enter");
   await app.waitUntil(() => app.texts().some((value) => value.includes(text)), { timeout: 6000 });
 });

@@ -31,11 +31,10 @@ test("二维码生成", async () => {
   const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 660 });
   await app.type("text:输入命令或搜索", "qr");
   await app.keyboard.press("Enter");
-  await app.type("id:qr-content", "https://example.com");
-  await app.press("id:qr-generate");
-  // 生成后状态栏与结果区都反映真实编码结果。
+  // 简化后不再有「生成」按钮：启动器输入框打字，插件实时生成。
+  await app.type("id:launcher-input", "https://example.com");
   await app.waitFor("已生成");
-  expect(app.texts().some((text) => text.includes("· 网址"))).toBe(true);
+  expect(app.texts().some((text) => text.includes("网址"))).toBe(true);
 });
 
 test("模板插件：时间戳换算", async () => {
@@ -43,7 +42,8 @@ test("模板插件：时间戳换算", async () => {
   await app.type("text:输入命令或搜索", "ts");
   await app.keyboard.press("Enter");
   await app.waitFor("输入秒 / 毫秒时间戳，或 2026-12-07 12:00 这样的日期");
-  await app.type("text:输入命令或搜索", "1700000000");
+  // 进入内联后启动器输入框仍在：正文实时传给模板插件。
+  await app.type("id:launcher-input", "1700000000");
   await app.waitFor("毫秒级时间戳");
 });
 

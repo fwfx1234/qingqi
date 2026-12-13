@@ -1,151 +1,117 @@
-// 二维码本身的状态与动作：内容、生成参数、矩阵、识别结果与剪贴板 / 落盘。
+// 二维码唯一的状态与动作：内容变化 → 防抖生成矩阵，输入来自启动器内联框或窗口输入框。
 //
-// 编码、PNG 落盘、图片解码全部在 Rust（`qr::generate` / `qr::save_png` /
-// `qr::decode_file`），这里只负责把参数递过去、维护界面状态与提示。
-import type { Signal } from "nsh";
-import type { PluginContext, QrErrorCorrection, QrMatrix } from "../../src/sdk";
-import { IMAGE_FILTER, pickInbox } from "../../src/ui/pick";
-import { persistent } from "../../src/ui/state";
-import { kindOf } from "./format";
-import { ID, type HistoryItem, type Tab } from "./types";
+// 编码在 Rust（`qingqi.media.qr.generate`），这里只负责把输入送过去、维护预览与提示。
+import { effect, signal } from "nsh";
+import type { PluginContext, QrMatrix } from "../../src/sdk";
+import { EC, SAVE_SIZE } from "./types";
 
-/** 生成 / 识别模型：在 `useQrCode` 里调用一次。 */
-export function useQr(props: {
-  ctx?: PluginContext;
-  /** 页签由 model 持有；识别 / 粘贴 / 恢复需要切页。 */
-  tab: Signal<Tab>;
-  /** 新增历史：由 use-history 提供。 */
-  remember: (item: HistoryItem) => void;
-}) {
-  const { ctx, tab, remember } = props;
+/** 输入后 90ms 再编码：连续打字只生成最后一版，看起来仍是实时的。 */
+const DEBOUNCE_MS = 90;
+
+/** 二维码模型：在 `QrCode` 渲染期调用一次。 */
+export function useQr(ctx?: PluginContext) {
   const qingqi = ctx?.qingqi;
+  const inline = Boolean(ctx?.inline);
+  const content = signal(ctx?.inline?.input() || ctx?.input || "");
+  const matrix = signal<QrMatrix | null>(null);
+  const busy = signal(false);
+  const notice = signal("");
+  /** 生成序号：慢的旧请求回来时不能覆盖新内容的结果。 */
+  let seq = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
-  // 持久化键与重构前逐字一致：窗口重建后内容、矩阵、提示都还在。
-  const content = persistent<string>(ID, "content", "");
-  const ec = persistent<QrErrorCorrection>(ID, "ec", "Q");
-  const size = persistent<number>(ID, "size", 320);
-  const border = persistent<number>(ID, "border", 4);
-  const matrix = persistent<QrMatrix | null>(ID, "matrix", null);
-  const scanned = persistent<string>(ID, "scanned", "");
-  const notice = persistent<string>(ID, "notice", "");
-  const busy = persistent<boolean>(ID, "busy", false);
-  const elapsed = persistent<number>(ID, "elapsed", 0);
-  const savedAt = persistent<number>(ID, "savedAt", 0);
-
-  /** 生成矩阵：编码与统计全在 Rust，这里只记耗时与时间。 */
   const generate = async () => {
     if (!qingqi) return;
     const text = content().trim();
     if (!text) {
-      notice.set("请输入要生成的内容");
+      seq += 1;
+      matrix.set(null);
+      busy.set(false);
+      notice.set("");
       return;
     }
+    const token = ++seq;
     busy.set(true);
-    const started = Date.now();
     try {
-      const next = await qingqi.media.qr.generate(text, ec());
+      const next = await qingqi.media.qr.generate(text, EC);
+      if (token !== seq) return;
       matrix.set(next);
-      elapsed.set(Date.now() - started);
-      savedAt.set(Date.now());
-      scanned.set("");
-      remember({ text, ec: ec(), size: size(), border: border(), at: Date.now(), from: "generate" });
       notice.set("已生成");
-      ctx?.setNote(`已生成 ${size()}×${size()} · ${((Date.now() - started) / 1000).toFixed(2)}s`);
     } catch (error) {
+      if (token !== seq) return;
       matrix.set(null);
       notice.set(String((error as { message?: string })?.message ?? error));
+    } finally {
+      if (token === seq) busy.set(false);
     }
-    busy.set(false);
   };
 
-  /** 识别一张本地图片：选中的字节落到收件目录，解码交给 Rust。 */
-  const recognize = async (path?: string) => {
-    if (!qingqi) return;
-    busy.set(true);
-    try {
-      let target = path ?? "";
-      if (!target) {
-        const picked = await pickInbox(qingqi, { filters: [IMAGE_FILTER], multiple: false });
-        if (!picked.length) {
-          notice.set("未选择图片");
-          busy.set(false);
-          return;
-        }
-        target = picked[0].path;
-      }
-      const text = await qingqi.media.qr.decode(target);
-      scanned.set(text);
-      content.set(text);
+  const schedule = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void generate();
+    }, DEBOUNCE_MS);
+  };
+
+  /** 内容变化统一入口：清空时立刻撤掉旧码，其余排一次生成。 */
+  const applyContent = (value: string) => {
+    content.set(value);
+    if (!value.trim()) {
+      seq += 1;
       matrix.set(null);
-      tab.set("scan");
-      remember({ text, ec: ec(), size: size(), border: border(), at: Date.now(), from: "scan" });
-      notice.set("识别成功");
-      ctx?.setNote(`已识别 · ${kindOf(text)}`);
-    } catch (error) {
-      scanned.set("");
-      notice.set(String((error as { message?: string })?.message ?? error));
+      notice.set("");
+      return;
     }
-    busy.set(false);
+    schedule();
   };
 
-  /** 粘贴：文本直接生成，图片直接识别 —— 这就是「自动判断」。 */
-  const paste = async () => {
-    if (!qingqi) return;
-    try {
-      const text = await qingqi.clipboard.readText();
-      if (text && text.trim()) {
-        content.set(text);
-        tab.set("generate");
-        await generate();
-        return;
-      }
-      const image = await qingqi.clipboard.readImage();
-      if (image?.url) {
-        await recognize(image.url);
-        return;
-      }
-      notice.set("剪贴板里没有文本或图片");
-    } catch (error) {
-      notice.set(`粘贴失败：${String((error as { message?: string })?.message ?? error)}`);
-    }
+  /** 窗口形态的输入框：改内容后立即排一次生成。 */
+  const setContent = applyContent;
+
+  // 内联形态：启动器顶栏的输入实时送进来；进入时若已带正文，直接生成第一版。
+  effect(() => {
+    const off = ctx?.inline?.onInput(applyContent);
+    if (content().trim()) schedule();
+    return () => {
+      off?.();
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+  });
+
+  const rememberCopied = () => {
+    notice.set("已复制");
   };
 
-  /** 复制当前展示的内容（识别结果优先）。 */
+  /** 复制正文：二维码承载的就是这段文字。 */
   const copyContent = async () => {
     if (!qingqi) return;
-    const text = scanned() || content();
-    if (!text.trim()) {
+    const text = content().trim();
+    if (!text) {
       notice.set("没有可复制的内容");
       return;
     }
-    await qingqi.clipboard.writeText(text);
-    notice.set("已复制内容");
-  };
-
-  /** 在浏览器打开当前展示的链接。 */
-  const openLink = async () => {
-    if (!qingqi) return;
-    const text = (scanned() || content()).trim();
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) {
-      notice.set("内容不是可打开的链接");
-      return;
+    try {
+      await qingqi.clipboard.writeText(text);
+      rememberCopied();
+    } catch (error) {
+      notice.set(String((error as { message?: string })?.message ?? error));
     }
-    await qingqi.app.openExternal(text);
-    notice.set("已在浏览器打开");
   };
 
-  /** 另存为 PNG：编码与写文件都在 Rust，成功后定位到文件。 */
+  /** 另存 PNG：编码与写文件都在 Rust，成功后定位到文件。 */
   const savePng = async () => {
     if (!qingqi) return;
     const text = content().trim();
     if (!text) {
-      notice.set("请先生成二维码");
+      notice.set("请先输入内容");
       return;
     }
     try {
       const paths = await qingqi.app.paths();
       const target = `${paths.downloads}/qingqi-qr/qr-${Date.now()}.png`;
-      const saved = await qingqi.media.qr.savePng(text, target, { ec: ec(), size: size(), border: border() });
+      const saved = await qingqi.media.qr.savePng(text, target, { ec: EC, size: SAVE_SIZE, border: 4 });
       notice.set(`已保存 ${saved.size}×${saved.size}`);
       await qingqi.app.revealInFolder(saved.path);
     } catch (error) {
@@ -153,24 +119,8 @@ export function useQr(props: {
     }
   };
 
-  /** 从历史恢复生成参数并重新生成；generate 会再次 remember 置顶。 */
-  const restore = async (item: HistoryItem) => {
-    ec.set(item.ec);
-    size.set(item.size);
-    border.set(item.border);
-    content.set(item.text);
-    tab.set("generate");
-    await generate();
-  };
-
-  /** 当前展示的内容：识别结果优先，否则用输入内容。 */
-  const shown = (): string => scanned() || content();
-
-  return {
-    content, ec, size, border, matrix, scanned, busy, elapsed, savedAt, notice,
-    generate, recognize, paste, copyContent, openLink, savePng, restore, shown,
-  };
+  return { content, matrix, busy, notice, inline, setContent, generate, copyContent, savePng };
 }
 
-/** 生成 / 识别模型类型。 */
-export type QrStateModel = ReturnType<typeof useQr>;
+/** 二维码模型类型。 */
+export type QrModel = ReturnType<typeof useQr>;

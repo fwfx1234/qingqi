@@ -4,6 +4,7 @@
 // 键盘：↑↓ 选行、←→ 切分类（在 ./clipboard/model 里绑定）。
 import { Text, View } from "nsh";
 import { definePlugin } from "../sdk";
+import type { PluginContext } from "../sdk";
 import {
   historyCount,
   startClipboardWatcher,
@@ -17,8 +18,8 @@ import { PreviewPane } from "./clipboard/PreviewPane";
 import { SettingsPanel } from "./clipboard/SettingsPanel";
 import { filterLabel, useClipboard } from "./clipboard/model";
 
-export function ClipboardView() {
-  const model = useClipboard();
+export function ClipboardView(props: { ctx?: PluginContext }) {
+  const model = useClipboard(props.ctx);
 
   return (
     <View class="flex-1 flex-col">
@@ -35,7 +36,7 @@ export function ClipboardView() {
 
       <StatusBar
         left={`已加载 ${model.visible().length} 条${model.hasMore() ? " · 继续滚动加载更多" : " · 已全部加载"}  ·  当前：${filterLabel(model)}`}
-        right={<Text class="text-[10px] text-ink-3">{model.notice() || "采集 文本 / 图片 / 文件  ·  上限 20k  ·  Alt+V"}</Text>}
+        right={<Text class="text-[10px] text-ink-3">{model.notice() || "↵ 复制并隐藏  ·  采集 文本 / 图片 / 文件  ·  Alt+V"}</Text>}
       />
 
       <ConfirmDialog
@@ -95,7 +96,7 @@ export default definePlugin({
   stopBackground() {
     stopClipboardWatcher();
   },
-  render() {
-    return <ClipboardView />;
+  render(ctx) {
+    return <ClipboardView ctx={ctx} />;
   },
 });

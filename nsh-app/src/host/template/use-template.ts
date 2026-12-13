@@ -9,6 +9,11 @@ export function useTemplate(props: {
   handler: TemplateHandler;
   action: TemplateAction;
   input: string;
+  /**
+   * 订阅启动器实时输入：由宿主层注入（内联画布 / 原生包容器），
+   * SDK 侧的模板渲染器不直接依赖宿主 runtime。
+   */
+  subscribeInput?: (cb: (text: string) => void) => () => void;
 }) {
   const items = signal<TemplateListItem[]>([]);
   const doc = signal("");
@@ -16,19 +21,39 @@ export function useTemplate(props: {
   const selected = signal(0);
 
   effect(() => {
-    const action: TemplateAction = { ...props.action, payload: props.input };
-    void (async () => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const enter = async (payload: string) => {
+      const action: TemplateAction = { ...props.action, payload };
       try {
         const result = await props.handler.enter?.(action);
+        if (!alive) return;
         if (typeof result === "string") doc.set(result);
         else if (Array.isArray(result)) {
           items.set(result);
           selected.set(0);
         }
       } catch (error) {
-        status.set(error instanceof Error ? error.message : String(error));
+        if (alive) status.set(error instanceof Error ? error.message : String(error));
       }
-    })();
+    };
+
+    // 内联形态：启动器顶栏每敲一个字都把最新正文交给模板插件。
+    // 60ms 防抖：连续输入时只跑最后一次数据请求。
+    const off = props.subscribeInput?.((text) => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void enter(text);
+      }, 60);
+    });
+    void enter(props.input);
+    return () => {
+      alive = false;
+      off?.();
+      if (timer !== null) clearTimeout(timer);
+    };
   });
 
   const choose = async (item: TemplateListItem) => {

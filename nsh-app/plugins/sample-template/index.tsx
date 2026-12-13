@@ -19,6 +19,9 @@ export default definePlugin({
       mode: "list",
       async enter(action) {
         const raw = action.payload.trim();
+        if (!raw) {
+          return [{ title: "等待输入", description: "输入秒 / 毫秒时间戳，或 2026-12-07 12:00 这样的日期" }];
+        }
         const numeric = Number(raw);
         const ms = Number.isFinite(numeric)
           ? raw.length === 10

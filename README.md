@@ -92,7 +92,7 @@ cd nsh-app && nsh test tests/e2e/Package.test.tsx --target macos
 | 启动器 | 主窗口 | 统一评分搜索（关键词 + 意图 + 使用频率）、内联画布、`⌥↵` 分离；应用索引与插件命令共用一套评分轴 |
 | 剪贴板历史 | 窗口 | SQLite 存文本、图片落盘、虚拟列表 + 滚动分页（每页 40 条）、筛选、置顶与回写 |
 | JSON 解析 | 内联 | Rust `serde_json`：格式化 / 压缩 / 校验 / JSONPath |
-| 二维码 | 内联 | Rust `qrcode` + Canvas 绘制，`rqrr` 本机识别 |
+| 二维码 | 内联 | 输入即生成：Rust `qrcode` + Canvas 实时绘制，一键复制 / 另存 PNG |
 | 图片压缩 | 内联 | Rust `image` 真实解码重编码（PNG/JPEG/WebP） |
 | 快速启动 | 窗口 | 真实 `spawn` / `run`，流式 stdout，可停止 |
 | 下载管理 | 窗口 | `fetch` 流式落盘、进度事件、暂停/继续/删除 |

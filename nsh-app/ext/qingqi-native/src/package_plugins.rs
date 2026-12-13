@@ -267,10 +267,18 @@ impl PackagePlugins {
     }
 
     /// 选择一个本地 `.nshpkg` 或装包文件夹，返回 JSON `{ path }`；取消时 `path` 为空。
-    pub async fn pick_path() -> PluginsOutcome {
-        let dialog = nsh_core::file_dialog::OpenDialog::files_and_folders()
-            .multiple(false)
-            .filter(nsh_core::file_dialog::FileFilter::new("QingQi 插件包", ["nshpkg"]));
+    ///
+    /// `kind` 为 `"file"` 时只选文件，`"folder"` 时只选文件夹，其余同时允许。
+    /// 文件夹走独立的 `OpenDialog::folders()`：macOS 上给文件对话框挂了扩展名过滤后，
+    /// 文件夹偶尔会变灰无法确认，单独一条路径最稳。
+    pub async fn pick_path(kind: String) -> PluginsOutcome {
+        let dialog = match kind.as_str() {
+            "file" => nsh_core::file_dialog::OpenDialog::files()
+                .multiple(false)
+                .filter(nsh_core::file_dialog::FileFilter::new("QingQi 插件包", ["nshpkg"])),
+            "folder" => nsh_core::file_dialog::OpenDialog::folders().multiple(false),
+            _ => nsh_core::file_dialog::OpenDialog::files_and_folders().multiple(false),
+        };
         match pick_paths(dialog).await {
             Ok(Some(paths)) => outcome(Ok(json!({
                 "path": paths.first().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()

@@ -71,7 +71,7 @@ test("截图：剪贴板历史", async () => {
     clipboard: "订单 ORD-20481 已发货，预计 11 月 6 日送达，签收后请核对发票信息。",
   });
   await app.type("text:输入命令或搜索", "剪贴板历史");
-  await app.press("text:剪贴板历史");
+  await app.keyboard.press("Enter");
   await app.waitUntil(() => app.texts().some((t) => t.includes("ORD-20481")), { timeout: 6000 });
   try {
     await app.window("plugin:com.qingqi.clipboard").screenshot("/tmp/qingqi-08-clipboard.png");
@@ -99,13 +99,14 @@ test("截图：图片压缩", async () => {
 test("截图：二维码", async () => {
   const app = await open("../../App.tsx", { platform: "macos", width: 940, height: 700 });
   await app.type("text:输入命令或搜索", "qr");
-  await app.press("text:二维码");
-  await app.waitFor("本机处理 · 不上传");
+  await app.keyboard.press("Enter");
+  await app.waitFor("id:inline-header");
   try {
-    await app.type("id:qr-content", "https://qingqi.app/docs/launch-args");
-    await app.press("id:qr-generate");
+    await app.type("id:launcher-input", "https://qingqi.app/docs/launch-args");
     await app.waitFor("已生成");
-    await app.press("text:在独立窗口打开");
+    // ⌥↵：内联画布拆成独立窗口，再截插件窗口。
+    await app.keyboard.press("alt+enter");
+    await app.waitUntil(() => app.windowIds().some((id) => id.includes("qr-code")), { timeout: 6000 });
     await new Promise((resolve) => setTimeout(resolve, 800));
     await app.window("plugin:com.qingqi.qr-code").screenshot("/tmp/qingqi-12-qr.png");
   } catch {

@@ -75,7 +75,7 @@ export function invoke(pluginId: string, featureId = "open", input = "", mode?: 
       }
       return;
     }
-    if (form === "window" || mode === "window") openPluginWindow(pluginId, featureId);
+    if (form === "window" || mode === "window") openPluginWindow(pluginId, featureId, { input });
     else openInline(pluginId, featureId, input);
     recordUseFor(pluginId, featureId);
     clearExecutionFailure();

@@ -4,7 +4,16 @@ import { signal } from "nsh";
 import { run } from "process";
 import type { PluginDefinition } from "../../sdk/types";
 import { allDefinitions, isBuiltin } from "../../core/registry";
-import { installPackageFromUrl, installPackagePath, pickPackagePath, refreshPackages, removePackage, installedPackages, packageVersion } from "../../core/packages";
+import {
+  installPackageFromUrl,
+  installPackagePath,
+  pickPackagePath,
+  refreshPackages,
+  removePackage,
+  installedPackages,
+  packageVersion,
+  type PackagePickKind,
+} from "../../core/packages";
 import { rebuildCatalog } from "../../core/catalog";
 import {
   indexLoading,
@@ -113,6 +122,7 @@ export function useWorkbench() {
       notice.set("填一个 .nshpkg / 文件夹路径或下载地址");
       return;
     }
+    notice.set("正在安装…");
     try {
       if (/^https?:\/\//.test(source)) {
         const pkg = await installPackageFromUrl(source, "");
@@ -127,17 +137,20 @@ export function useWorkbench() {
   };
 
   /**
-   * 手动安装：系统选择器挑本地 `.nshpkg` 或文件夹（文件夹批量装），
-   * 交给宿主解包。与粘贴路径相比，这样用户不必知道数据目录在哪。
+   * 手动安装：系统选择器挑本地 `.nshpkg` 或文件夹（文件夹批量装）。
+   *
+   * 文件和文件夹走两条独立的选择器，"选文件夹" 不会被 `.nshpkg` 扩展名过滤挡住；
+   * 选中后仍走同一个 `installLocal`，只是系统面板不同。
    */
-  const installPicked = async () => {
+  const installPicked = async (kind: PackagePickKind = "any") => {
     try {
-      const path = await pickPackagePath();
+      const path = await pickPackagePath(kind);
       if (!path) {
         notice.set("已取消选择");
         return;
       }
       sourceText.set(path);
+      notice.set("正在安装…");
       await installLocal(path);
     } catch (error) {
       notice.set(`安装失败：${error instanceof Error ? error.message : String(error)}`);

@@ -58,13 +58,16 @@ export function webRow(text: string): Item {
 }
 
 /**
- * 传给插件的输入：剥掉插件自己声明的命令前缀。
- * `json {"a":1}` 打开 JSON 插件时，插件要的是 `{"a":1}`，不是整串。
+ * 传给插件的输入：只保留插件自己声明的命令前缀后面的正文。
+ *
+ * `json {"a":1}` 打开 JSON 插件时，插件要的是 `{"a":1}`；
+ * 只用标题 / 关键词找到插件（如 `二维码`）时正文为空，避免把搜索词当成插件内容。
  * @param command 被激活的命令。
  * @param text 输入框原文。
- * @returns 去掉前缀后的正文。
+ * @returns 前缀后的正文；没命中前缀时为空串。
  */
 export function payloadFor(command: LauncherCommand, text: string): string {
   if (!command.prefixes.length) return text.trim();
-  return buildContext(text, command.prefixes).body;
+  const context = buildContext(text, command.prefixes);
+  return context.prefix ? context.body : "";
 }

@@ -237,8 +237,10 @@ export function useLauncher() {
     if (delta > 0 && next >= n - 3) loadMore();
   };
 
-  /** 鼠标悬停：只改高亮，绝不滚动列表（滚动只归方向键和滚轮）。 */
-  const highlight = (at: number) => selected.set(at);
+  /** 鼠标移动经过某行：只改高亮，绝不滚动列表（滚动只归方向键和滚轮）。 */
+  const highlight = (at: number) => {
+    if (selected() !== at) selected.set(at);
+  };
 
   const focusInput = () => focusInputRef();
 
@@ -252,10 +254,12 @@ export function useLauncher() {
     if (inlineSession() && (action === "palette" || action === "refresh")) return;
     // 内联画布里键盘归插件：↑↓ 在插件自己的列表里移动，回车是插件自己的提交。
     // 启动器只在 Esc（收画布）、⌘↵（分离窗口）上介入。
-    if (
-      inlineSession() &&
-      (action === "up" || action === "down" || action === "activate" || action === "activateWindow")
-    ) {
+    if (inlineSession() && (action === "up" || action === "down" || action === "activate")) {
+      return;
+    }
+    // 内联态下 ⌥↵ = 把当前画布拆成独立窗口（与顶栏「在独立窗口打开」同一个动作）。
+    if (action === "activateWindow" && inlineSession()) {
+      detachInline();
       return;
     }
     if (action === "up") {

@@ -3,7 +3,7 @@
 import { View } from "nsh";
 import { definitionOf } from "../core/registry";
 import { closeInline, invoke } from "../core/runtime/lifecycle";
-import { contextFor } from "../core/runtime/session";
+import { contextFor, onInlineInput } from "../core/runtime/session";
 import { reportExecutionFailure } from "../core/failures";
 import { isPluginEnabled } from "../core/prefs";
 import { TemplateView } from "./TemplateView";
@@ -20,6 +20,11 @@ export function InlinePluginView(props: { session: InlineSession }) {
         handler={handler}
         action={{ code: props.session.featureId, type: "text", payload: props.session.input }}
         input={props.session.input}
+        subscribeInput={(cb) =>
+          onInlineInput((pluginId, text) => {
+            if (pluginId === props.session.pluginId) cb(text);
+          })
+        }
       />
     );
   }

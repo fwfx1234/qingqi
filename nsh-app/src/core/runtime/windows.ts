@@ -30,7 +30,11 @@ export function windowFullscreenMode(manifest: PluginManifest): {
   };
 }
 
-export function openPluginWindow(pluginId: string, featureId = "open", opts?: { width?: number; height?: number }): void {
+export function openPluginWindow(
+  pluginId: string,
+  featureId = "open",
+  opts?: { width?: number; height?: number; input?: string }
+): void {
   const def = definitionOf(pluginId);
   if (!def) return;
   const windowConfig = def.manifest.window;
@@ -40,6 +44,9 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
   if (!multiple) {
     const opened = Window.get(base);
     if (opened) {
+      // 复用一个已存在的窗口：更新本次输入，`ctx.input` 的 getter 会读到新值。
+      const record = windows.get(base);
+      if (record && opts?.input !== undefined) record.input = opts.input;
       // 复用一个已存在的窗口时先补集合行为：它可能是在声明开启前创建的。
       if (overFullscreen) Dock.enableFullscreenJoin();
       // 全屏 App 占前台时先强制激活（nsh focus() 的 activateIgnoringOtherApps 在 macOS 14+ 失效）。
@@ -54,6 +61,8 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
     width: opts?.width ?? windowConfig?.width ?? 1000,
     height: opts?.height ?? windowConfig?.height ?? 700,
   };
+  // 先登记再开窗：`Window.open` 会同步渲染插件，`contextFor` 要能立刻读到 input。
+  windows.set(id, { id, pluginId, featureId, created: Date.now(), input: opts?.input ?? "" });
   Window.open(() => hostHooks.renderPluginWindow({ pluginId, featureId, windowId: id }), {
     id,
     title: `QingQi · ${def.manifest.name}`,
@@ -84,7 +93,6 @@ export function openPluginWindow(pluginId: string, featureId = "open", opts?: { 
     defaultPosition: "center",
     restoreBounds: true,
   });
-  windows.set(id, { id, pluginId, featureId, created: Date.now() });
   void activate(pluginId, "window", id);
   windowTick.update((n) => n + 1);
   const ref = Window.get(id);
@@ -112,6 +120,8 @@ export function detachInline(): void {
   openPluginWindow(session.pluginId, session.featureId, {
     width: def?.manifest.window?.width ?? 1000,
     height: def?.manifest.window?.height ?? Math.max(640, height + 360),
+    // 把内联输入带进独立窗口：二维码这类没有自己输入框的插件切窗口后仍显示同一段内容。
+    input: session.input,
   });
 }
 

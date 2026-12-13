@@ -2,13 +2,11 @@
   "id": "com.qingqi.qr-code",
   "manifest": {
     "name": "二维码",
-    "description": "文本生成二维码，或从图片识别",
+    "description": "输入文字实时生成二维码",
     "icon": "qr",
     "keywords": [
       "二维码",
-      "qr",
-      "扫码",
-      "识别"
+      "qr"
     ],
     "prefixes": [
       "qr"
@@ -24,7 +22,8 @@
       "idleTimeoutSecs": 300
     },
     "inline": {
-      "defaultHeight": 420
+      "defaultHeight": 360,
+      "launcherInput": true
     },
     "restore": "windows"
   },
@@ -32,26 +31,19 @@
     {
       "id": "open",
       "title": "二维码",
-      "description": "文本生成二维码，或从图片识别",
+      "description": "输入文字实时生成二维码",
       "keywords": [
         "二维码",
-        "qr",
-        "扫码",
-        "识别"
+        "qr"
       ],
       "cmds": [
         "qr",
-        "二维码",
-        "扫码"
+        "二维码"
       ],
       "recommendMatchers": [
         {
           "kind": "url",
           "weight": 1
-        },
-        {
-          "kind": "image",
-          "weight": 0.8
         }
       ]
     }

@@ -100,7 +100,9 @@ export function contextFor(
     qingqi: hostApiFor(pluginId),
     id: pluginId,
     get featureId() { return inline ? inlineSession()?.featureId : windows.get(windowId ?? "")?.featureId; },
-    get input() { return inline ? inlineSession()?.input ?? "" : ""; },
+    get input() {
+      return inline ? inlineSession()?.input ?? "" : windows.get(windowId ?? "")?.input ?? "";
+    },
     inline: inline
       ? {
           height: () => inlineHeightOf(pluginId),

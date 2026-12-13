@@ -11,8 +11,9 @@ function openApp(): Promise<App> {
 
 /** 启动器里搜到并打开一个插件。 */
 async function launch(app: App, label: string) {
+  // 键盘优先：输入后默认选中第一行，回车打开；不依赖鼠标命中行。
   await app.type("text:输入命令或搜索", label);
-  await app.press(`text:${label}`);
+  await app.keyboard.press("Enter");
 }
 
 /** 等某段文案出现（waitFor 只认选择器，这里按子串等文本）。 */
@@ -34,13 +35,11 @@ test("[矩阵] 剪贴板：分类 → 选中 → 复制回剪贴板", async () =
   });
   await launch(app, "剪贴板历史");
   await waitText(app, "全部");
-  // 预置记录由 ClipSeed 写入本地 SQLite；选中后主/次按钮都能回写系统剪贴板。
+  // 预置记录由 ClipSeed 写入本地 SQLite；↑↓ 选中后回车 = 复制并隐藏窗口。
   await waitText(app, "订单 ORD-20481");
-  await app.press("text:复制到剪贴板");
-  await waitText(app, "已复制");
-  // 真机剪贴板副作用由 Bridge / SDK 用例覆盖；这里断言两个按钮与反馈都在。
-  expect(hasText(app, "粘贴到前台")).toBe(true);
-  expect(hasText(app, "复制到剪贴板")).toBe(true);
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => !app.windowIds().some((id) => id.includes("clipboard")), { timeout: 6000 });
+  expect(app.clipboard() ?? "").toContain("订单 ORD-20481");
 });
 
 test("[矩阵] JSON 解析：压缩 / 格式化 / 校验 / JSONPath 四个动作", async () => {
@@ -67,22 +66,14 @@ test("[矩阵] JSON 解析：压缩 / 格式化 / 校验 / JSONPath 四个动作
   await waitText(app, "命中");
 });
 
-test("[矩阵] 二维码：生成 → 结果 → 历史 → 复制", async () => {
+test("[矩阵] 二维码：内联输入实时生成", async () => {
   const app = await openApp();
   await launch(app, "二维码");
-  await app.type("id:qr-content", "https://qingqi.example/matrix");
-  await app.press("id:qr-generate");
+  await app.waitFor("id:inline-header");
+  // 进入内联后启动器输入框仍在：输入内容实时同步给插件并生成。
+  await app.type("id:launcher-input", "https://qingqi.example/matrix");
   await waitText(app, "已生成");
-  await app.press("id:qr-tab-history");
-  await waitText(app, "历史");
-});
-
-test("[矩阵] 二维码识别：识别 Tab 与本机处理入口", async () => {
-  const app = await openApp();
-  await launch(app, "二维码");
-  await app.press("id:qr-tab-scan");
-  await waitText(app, "选择图片识别");
-  expect(hasText(app, "识别")).toBe(true);
+  expect(hasText(app, "网址")).toBe(true);
 });
 
 test("[矩阵] API 调试器：发送请求 → 响应区有结果", async () => {
